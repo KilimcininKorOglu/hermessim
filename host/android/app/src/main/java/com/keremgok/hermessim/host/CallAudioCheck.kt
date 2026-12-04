@@ -139,29 +139,45 @@ object CallAudioCheck {
      * Bluetooth stack said right after the call ([RadioLook.look]; null when not asked: no audio went over Bluetooth).
      */
     fun detail(what: String, seconds: Long, d: Map<String, Long>, b: Bridge, reply: String, look: RadioLook.Look? = null): JSONObject {
-        val toClient = ((d["sent"] ?: 0) - (d["noclient"] ?: 0)).coerceAtLeast(1)
-        val live = (d["live"] ?: 0).coerceAtLeast(1)
-        val capMs = d["capms"] ?: 0
         return JSONObject().put("what", what).put("seconds", seconds)
             .put("via", via(b.sessions > 0, internet))
-            .put("to_phone_lost_pct", ((d["txdrop"] ?: 0) + b.dropped) * 100 / toClient)
-            .put("from_phone_missing_pct", if (held) -1 else ((d["plc"] ?: 0) + (d["starved"] ?: 0)) * 100 / live)
-            // The caller's audio the voice path handed over, against the time it took (100 = real time; -1: an older daemon)
-            .put("capture_pct", if (capMs >= 1000) (d["cap"] ?: 0) * 1000 / capMs else -1).put("capture_errors", d["caperr"] ?: -1)
-            .put("slowest_write_ms", b.slowestMs).put("stalls", b.stalls)
-            .put("frames_per_write", if (b.writes > 0) "%.2f".format(java.util.Locale.ROOT, b.framesOut.toDouble() / b.writes) else "-")
-            .put("bridges", b.sessions).put("held", held)
+            .lossNumbers(d, b).writeNumbers(b)
             .put("ble_interval_ms", BleLink.lastIntervalMs)
             .radio(look)
             .put("hotspot", hotspotAtStart).put("radio", runCatching { radio() }.getOrDefault(""))
             .put("daemon", reply.removePrefix("OK ").take(340))
             .put("bridge", "in=${b.framesIn} out=${b.framesOut} writes=${b.writes} dropped=${b.dropped}")
-            // How big a frame went out on average and how long writes waited for the link in all: a limit in bytes shows
-            // in the first (quiet stretches would pass), one in packets doesn't (a Galaxy A13, 11 Nov 2026)
-            .put("bytes_per_frame", if (b.framesOut > 0) b.bytesOut / b.framesOut else -1).put("blocked_ms", b.blockedMs)
+            .packetNumbers(b)
+    }
+
+    /** Caller audio lost on its way to the phone, the phone's audio missing, and what the voice path handed over. */
+    private fun JSONObject.lossNumbers(d: Map<String, Long>, b: Bridge): JSONObject {
+        val toClient = ((d["sent"] ?: 0) - (d["noclient"] ?: 0)).coerceAtLeast(1)
+        val live = (d["live"] ?: 0).coerceAtLeast(1)
+        return put("to_phone_lost_pct", ((d["txdrop"] ?: 0) + b.dropped) * 100 / toClient)
+            .put("from_phone_missing_pct", if (held) -1 else ((d["plc"] ?: 0) + (d["starved"] ?: 0)) * 100 / live)
+            .captureNumbers(d)
+    }
+
+    /** The caller's audio the voice path handed over, against the time it took (100 = real time; -1: an older daemon). */
+    private fun JSONObject.captureNumbers(d: Map<String, Long>): JSONObject {
+        val capMs = d["capms"] ?: 0
+        return put("capture_pct", if (capMs >= 1000) (d["cap"] ?: 0) * 1000 / capMs else -1).put("capture_errors", d["caperr"] ?: -1)
+    }
+
+    /** What the bridge's writes to the phone took. */
+    private fun JSONObject.writeNumbers(b: Bridge): JSONObject =
+        put("slowest_write_ms", b.slowestMs).put("stalls", b.stalls)
+            .put("frames_per_write", if (b.writes > 0) "%.2f".format(java.util.Locale.ROOT, b.framesOut.toDouble() / b.writes) else "-")
+            .put("bridges", b.sessions).put("held", held)
+
+    /** How big a frame went out, how long writes waited for the link, and whether the link is small-packet or lean. */
+    private fun JSONObject.packetNumbers(b: Bridge): JSONObject =
+        // How big a frame went out on average and how long writes waited for the link in all: a limit in bytes shows
+        // in the first (quiet stretches would pass), one in packets doesn't (a Galaxy A13, 11 Nov 2026)
+        put("bytes_per_frame", if (b.framesOut > 0) b.bytesOut / b.framesOut else -1).put("blocked_ms", b.blockedMs)
             // Whether the link sends in small radio packets, and what going lean for it did ([LeanAudio])
             .put("link_small", SmallPackets.text()).put("lean", b.lean())
-    }
 
     /**
      * The link's radio mode (sending/receiving), what was asked and heard about it, the scans sharing the radio, what the
