@@ -119,7 +119,7 @@ class HciPairingTest {
 
     @Test fun enhancedChannelsAndOtherTraffic() {
         val r = Rec().up(0.0, H).data(100.0, true, H, 5, 0x17, 1, 8, 0, 0x27, 0).data(110.0, false, H, 5, 0x18, 1)
-            .data(200.0, true, H, 0x41, 2, 0, 0x12).data(210.0, false, H, 0x40, 1, 0, 0x13).data(220.0, true, H, 0x41, 2, 0, 0x12)
+            .data(200.0, true, H, 0x41, 7, 7, 7).data(210.0, false, H, 0x40, 7, 7, 7).data(220.0, true, H, 0x41, 7, 7, 7)
         val l = HciPairing.lines(r.list)
         assertTrue(l.joinToString("\n"), l.any { it.endsWith("link 1: phone opens enhanced channels (PSM 0x27: enhanced control channels)") })
         assertTrue(l.last(), l.last().endsWith("link 1: 2 packets in and 1 out on data channels so far"))

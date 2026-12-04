@@ -56,6 +56,10 @@ object HciPairing {
     private val ATT_UNANSWERED = setOf(0x52, 0xd2)
     private val ATT_NOTIFIES = setOf(0x1b, 0x23)
 
+    /** The PSM of enhanced control channels, and the bit that marks their requests apart from the plain channel's in a link's key. */
+    private const val PSM_ENHANCED = 0x27
+    private const val ENHANCED_SLOT = 0x10000
+
     /** Signalling messages of the data-channel layer that need only the link and who sent them. */
     private val L2CAP_NOTES = mapOf(0x15 to "answers the data channel request", 0x18 to "answers the enhanced channels request",
         0x06 to "closes a data channel", 0x01 to "rejects a signalling command")
@@ -128,6 +132,7 @@ object HciPairing {
         private val addresses = ArrayList<List<Int>>()
         private val pending = HashMap<Pair<Int, Boolean>, Entry>()           // (link, asked by the phone) -> the request waiting
         private val other = HashMap<Int, IntArray>()                         // data-channel packets per link: in, out
+        private val enhanced = HashSet<Int>()                                // links on which enhanced control channels were opened
         private var linkNo = 0
 
         private val events: Map<Int, (Rec) -> Unit> = mapOf(
@@ -151,7 +156,9 @@ object HciPairing {
         }
 
         private fun close(h: Int, t: Long, how: String) {
-            for (fromPhone in booleanArrayOf(true, false)) pending.remove(h to fromPhone)?.let { if (it.waits()) it.outcome = "NO ANSWER: $how ${secs(it.last, t)} s later" }
+            for (slot in intArrayOf(h, h or ENHANCED_SLOT)) for (fromPhone in booleanArrayOf(true, false)) {
+                pending.remove(slot to fromPhone)?.let { if (it.waits()) it.outcome = "NO ANSWER: $how ${secs(it.last, t)} s later" }
+            }
         }
 
         fun read(r: Rec) {
@@ -164,7 +171,7 @@ object HciPairing {
 
         /** Requests still unanswered when the record ends, and the data-channel packets counted on links still up. */
         fun finish(end: Long) {
-            for ((k, e) in pending) if (e.waits()) e.outcome = "NO ANSWER in the ${secs(e.last, end)} s the record goes on" + if (k.first !in links) "" else " (link still up)"
+            for ((k, e) in pending) if (e.waits()) e.outcome = "NO ANSWER in the ${secs(e.last, end)} s the record goes on" + if (k.first and 0xffff !in links) "" else " (link still up)"
             for ((h, n) in other) if (n[0] + n[1] > 0) out += Entry(end, "", "${name(h)}: ${n[0]} packets in and ${n[1]} out on data channels so far")
         }
 
@@ -223,7 +230,7 @@ object HciPairing {
             close(h, r.t, "the link ended")
             add(r.t, "", "${name(h)} down (${reason(r.u8(5))})")
             other.remove(h)?.let { if (it[0] + it[1] > 0) add(r.t, "", "${name(h)}: ${it[0]} packets in and ${it[1]} out on data channels while it was up") }
-            links.remove(h); classic.remove(h); peer.remove(h)
+            links.remove(h); classic.remove(h); peer.remove(h); enhanced.remove(h)
         }
 
         private fun classicLinkAsked(r: Rec) {
@@ -258,15 +265,21 @@ object HciPairing {
             val code = r.u8(8)
             when (val cid = r.u16(6)) {
                 6, 7 -> smp(r, h, code, "${name(h)}${if (cid == 7) " (pairing over the classic radio)" else ""}: $who")
-                4 -> att(r, h, code, who)
+                4 -> att(r, h, 0, who)
                 5 -> signalling(r, h, code, who)
                 1 -> classicChannel(r, h, code, who)
-                else -> countOther(r, h, cid)
+                else -> otherChannel(r, h, cid, who)
             }
         }
 
-        private fun countOther(r: Rec, h: Int, cid: Int) {
-            if (cid >= 0x40 && r.t >= from) other.getOrPut(h) { IntArray(2) }[if (r.fromChip) 0 else 1]++
+        /**
+         * A data channel. An enhanced control channel carries the same requests behind a two-byte length: a packet that
+         * is exactly that long on a link where such channels were opened is read as one; any other is counted.
+         */
+        private fun otherChannel(r: Rec, h: Int, cid: Int, who: String) {
+            if (cid < 0x40) return
+            if (h in enhanced && r.d.size >= 11 && r.u16(8) + 2 == r.u16(4)) att(r, h, 2, who)
+            else if (r.t >= from) other.getOrPut(h) { IntArray(2) }[if (r.fromChip) 0 else 1]++
         }
 
         private fun classicChannel(r: Rec, h: Int, code: Int, who: String) {
@@ -278,7 +291,10 @@ object HciPairing {
             L2CAP_NOTES[code]?.let { add(r.t, "", "$l $it") }
             when (code) {
                 0x14 -> add(r.t, "", "$l opens a data channel (PSM ${hex(r.u16(12))})")
-                0x17 -> add(r.t, "", "$l opens enhanced channels (PSM ${hex(r.u16(12))}${psmNote(r.u16(12), ": ", "")})")
+                0x17 -> {
+                    if (r.u16(12) == PSM_ENHANCED) enhanced += h
+                    add(r.t, "", "$l opens enhanced channels (PSM ${hex(r.u16(12))}${psmNote(r.u16(12), ": ", "")})")
+                }
             }
         }
 
@@ -317,17 +333,24 @@ object HciPairing {
         // ---- the control channel (ATT): a request becomes a line and waits in [pending] for its answer, which becomes that
         // line's outcome; reading the table of services is many requests and one line
 
-        private fun att(r: Rec, h: Int, op: Int, who: String) {
-            val l = "${name(h)}: $who"
-            val at = r.u16(9)
+        /**
+         * [off]: 0 on the control channel itself, 2 on an enhanced one (the packet starts with its length). Those are told
+         * apart in the line, and their requests wait apart from the plain channel's (all enhanced channels of a link
+         * together: which one a packet came on is not told the same way in both directions).
+         */
+        private fun att(r: Rec, h: Int, off: Int, who: String) {
+            val op = r.u8(8 + off)
+            val slot = if (off == 0) h else h or ENHANCED_SLOT
+            val l = "${name(h)}${if (off == 0) "" else " (enhanced channel)"}: $who"
+            val at = r.u16(9 + off)
             when {
-                op == 0x01 -> refusal(r, h, l)
-                op in DISCOVERY -> ask(r, h, "table:$h:${r.fromChip}", "$l reads the table of services")
-                op in ATT_ASKS -> ask(r, h, "", "$l ${ATT_ASKS.getValue(op).replace("{at}", at.toString())}")
-                op in ATT_ANSWERS -> answer(r, h, l, "answered")
-                op == 0x1e -> answer(r, h, l, "confirmed")
-                op in ATT_UNANSWERED -> add(r.t, "cmd:$h:${r.fromChip}:$at", "$l writes to $at without asking for an answer")
-                op in ATT_NOTIFIES -> add(r.t, "note:$h:${r.fromChip}:$at", "$l notifies on $at")
+                op == 0x01 -> refusal(r, slot, off, l)
+                op in DISCOVERY -> ask(r, slot, "table:$slot:${r.fromChip}", "$l reads the table of services")
+                op in ATT_ASKS -> ask(r, slot, "", "$l ${ATT_ASKS.getValue(op).replace("{at}", at.toString())}")
+                op in ATT_ANSWERS -> answer(r, slot, l, "answered")
+                op == 0x1e -> answer(r, slot, l, "confirmed")
+                op in ATT_UNANSWERED -> add(r.t, "cmd:$slot:${r.fromChip}:$at", "$l writes to $at without asking for an answer")
+                op in ATT_NOTIFIES -> add(r.t, "note:$slot:${r.fromChip}:$at", "$l notifies on $at")
             }
         }
 
@@ -348,12 +371,14 @@ object HciPairing {
         }
 
         /** An error answer. The table's end is told by "attribute not found": an answer like any other. */
-        private fun refusal(r: Rec, h: Int, l: String) {
-            val asked = r.u8(9); val err = r.u8(12)
+        private fun refusal(r: Rec, h: Int, off: Int, l: String) {
+            val asked = r.u8(9 + off)
+            // On an enhanced channel the record's 14 bytes end before the error's code
+            val err = if (12 + off < r.d.size) r.u8(12 + off) else -1
             val table = pending[h to !r.fromChip]?.takeIf { it.key.startsWith("table:") }
-            val why = "${ATT_ERR[err] ?: "error"}, ${hex(err)}"
+            val why = if (err < 0) "the record cuts the reason off" else "${ATT_ERR[err] ?: "error"}, ${hex(err)}"
             when {
-                table != null && asked in DISCOVERY && err == 0x0a -> table.answers++
+                table != null && asked in DISCOVERY && (err == 0x0a || err < 0) -> table.answers++
                 table != null -> { table.answers++; add(r.t, "", "$l refuses a table request ($why)") }
                 else -> answer(r, h, l, "REFUSED ($why)")
             }
