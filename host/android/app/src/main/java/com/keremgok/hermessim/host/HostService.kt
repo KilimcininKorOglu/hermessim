@@ -170,10 +170,12 @@ class HostService : Service() {
             "forget" -> HostWifi.forget(intent.getIntExtra("id", -1)) { Log.i(TAG, "WIFI forget done") }
             "away" -> HostWifi.setUseWhenAway(intent.getBooleanExtra("on", false), remote = false)
             "client" -> wifiClientRig(intent.getStringExtra("state"))
-            else -> Log.i(TAG, "WIFI status: ${HostWifi.status().let { "on=${it.on} rule=${it.rule} away=${it.useWhenAway} saved=${it.savedCount} connected=${it.joined.isNotEmpty()}" }} " +
-                "hotspot=${Hotspot.isOn(this)} uplink=${HostWifi.uplinkKind()} override=${HostWifi.clientOverride}")
+            else -> logWifiStatus()
         }
     }
+
+    private fun logWifiStatus() = Log.i(TAG, "WIFI status: ${HostWifi.status().let { "on=${it.on} rule=${it.rule} away=${it.useWhenAway} saved=${it.savedCount} connected=${it.joined.isNotEmpty()}" }} " +
+        "hotspot=${Hotspot.isOn(this)} uplink=${HostWifi.uplinkKind()} override=${HostWifi.clientOverride}")
 
     /** Test rig: --es state away|near|real, the phone's distance as the host's Wi-Fi rule sees it. */
     private fun wifiClientRig(state: String?) {
