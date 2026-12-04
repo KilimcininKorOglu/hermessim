@@ -91,6 +91,13 @@ class SamsungAboxAutoProfileTest {
         assertTrue(p.callVolumeMax)                                          // the recorded downlink passes the phone's call volume
         val lines = p.daemonSetLines()
         assertTrue(lines.containsAll(listOf("SET capture.pcm 9", "SET inject.pcm 3", "SET call ABOX Sound Type=5", "SET mute.tx -", "SET mute.rx -")))
+        // Only the codec outputs held off stay silent after the call; the route is given back with it, and the
+        // daemon is told each after its own "SET call" line
+        val quiet = j.getJSONArray("quiet_controls")
+        val names = (0 until quiet.length()).map { quiet.getString(it) }
+        assertTrue(names.toString(), names.containsAll(listOf("EP EP On", "HP HP On")))
+        assertTrue(names.toString(), names.none { it.startsWith("ABOX") })
+        assertTrue(lines.indexOf("SET call.quiet EP EP On") > lines.indexOf("SET call EP EP On=0"))
         // The card's voice PCMs are a Qualcomm thing: the daemon is told none are known
         assertTrue(lines.containsAll(listOf("SET voice.pcm.1 -1", "SET voice.pcm.2 -1")))
         assertTrue(why, why.startsWith("Samsung ABOX call forwarding: WDMA1 (pcm 9) <- downlink, RDMA3 (pcm 3) -> uplink"))

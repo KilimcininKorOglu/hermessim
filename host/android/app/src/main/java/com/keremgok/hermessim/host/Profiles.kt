@@ -40,6 +40,13 @@ data class Profile(val id: String, val json: JSONObject, val source: String = "m
         l += "SET inject.channels ${inj.optInt("channels", 2)}"
         l += voiceLines()
         l += "SET call.clear 1"
+        l += callControlLines()
+        return l + silenceLines()
+    }
+
+    /** The "call_controls" as SET lines, then which of them keep the host's own outputs silent past the call's end ([Daemon.callIdle]). */
+    private fun callControlLines(): List<String> {
+        val l = mutableListOf<String>()
         json.optJSONObject("call_controls")?.let { cc ->
             for (k in cc.keys()) {
                 val v = cc.get(k)
@@ -47,7 +54,8 @@ data class Profile(val id: String, val json: JSONObject, val source: String = "m
                 l += "SET call $k=$values"
             }
         }
-        return l + silenceLines()
+        json.optJSONArray("quiet_controls")?.let { q -> for (i in 0 until q.length()) l += "SET call.quiet ${q.getString(i)}" }
+        return l
     }
 
     /**
@@ -356,8 +364,12 @@ object AutoProfile {
     private fun holdHostVolumes(profile: Profile, has: (String) -> Boolean, mixers: List<String>): Pair<Int, List<String>> {
         val quiet = hostVolumes(has, mixers)
         val ampMute = AMP_MUTES.filter(has)
-        if (quiet.isNotEmpty() || ampMute.isNotEmpty())
+        if (quiet.isNotEmpty() || ampMute.isNotEmpty()) {
             profile.json.put("call_controls", JSONObject().apply { quiet.forEach { put(it, 0) }; ampMute.forEach { put(it, 1) } })
+            // All of them are the host's own silence: they stay held until the phone's audio has left the call, for
+            // what Android plays into the earpiece once a call is over (a busy tone, the beep at any call's end)
+            profile.json.put("quiet_controls", org.json.JSONArray(quiet + ampMute))
+        }
         return quiet.size to ampMute
     }
 

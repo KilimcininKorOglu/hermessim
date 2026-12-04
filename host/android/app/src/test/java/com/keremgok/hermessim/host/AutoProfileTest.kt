@@ -111,6 +111,14 @@ class AutoProfileTest {
         assertEquals(0, cc.getInt("TAS256X PLAYBACK VOLUME LEFT"))
         assertTrue(muted.daemonSetLines().contains("SET call SmartPA System Mute=1"))
         assertTrue(said, said.endsWith(", amplifier kept muted in a call (SmartPA System Mute)"))
+        // The volumes and the mute are the host's own silence: the daemon keeps them held after the call, each named
+        // after its own "SET call" line (a name it does not know is refused)
+        val quiet = muted.json.getJSONArray("quiet_controls")
+        assertEquals(cc.length(), quiet.length())
+        val lines = muted.daemonSetLines()
+        assertTrue(lines.contains("SET call.quiet SmartPA System Mute"))
+        assertTrue(lines.contains("SET call.quiet TAS256X PLAYBACK VOLUME LEFT"))
+        assertTrue(lines.indexOf("SET call.quiet SmartPA System Mute") > lines.indexOf("SET call SmartPA System Mute=1"))
         // The switch alone, with no volume to hold, still makes the call controls
         val (alone, _) = build(listOf(stockPaths), card = sagit + "SmartPA System Mute")
         assertEquals(1, alone!!.json.getJSONObject("call_controls").getInt("SmartPA System Mute"))
@@ -184,6 +192,9 @@ class AutoProfileTest {
         assertTrue("RX_RX1 Digital Volume" in p.controlNames())
         val (plain, _) = build(listOf(stockPaths), card = sagit - sagit.filter { "Digital Volume" in it }.toSet())
         assertFalse(plain!!.json.has("call_controls"))
+        // Nothing to keep silent: no quiet list, and the daemon is told none
+        assertFalse(plain.json.has("quiet_controls"))
+        assertTrue(plain.daemonSetLines().none { it.startsWith("SET call.quiet") })
     }
 
     @Test fun onlyTheCodecsPlaybackVolumesAreHeldAndNoMoreThanTwentyFour() {

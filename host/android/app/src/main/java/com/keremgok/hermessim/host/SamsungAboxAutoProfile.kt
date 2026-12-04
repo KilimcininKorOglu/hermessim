@@ -106,7 +106,7 @@ object SamsungAboxAutoProfile {
         val cap = pcm[CAPTURE_PCM] ?: refuse("Samsung ABOX: no PCM $CAPTURE_PCM (${pcm.keys.take(16)})")
         val inj = injectStream(reply, pcm)
         holdInjectStream(controls, reply, inj)
-        val profile = Profile("auto/$device", profileJson(device, cap, inj, pcm.getValue(inj), controls), "auto")
+        val profile = Profile("auto/$device", profileJson(device, cap, inj, pcm.getValue(inj), controls, outputs + quiet), "auto")
         return profile to "Samsung ABOX call forwarding: $CAPTURE_PCM (pcm $cap) <- downlink, $inj (pcm ${pcm[inj]}) -> uplink, " +
             "${route.map { it.first }.distinct().size} route controls from the phone's own paths, ${outputs.size + quiet.size} outputs held off"
     }
@@ -160,7 +160,7 @@ object SamsungAboxAutoProfile {
         if (rdma >= 0) controls.put(into, rdma)
     }
 
-    private fun profileJson(device: String, capturePcm: Int, inj: String, injectPcm: Int, controls: JSONObject): JSONObject =
+    private fun profileJson(device: String, capturePcm: Int, inj: String, injectPcm: Int, controls: JSONObject, held: List<String>): JSONObject =
         JSONObject().put("id", "auto/$device").put("router", "exynos-abox").put("card", 0)
             .put("capture", JSONObject().put("pcm", capturePcm).put("pcm_name", CAPTURE_PCM).put("rate", 48000).put("channels", 2)
                 .put("route", "-").put("rec_config", "-"))
@@ -168,6 +168,10 @@ object SamsungAboxAutoProfile {
                 .put("route_by_session", JSONObject()))
             .put("session_by_slot", JSONObject().put("0", 1).put("1", 1))
             .put("call_controls", controls)
+            // The outputs held off are the host's own silence, kept until the phone's audio has left the call (the
+            // tones Android plays once a call is over); the route is given back at the call's end. One the route
+            // itself sets to something is the route's.
+            .put("quiet_controls", org.json.JSONArray(held.filter { controls.opt(it) == 0 }))
             .put("hal_params", JSONObject().put("enter", "g_call_forwarding_enable=true").put("leave", "g_call_forwarding_enable=false"))
             // The downlink this route records has passed the phone's own call volume (the modem is told the level of
             // Android's call volume). A Galaxy A30's first call test: our voice reached the caller, the caller's came
