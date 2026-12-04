@@ -62,13 +62,17 @@ object RadioLook {
         links = HciRing.links(recs, links)
         HciRing.buffers(recs).let { if (it.isNotEmpty()) buffers = it }
         val s = HciRing.sending(recs)
-        val agreed = s?.let { links[it.handle] } ?: links.values.singleOrNull()
-        SmallPackets.learned(agreed)
-        // With how many links share the chip: its room is divided between them
-        val link = agreed?.text().orEmpty() +
-            (if (buffers.isEmpty()) "" else ", chip room $buffers") + (if (links.size > 1) ", ${links.size} links up" else "")
+        val link = linkText(s)
         val layout = if (how.isEmpty()) "" else ", $how"
         return Look(scans, s, (s?.text() ?: "no data sent") + " | ${HciRing.size(recs)}$layout$stale", link.removePrefix(", "))
+    }
+
+    /** What the busiest link agreed (or the only one), the chip's room, and how many links share it: its room is divided between them. */
+    private fun linkText(s: HciRing.Sending?): String {
+        val agreed = s?.let { links[it.handle] } ?: links.values.singleOrNull()
+        SmallPackets.learned(agreed)
+        return agreed?.text().orEmpty() +
+            (if (buffers.isEmpty()) "" else ", chip room $buffers") + (if (links.size > 1) ", ${links.size} links up" else "")
     }
 
     /**
