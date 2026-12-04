@@ -6,15 +6,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LinkPriorityTest {
-    @Test fun onlyAPhonesLinkDuringACallRunsFast() {
-        // (in call, Mac) -> priority. A Mac's link carries no call audio: a call is no reason to wake its radio more often
-        val table = mapOf(
-            (true to false) to "HIGH",
-            (false to false) to "LOW_POWER",
-            (true to true) to "LOW_POWER",
-            (false to true) to "LOW_POWER",
-        )
-        for ((link, want) in table) assertEquals("$link", want, LinkPriority.name(LinkPriority.of(link.first, link.second)))
+    @Test fun theLinkRunsFastOnlyDuringACall() {
+        assertEquals("HIGH", LinkPriority.name(LinkPriority.of(inCall = true)))
+        assertEquals("LOW_POWER", LinkPriority.name(LinkPriority.of(inCall = false)))
     }
 
     @Test fun theValuesAreAndroids() {

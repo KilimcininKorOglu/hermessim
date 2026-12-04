@@ -120,7 +120,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
             put(Telephony.Sms.READ, 0); put(Telephony.Sms.SUBSCRIPTION_ID, subId)
         })
         CallRuleStore.init(ctx)
-        // A blocked sender's text stays in the phone's inbox only: no client, push or Mac gets it
+        // A blocked sender's text stays in the phone's inbox only: no client or push gets it
         if (CallRuleStore.blocksText(from)) { Log.i(TAG, "SMS received on slot $slot from a blocked number: kept, not relayed"); return }
         val seq = TextsIn.take(ctx, from, body, slot, ts)
         Log.i(TAG, "SMS received on slot $slot (${body.length} chars), queued as text $seq")
@@ -139,7 +139,7 @@ object TextsIn {
         if (slot >= 0) text.line = slot
         val built = text.build()
         val (seq, event) = Events.log(ctx).addText { seq -> Event.newBuilder().setSeq(seq).setTextIn(built).build().toByteArray() }
-        Relay.textIn(seq, built, event)
+        Relay.textIn(seq, event)
         return seq
     }
 }
@@ -172,7 +172,7 @@ object SmsSender {
 
     fun told(seq: Long) = synchronized(book) { book.told(seq) }
 
-    /** A text the host sends by itself (the busy reply, a Mac's reply): the peers get it as TextByHost, then its statuses. */
+    /** A text the host sends by itself (the busy reply): the phone gets it as TextByHost, then its statuses. */
     fun sendFromHost(ctx: Context, to: String, body: String, slot: Int, origin: TextOrigin) {
         val refusal = refusal(ctx, to, body, slot)
         if (refusal != null) { Log.w(TAG, "text from the host ($origin) not sent: $refusal"); return }

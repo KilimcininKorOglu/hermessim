@@ -33,7 +33,8 @@ message Packet {
 enum Role {
   ROLE_UNSPECIFIED = 0;
   ROLE_PHONE = 1;   // the paired phone: every request
-  ROLE_MAC = 2;     // a Mac the phone allowed: the requests its grants name
+  reserved 2;       // ROLE_MAC: Macs are no longer peers
+  reserved "ROLE_MAC";
 }
 
 // Bits of Hello.features and Welcome.features. A side uses a feature only when both sides set its bit.
@@ -45,7 +46,8 @@ enum Feature {
   FEATURE_NETWORK_MODE = 4;
   FEATURE_HOTSPOT_CALL_PAUSE = 5;
   FEATURE_AUTO_UPDATE = 6;
-  FEATURE_MAC_PEERS = 7;
+  reserved 7;                     // FEATURE_MAC_PEERS
+  reserved "FEATURE_MAC_PEERS";
   FEATURE_SCHEDULED_TEXTS = 8;
   FEATURE_LOCAL_NETWORK = 9;      // the host takes links over the local network (protocol/README.md "Local network")
 }
@@ -93,7 +95,8 @@ message HostInfo {
   string device_model = 2;
   string firmware = 3;
   uint32 max_blocked_numbers = 5;
-  uint32 max_mac_peers = 6;
+  reserved 6;                     // max_mac_peers
+  reserved "max_mac_peers";
   uint32 max_blocked_clients = 7; // hotspot devices
 }
 
@@ -173,6 +176,8 @@ enum Code {
 message Request {
   uint32 id = 1;                  // from 1, unique in the session; the Reply carries it
   uint32 age_ms = 2;              // how long ago the user asked, set again on each send
+  reserved 35, 36;                // open_peer_window, set_peer: Macs are no longer peers
+  reserved "open_peer_window", "set_peer";
   oneof op {
     GetState get_state = 10;
     Dial dial = 11;
@@ -199,8 +204,6 @@ message Request {
     SetRemote set_remote = 32;
     OpenAudioPath open_audio_path = 33;
     CallTestCheck call_test_check = 34;
-    OpenPeerWindow open_peer_window = 35;
-    SetPeer set_peer = 36;
     CallTestVerdict call_test_verdict = 37;
     ScanWifi scan_wifi = 38;
     SetPushKey set_push_key = 39;
@@ -371,7 +374,8 @@ message TextIn {
 enum TextOrigin {
   TEXT_ORIGIN_UNSPECIFIED = 0;
   TEXT_ORIGIN_BUSY_REPLY = 1;     // the reply of the call rules
-  TEXT_ORIGIN_MAC = 2;            // a Mac peer sent it
+  reserved 2;                     // TEXT_ORIGIN_MAC
+  reserved "TEXT_ORIGIN_MAC";
 }
 
 // A text the host sent that this peer did not ask for. Its TextStatus events follow under the event's seq.
@@ -559,7 +563,7 @@ message Hotspot {
   string gateway = 14;            // the host's own address on the hotspot while on
   bool apple_marker = 15;
   HotspotWatch watch = 16;
-  uint32 devices = 17;            // devices on the hotspot now; a Mac without control sees no HotspotClients
+  uint32 devices = 17;            // devices on the hotspot now
 }
 
 // What this host's hotspot can do. An empty list or false means the setting cannot be changed.
@@ -932,40 +936,6 @@ message CloseAudioPath {}
 // The host closed the internet audio path by itself (Bluetooth took the call's audio, or the path broke).
 message AudioPathClosed {}
 
-// ---------------------------------------------------------------- Mac peers
-
-message OpenPeerWindow {
-  bool open = 1;                  // the host takes a new Mac for 120 s, with the code in Peers.code
-}
-
-message SetPeer {
-  bytes id = 1;                   // Peer.id
-  oneof change {
-    bool remove = 2;
-    PeerGrants grants = 3;
-  }
-}
-
-message PeerGrants {
-  bool texts = 1;                 // may show texts and codes
-  bool control = 2;               // may change host settings
-}
-
-message Peer {
-  bytes id = 1;                   // the Mac's Hello.install_id
-  string name = 2;                // the Mac's Hello.device_model: the computer's name
-  PeerGrants grants = 3;
-  bool connected = 4;
-}
-
-// A Mac gets this group with only its own Peer, and without window_open and code.
-message Peers {
-  repeated Peer peers = 1;
-  bool window_open = 2;
-  bool available = 3;             // this host can take Mac peers
-  string code = 4;                // with window_open: the 6 digits the user types on the Mac
-}
-
 // ---------------------------------------------------------------- state
 
 // The groups that changed since the State before. A group that is present replaces the receiver's copy of it;
@@ -983,7 +953,8 @@ message State {
   CallRules rules = 10;
   Voice voice = 11;
   Remote remote = 12;
-  Peers peers = 13;
+  reserved 13;                    // peers
+  reserved "peers";
   HotspotLimits hotspot_limits = 14;
   HotspotUsage hotspot_usage = 15;
   ScheduledTexts scheduled = 16;

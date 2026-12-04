@@ -2,14 +2,14 @@
 
 Copyright (C) 2026 Kerem Gök. Dual-licensed, see `LICENSE`.
 
-This document and `wire.proto` define how a HermesSIM host talks to a phone or a Mac. `vectors/` holds inputs and the bytes they must give; every implementation reads those files in its tests.
+This document and `wire.proto` define how a HermesSIM host talks to a phone. `vectors/` holds inputs and the bytes they must give; every implementation reads those files in its tests.
 
-Status: stages 1 (the control channel), 2 (the internet carrier), 3 (call audio) and 4 (Macs). The internet carrier and the audio packets are specified in `../README.md`. A field number is never reused.
+Status: stages 1 (the control channel), 2 (the internet carrier) and 3 (call audio). The internet carrier and the audio packets are specified in `../README.md`. A field number is never reused: the numbers and names of the removed Mac peer fields (`ROLE_MAC`, `FEATURE_MAC_PEERS`, `TEXT_ORIGIN_MAC`, `max_mac_peers`, `open_peer_window`, `set_peer`, `State.peers`) are reserved in `wire.proto`.
 
 ## Terms
 
 - **Host:** the Android phone that holds the SIM.
-- **Peer:** a phone or a Mac that talks to the host.
+- **Peer:** a phone that talks to the host.
 - **Link:** one connection that carries frames in order and without loss: a Bluetooth LE connection from the peer's subscription to `down` until it ends, a TCP connection on the local network (`../README.md` "Local network"), or the time the host and the peer are both in an internet room. When either side leaves the room and comes back, a new link starts. The peer sends `Hello` at the start of every link. Each kind of link has a session of its own.
 - **Session:** the state both sides keep across links: the message counters and the request ids.
 - **Message:** one `Packet` of `wire.proto`.
@@ -24,11 +24,8 @@ The host is the GATT server.
 | `7d5f0002-3c1a-4b6e-9e42-5a1c0de51a00` | `down`, host to peer | notify, encrypted |
 | `7d5f0003-3c1a-4b6e-9e42-5a1c0de51a00` | `up`, peer to host | write without response, encrypted |
 | `7d5f00f0-3c1a-4b6e-9e42-5a1c0de51a00` | pairing | advertised only while the host shows a pairing code, in the scan response |
-| `7d5f00f1-3c1a-4b6e-9e42-5a1c0de51a00` | Mac pairing | advertised only while the host takes a new Mac (see "Macs") |
 
 While the host shows a pairing code, its advertising packet carries manufacturer data with company `0xFFFF` and the marker `48 53` ("HS"), and the host's name when it is at most 20 UTF-8 bytes; the pairing UUID moves to the scan response. An iPhone's Add host sheet reads only the advertising packet, so it finds the host by the marker and shows that name. Otherwise the packet carries the service UUID and the scan response the name.
-
-While a phone is connected the host keeps a second advertising set for Macs: it names `7d5f00f1` while it takes a new Mac and the service otherwise.
 
 The peer asks for the largest MTU. A sender puts as many whole frames into one notification or write as fit, and splits a frame across several when it does not fit. A receiver reads the values of one direction as one byte stream.
 
@@ -66,7 +63,7 @@ A peer that finds a fault, or that cannot read the host's bytes, ends the link (
 
 ## Session
 
-1. The peer sends `Hello` with the range of versions it speaks, its feature bits, its role and its `install_id`.
+1. The peer sends `Hello` with the range of versions it speaks, its feature bits, its role and its `install_id`. The only role is `ROLE_PHONE`: the host refuses a `Hello` with any other role, a removed one included, with `CODE_NOT_ALLOWED`, and does not start a pairing for it.
 2. The host answers `Welcome` with the version to use (the highest in both ranges) and its own feature bits, or `Refuse` with a `Code`. After `CODE_NOT_PAIRED` the link stays up for pairing.
 3. The host sends what the peer lacks (see "State" and "Events") and ends with `ReplayEnd`.
 
@@ -93,8 +90,7 @@ Requests that carry or return a secret or a network name (`SetHotspotSetup.passp
 
 `HostAction` with `HOST_VERB_REGISTER_AGAIN` or `HOST_VERB_RESTART` is answered `CODE_IN_CALL` while a call is up. `HOST_VERB_HOTSPOT_NO_INTERNET` is answered `CODE_OK` at any time; a step it causes waits for the end of the call (see "The hotspot check").
 
-`ScheduleText` (`FEATURE_SCHEDULED_TEXTS`) is answered `CODE_BAD_VALUE` with args[0] = 2 when `send_at_ms` is in the past or more than 366 days ahead, with args[0] = 1 when the text has no recipient or body, `CODE_LINE_OFF` when the named line is off, and `CODE_LIMIT_REACHED` (args[0] = 50) when the host already keeps 50 scheduled texts. The text is in the `scheduled` group from the reply on. At `send_at_ms` the host sends it as a `SendText` with the same `client_ref`, and the text leaves the group; its statuses follow as `Event{text_status}`. A text whose time passed while the host app was not running goes out when the app starts, unless it is more than 24 hours late: then it gets `TEXT_PHASE_FAILED` and is not sent. `CancelScheduled` removes the text from the group, or sends it at once with `send_now`. Macs may make neither request and get no `scheduled` group.
-
+`ScheduleText` (`FEATURE_SCHEDULED_TEXTS`) is answered `CODE_BAD_VALUE` with args[0] = 2 when `send_at_ms` is in the past or more than 366 days ahead, with args[0] = 1 when the text has no recipient or body, `CODE_LINE_OFF` when the named line is off, and `CODE_LIMIT_REACHED` (args[0] = 50) when the host already keeps 50 scheduled texts. The text is in the `scheduled` group from the reply on. At `send_at_ms` the host sends it as a `SendText` with the same `client_ref`, and the text leaves the group; its statuses follow as `Event{text_status}`. A text whose time passed while the host app was not running goes out when the app starts, unless it is more than 24 hours late: then it gets `TEXT_PHASE_FAILED` and is not sent. `CancelScheduled` removes the text from the group, or sends it at once with `send_now`.
 `Dial` is answered as soon as the host started to dial; the call itself comes as `CallState` events that repeat `Dial.client_ref`. Until the call test has passed (`Voice.relays_audio`), `Dial` without `test` and `CallControl` with `CALL_VERB_ANSWER` are answered `CODE_CALL_TEST_NEEDED`.
 
 ### The call test
@@ -121,24 +117,6 @@ Over Bluetooth, call audio runs on the L2CAP channel of `Welcome.audio_psm`. Ove
 
 - The phone forgets the host: `ForgetHost`. The host answers `CODE_OK`, then forgets the phone's `install_id`, the keys of internet mode and push, and the Bluetooth bond.
 - The host stops being a host: it sends `Bye{BYE_REASON_RETIRED}` and does the same. The peer forgets the host.
-
-## Macs
-
-A Mac is a peer with `ROLE_MAC`. It talks to the host over Bluetooth or the local network: a Mac `Hello` on an internet link is refused with `CODE_NOT_ALLOWED`. Pairing stays Bluetooth only. The host takes at most `HostInfo.max_mac_peers` Macs and serves each of them with or without the phone.
-
-**Pairing.** The phone sends `OpenPeerWindow{open}`. For 120 s the host takes a new Mac: it advertises `7d5f00f1` and puts a fresh 6-digit code in `Peers.code`. The phone shows the code; the user types it on the Mac. The Mac pairs as in "Pairing", with its own `install_id` and that code. When the proof is right the host adds the Mac to `Peers` (id = `install_id`, name = `Hello.device_model`, no grants) and closes the window. `SetPeer{remove}` forgets the Mac, ends its link and removes its Bluetooth bond.
-
-**Requests.** The host answers `CODE_NOT_ALLOWED` to any other request of a Mac.
-
-| Request | Mac |
-|---|---|
-| `GetState`, `SetHotspot`, `GetHotspotSecret`, `HostAction{HOST_VERB_HOTSPOT_NO_INTERNET}` | every Mac |
-| `SetDataLine`, `SetHotspotClient`, `HostAction` with another verb | with `PeerGrants.control` |
-| `SendText` | with `PeerGrants.texts`, only to the `from` of a text the Mac was sent in the last 10 minutes, on that text's line |
-
-**State.** A Mac gets every `State` with the same `seq` as the phone, holding only the groups it may see: `power`, `network`, `signal`, `hotspot`, `hotspot_limits` and `name`; with `control` also `lines` and `hotspot_clients`; and `peers` with only its own `Peer`, without `window_open` and `code`. A `State` with none of them still goes, with its `seq` only. The answer to `GetState` follows the same rule.
-
-**Events.** A Mac with `texts` gets `Event{seq, text_in}` for each text that comes in, and after its `Welcome` the texts of the last 10 minutes, at most 5. It gets no call, no text status and no notice. The host ignores a Mac's `EventAck`: only the phone's moves the text queue. A Mac's `Hello.text_cursor` names the highest text seq it holds; its replay sends only the texts above it, and its `ReplayEnd` carries the highest text seq it holds after the replay, and no calls.
 
 ## State
 
@@ -196,7 +174,7 @@ Known limit: this stops a device that does not know the code. It does not stop a
 | Message | 262 144 bytes |
 | Limit before the first CREDIT | 4096 bytes |
 | Replies the host keeps for resume | 64 |
-| Blocked numbers, blocked hotspot devices, Mac peers | `HostInfo` |
+| Blocked numbers, blocked hotspot devices | `HostInfo` |
 
 ## Test vectors
 

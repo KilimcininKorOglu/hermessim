@@ -110,21 +110,33 @@ class RelayRulesTest {
         assertEquals(Code.CODE_VERSION, HelloRules.refusal(hello { minVersion = 3; maxVersion = 4 }, pinned))
     }
 
-    @Test fun `a Mac's Hello is taken over Bluetooth when its install id is a paired Mac's`() {
-        val mac = hello { role = Role.ROLE_MAC }
-        val listed = { id: String -> id == pinned }
-        assertNull(HelloRules.refusal(mac, null, listed))
-        assertEquals(Code.CODE_NOT_PAIRED, HelloRules.refusal(mac, pinned, isMac = { false }))
-        assertEquals(Code.CODE_NOT_ALLOWED, HelloRules.refusal(mac, null, listed, kind = LinkKind.INTERNET))
-        assertNull(HelloRules.refusal(mac, null, listed, kind = LinkKind.LAN))
-        assertEquals(Code.CODE_NOT_PAIRED, HelloRules.refusal(mac, null, isMac = { false }, kind = LinkKind.LAN))
-        assertEquals(Code.CODE_NOT_PAIRED, HelloRules.refusal(hello { role = Role.ROLE_MAC; installId = ByteString.copyFrom(ByteArray(15)) }, null, { true }))
+    /** SPEC.md "Session": the phone is the only role; the removed role 2 is refused before any pairing is looked at. */
+    @Test fun `a Hello with the removed role 2 or any other role is refused and never reaches a pairing`() {
+        val removed = { fill: Hello.Builder.() -> Unit -> hello { setRoleValue(2); fill() } }
+        // Pairing open and nothing pinned, an unknown install id, and the pinned phone's own id: all stay refused
+        assertEquals(Code.CODE_NOT_ALLOWED, HelloRules.refusal(removed {}, null))
+        assertEquals(Code.CODE_NOT_ALLOWED, HelloRules.refusal(removed { installId = ByteString.copyFrom(ByteArray(16) { 9 }) }, pinned))
+        assertEquals(Code.CODE_NOT_ALLOWED, HelloRules.refusal(removed {}, pinned))
+        assertEquals(Code.CODE_NOT_ALLOWED, HelloRules.refusal(hello { setRoleValue(99) }, pinned))
         assertEquals(Code.CODE_NOT_ALLOWED, HelloRules.refusal(hello { role = Role.ROLE_UNSPECIFIED }, pinned))
+        // The version check still comes first
+        assertEquals(Code.CODE_VERSION, HelloRules.refusal(removed { minVersion = 3; maxVersion = 4 }, pinned))
+    }
+
+    @Test fun `an install id is written as lowercase hex, two digits per byte`() {
+        assertEquals("000fa0ff", hexOf(byteArrayOf(0, 15, -96, -1)))
+        assertEquals("", hexOf(ByteArray(0)))
+    }
+
+    @Test fun `the pairing countdown counts whole seconds and never goes below zero`() {
+        assertEquals(60, secondsLeft(until = 61_000, now = 1_000))
+        assertEquals(0, secondsLeft(until = 1_999, now = 1_000))
+        assertEquals(0, secondsLeft(until = 1_000, now = 5_000))
     }
 
     @Test fun `the host names each of its features with its own bit`() {
-        assertEquals(0x3FEL, HelloRules.FEATURES)
-        assertTrue(HelloRules.FEATURES and (1L shl Feature.FEATURE_MAC_PEERS.number) != 0L)
+        assertEquals(0x37EL, HelloRules.FEATURES)
+        assertEquals("the removed Mac bit 7 is never offered", 0L, HelloRules.FEATURES and (1L shl 7))
         assertTrue(HelloRules.FEATURES and (1L shl Feature.FEATURE_SCHEDULED_TEXTS.number) != 0L)
         assertTrue(HelloRules.FEATURES and (1L shl Feature.FEATURE_LOCAL_NETWORK.number) != 0L)
     }

@@ -24,7 +24,7 @@ class CallMonitor : InCallService() {
     override fun onCallAdded(call: Call) {
         // The removal ran: the owner's own call, not ours to relay or silence
         if (Retire.givenBack(this)) { Log.i(TAG, "call added: phone given back, left alone"); return }
-        // A blocked caller: rejected before any client, push or Mac hears of it (removed() skips unknown calls)
+        // A blocked caller: rejected before any client or push hears of it (removed() skips unknown calls)
         if (CallRegistry.blocked(call)) { Log.i(TAG, "call added: blocked, rejected"); call.reject(false, null); return }
         val cb = object : Call.Callback() {
             override fun onStateChanged(c: Call, state: Int) = CallRegistry.changed(c)

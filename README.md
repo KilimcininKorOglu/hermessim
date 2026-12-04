@@ -2,9 +2,9 @@
 
 # HermesSIM
 
-**Turn an old Android phone into a SIM box for your phone and your Mac.** Put your SIM in a spare rooted Android phone, leave it in a drawer, and get its calls, texts and mobile data on your Android phone or iPhone over Bluetooth, or over the internet when you are away. A Mac can ask the same phone for its hotspot.
+**Turn an old Android phone into a SIM box for your phone.** Put your SIM in a spare rooted Android phone, leave it in a drawer, and get its calls, texts and mobile data on your Android phone or iPhone over Bluetooth, or over the internet when you are away.
 
-This repository is the **host side** (the Android app, its root daemon and Magisk module), published under the GNU GPL v3. The HermesSIM apps for Android, iPhone and Mac are distributed separately.
+This repository is the **host side** (the Android app, its root daemon and Magisk module), published under the GNU GPL v3. The HermesSIM apps for Android and iPhone are distributed separately.
 
 ## Features
 
@@ -20,7 +20,7 @@ This repository is the **host side** (the Android app, its root daemon and Magis
 ### Texts
 
 - Texts to the host's SIMs reach the client, with delivery states; replies go out on the line the text came in on.
-- One-time codes are offered to the client's keyboard and, with permission, shown on the Mac.
+- One-time codes are offered to the client's keyboard and, with permission, shown on the client.
 
 ### SIMs and the network
 
@@ -37,7 +37,7 @@ This repository is the **host side** (the Android app, its root daemon and Magis
 - **Devices.** The devices on the hotspot with their data; a blocked device (up to 32) stays connected without internet.
 - **Monthly data limit.** A notice at 80 %, and at the limit the hotspot turns off once.
 - **Hotspot guard.** Two minutes after the client leaves Bluetooth range, the host turns its hotspot off if nothing uses it.
-- **Hotspot check.** While devices use the hotspot, the host pings an address (default `1.1.1.1`, every 5 minutes) over its mobile data, and the client phone or Mac on the hotspot pings it through the hotspot. After 3 failures in a row the host restarts its hotspot; if the next check fails too, it turns mobile data off and on. The steps wait for the end of a call. The address, interval and failure count are set from the client.
+- **Hotspot check.** While devices use the hotspot, the host pings an address (default `1.1.1.1`, every 5 minutes) over its mobile data, and the client phone on the hotspot pings it through the hotspot. After 3 failures in a row the host restarts its hotspot; if the next check fails too, it turns mobile data off and on. The steps wait for the end of a call. The address, interval and failure count are set from the client.
 - **Hotspot during calls.** On a host whose hotspot can use only 2.4 GHz, the hotspot can pause while a call's audio runs over Bluetooth.
 - **Mac Personal Hotspot mark.** On Android 13 and later, the hotspot can carry Apple's Personal Hotspot mark, so a Mac treats it as metered.
 - **Wi-Fi when you are away.** Two minutes after the client leaves Bluetooth range, the host can join a saved network instead of using mobile data.
@@ -46,14 +46,13 @@ This repository is the **host side** (the Android app, its root daemon and Magis
 
 - **One client phone.** A host pairs with one Android phone or iPhone over Bluetooth LE (GATT, plus an L2CAP channel for call audio); the phone proves the 6-digit code the host shows. They speak HermesSIM protocol 2: every request gets a reply, only the changed parts of the state travel, and a dropped session resumes where it stopped.
 - **Internet mode.** When the client is out of Bluetooth range, the two phones talk through the HermesSIM relay. In the room they open a tunnel with fresh X25519 keys and seal every message under it, so the server never sees calls or texts and a leaked room key opens no past traffic. The client replaces the room key over Bluetooth every week. The host wakes the client by push for a call, a text, a missed call or a notice.
-- **Up to 4 Macs.** A Mac pairs with a 6-digit code the client phone shows and talks protocol 2 over Bluetooth, with its own permissions: the hotspot always, texts and codes and host settings only when the client allows them.
 
 ### Box mode and battery
 
 - **Box mode.** Screen and touch off, no sounds or wake-ups, battery savers on. Volume Up three times, then Volume Down three times, gives the screen back for 10 minutes.
 - **Charge limit.** The battery is held at 60 % or 80 % (100 % turns it off) through the kernel's standard power supply controls. See [host/README.md](host/README.md#battery-care).
 - **Host notices.** The client is told about a low or critical battery, a locked SIM and the hotspot data limit.
-- **Bluetooth that saves battery.** An idle link asks for the low-power connection interval (about 100-125 ms), so the client phone's and the Mac's radio sleep most of the time; a phone's link runs at the fast interval only during a call. While no phone is linked the host advertises every 100 ms, and every 250 ms once the phone has been away for 2 minutes.
+- **Bluetooth that saves battery.** An idle link asks for the low-power connection interval (about 100-125 ms), so the client phone's radio sleeps most of the time; a phone's link runs at the fast interval only during a call. While no phone is linked the host advertises every 100 ms, and every 250 ms once the phone has been away for 2 minutes.
 - **Internet mode only when it is used.** While the client phone is linked over Bluetooth the host leaves its relay room, so no ping wakes its mobile radio every 25 s; it joins the room again the moment the Bluetooth link ends.
 
 ### Updates and support
@@ -83,7 +82,7 @@ Requirements: Android 11 or newer, an unlockable bootloader, Magisk, Bluetooth L
 - Host app, daemon and module: `host/release.sh` (needs the Android SDK and NDK and your own signing key in `host/signing/` as `release.jks` and `signing.properties`, gitignored, or the `HERMESSIM_SIGNING_*` environment variables), or the developer loop in [host/README.md](host/README.md).
 - Continuous integration: every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): the host app's unit tests and debug build, and the daemon's tests.
 - Releases: push a tag `host-v<versionName>` (for example `host-v1.0.0`). The [Release host](.github/workflows/release.yml) workflow builds the signed Magisk zip and publishes the GitHub release. It needs the repository secrets `HERMESSIM_SIGNING_KEYSTORE_B64` (base64 of `release.jks`), `HERMESSIM_SIGNING_STORE_PASSWORD`, `HERMESSIM_SIGNING_KEY_ALIAS` and `HERMESSIM_SIGNING_KEY_PASSWORD`.
-- Protocols shared with the client apps: [protocol/](protocol/). Protocol 2, for the phones and the Macs, is specified in [protocol/v2/SPEC.md](protocol/v2/SPEC.md).
+- Protocols shared with the client apps: [protocol/](protocol/). Protocol 2, for the phones, is specified in [protocol/v2/SPEC.md](protocol/v2/SPEC.md).
 - Device profiles and the support table: [profiles/](profiles/). Measuring a new phone: [tools/](tools/) (read-only dump and the four live-call experiments).
 
 ## Acknowledgements

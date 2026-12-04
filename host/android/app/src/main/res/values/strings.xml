@@ -238,6 +238,6 @@
     <string name="tab_modules_apatch">APModule</string>
     <string name="tab_modules_kernelsu">Module</string>
     <string name="intro_title">This phone becomes your SIM box</string>
-    <string name="intro_body">HermesSIM turns this phone into a host. Your SIM stays in it, and its calls and texts reach your other phone or Mac over Bluetooth or the internet.\n\nIt needs root. Unlocking the bootloader for root erases this phone and can affect its warranty, so back up what you need first.\n\nOnce it is set up, keep this phone on the charger. You manage it from your other phone.</string>
+    <string name="intro_body">HermesSIM turns this phone into a host. Your SIM stays in it, and its calls and texts reach your other phone over Bluetooth or the internet.\n\nIt needs root. Unlocking the bootloader for root erases this phone and can affect its warranty, so back up what you need first.\n\nOnce it is set up, keep this phone on the charger. You manage it from your other phone.</string>
     <string name="btn_start">Start</string>
 </resources>

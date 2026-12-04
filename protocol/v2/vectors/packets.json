@@ -21,8 +21,8 @@
  },
  {
   "name": "welcome",
-  "text": "welcome { version: 2 features: 126 session_id: 9 epoch: 7 audio_psm: 193 host { app_version: \"1.0.0\" device_model: \"Redmi Note 12\" firmware: \"Redmi/begonia/begonia:11/RP1A\" max_blocked_numbers: 50 max_mac_peers: 4 max_blocked_clients: 20 } }",
-  "bytes": "12480802107e180930073a3b0a05312e302e30120d5265646d69204e6f74652031321a1d5265646d692f6265676f6e69612f6265676f6e69613a31312f5250314128323004381440c101"
+  "text": "welcome { version: 2 features: 126 session_id: 9 epoch: 7 audio_psm: 193 host { app_version: \"1.0.0\" device_model: \"Redmi Note 12\" firmware: \"Redmi/begonia/begonia:11/RP1A\" max_blocked_numbers: 50 max_blocked_clients: 20 } }",
+  "bytes": "12460802107e180930073a390a05312e302e30120d5265646d69204e6f74652031321a1d5265646d692f6265676f6e69612f6265676f6e69613a31312f525031412832381440c101"
  },
  {
   "name": "what the hotspot can do",
@@ -158,21 +158,6 @@
   "name": "signal bars of two lines",
   "text": "state { seq: 301 signal { bars: 3 bars: 0 } }",
   "bytes": "320908ad022a040a020300"
- },
- {
-  "name": "hello of a Mac",
-  "text": "hello { min_version: 2 max_version: 2 features: 128 role: ROLE_MAC install_id: \"fedcba9876543210\" app_version: \"1.0.0\" device_model: \"Kerem MacBook Pro\" }",
-  "bytes": "0a350802100218800120022a10666564636261393837363534333231303205312e302e303a114b6572656d204d6163426f6f6b2050726f"
- },
- {
-  "name": "the Mac window and its code",
-  "text": "state { seq: 40 peers { window_open: true available: true code: \"071942\" } }",
-  "bytes": "321008286a0c100118012206303731393432"
- },
- {
-  "name": "a Mac sees itself",
-  "text": "state { seq: 41 peers { peers { id: \"fedcba9876543210\" name: \"Kerem MacBook Pro\" grants { texts: true } connected: true } available: true } }",
-  "bytes": "323308296a2f0a2b0a106665646362613938373635343332313012114b6572656d204d6163426f6f6b2050726f1a02080120011801"
  },
  {
   "name": "three devices on the hotspot",

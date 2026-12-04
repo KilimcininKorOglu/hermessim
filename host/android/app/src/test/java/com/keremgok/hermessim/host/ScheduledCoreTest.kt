@@ -1,10 +1,7 @@
 package com.keremgok.hermessim.host
 
 import com.google.protobuf.ByteString
-import com.keremgok.hermessim.host.wire.StateBook
-import com.keremgok.hermessim.wire.CancelScheduled
 import com.keremgok.hermessim.wire.Code
-import com.keremgok.hermessim.wire.PeerGrants
 import com.keremgok.hermessim.wire.Request
 import com.keremgok.hermessim.wire.ScheduleText
 import com.keremgok.hermessim.wire.SendText
@@ -89,15 +86,6 @@ class ScheduledCoreTest {
         val late = now + 26 * hour
         assertEquals(listOf(ref(1)), core.tooLate(late).map { it.clientRef })
         assertEquals(listOf(ref(2)), core.due(now + 30 * hour).map { it.clientRef })
-    }
-
-    @Test fun `a Mac may not schedule or cancel and never sees the scheduled group`() {
-        val all = PeerGrants.newBuilder().setTexts(true).setControl(true).build()
-        val schedule = Request.newBuilder().setScheduleText(req(1, now + hour)).build()
-        val cancel = Request.newBuilder().setCancelScheduled(CancelScheduled.newBuilder().setClientRef(ref(1))).build()
-        assertEquals(Code.CODE_NOT_ALLOWED, MacRules.refusal(schedule, all))
-        assertEquals(Code.CODE_NOT_ALLOWED, MacRules.refusal(cancel, all))
-        assertFalse(StateBook.SCHEDULED in MacRules.groups(all))
     }
 
     @Test fun `a scheduled text has no age limit, its ref guards it`() {

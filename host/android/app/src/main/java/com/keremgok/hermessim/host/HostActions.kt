@@ -27,8 +27,8 @@ object HostActionCore {
 }
 
 /**
- * Reconnects the host's network (the daemon's detached airplane-mode cycle) or restarts the phone, for a client or a
- * Mac, or hands a phone's failed hotspot check to HotspotWatch. A hotspot that was on comes back on after a reconnect.
+ * Reconnects the host's network (the daemon's detached airplane-mode cycle) or restarts the phone, for a client, or
+ * hands a phone's failed hotspot check to HotspotWatch. A hotspot that was on comes back on after a reconnect.
  * Main thread only.
  */
 object HostActions {

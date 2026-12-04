@@ -231,6 +231,6 @@
     <string name="tab_modules_apatch">APModule</string>
     <string name="tab_modules_kernelsu">Modül</string>
     <string name="intro_title">Bu telefon SIM kutunuz olacak</string>
-    <string name="intro_body">HermesSIM bu telefonu ana cihaza çevirir. SIM kartınız bu telefonda kalır. Aramaları ve mesajları Bluetooth ya da internet üzerinden diğer telefonunuza veya Mac\'inize gelir.\n\nBunun için root gerekir. Root için bootloader kilidini açmak bu telefonu sıfırlar ve garantiyi etkileyebilir. Bu yüzden önce gerekenleri yedekleyin.\n\nKurulumdan sonra telefonu şarjda tutun. Telefonu diğer telefonunuzdan yönetirsiniz.</string>
+    <string name="intro_body">HermesSIM bu telefonu ana cihaza çevirir. SIM kartınız bu telefonda kalır. Aramaları ve mesajları Bluetooth ya da internet üzerinden diğer telefonunuza gelir.\n\nBunun için root gerekir. Root için bootloader kilidini açmak bu telefonu sıfırlar ve garantiyi etkileyebilir. Bu yüzden önce gerekenleri yedekleyin.\n\nKurulumdan sonra telefonu şarjda tutun. Telefonu diğer telefonunuzdan yönetirsiniz.</string>
     <string name="btn_start">Başla</string>
 </resources>

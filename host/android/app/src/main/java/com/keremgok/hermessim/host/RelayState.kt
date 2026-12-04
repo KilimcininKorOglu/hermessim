@@ -11,7 +11,6 @@ import com.keremgok.hermessim.wire.HostName as HostNameMsg
 import com.keremgok.hermessim.wire.Line
 import com.keremgok.hermessim.wire.Lines
 import com.keremgok.hermessim.wire.Network
-import com.keremgok.hermessim.wire.Peers
 import com.keremgok.hermessim.wire.Power
 import com.keremgok.hermessim.wire.Remote
 import com.keremgok.hermessim.wire.Signal
@@ -68,7 +67,7 @@ object HostState {
     @Volatile var hotspotFailed = false
 
     /** What one refresh reads at most once, however many groups need it. */
-    class Reading(val ctx: Context, val peers: () -> Peers) {
+    class Reading(val ctx: Context) {
         val sims: List<SimLine> by lazy { Sims.status(ctx) }
         val hotspot: HotspotInfo by lazy { Hotspot.info(ctx) }
         val battery: Int by lazy { ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }
@@ -87,7 +86,6 @@ object HostState {
         StateBook.RULES to { _ -> CallRuleStore.rules.toByteArray() },
         StateBook.VOICE to { _ -> VoiceGate.status().toByteArray() },
         StateBook.REMOTE to { _ -> remote().toByteArray() },
-        StateBook.PEERS to { r -> r.peers().toByteArray() },
         StateBook.HOTSPOT_LIMITS to { r -> Hotspot.limits(r.ctx).toByteArray() },
         StateBook.HOTSPOT_USAGE to { r -> r.usage.toByteArray() },
         StateBook.SCHEDULED to { _ -> ScheduledTexts.group().toByteArray() },
@@ -98,8 +96,8 @@ object HostState {
      * Reads [groups] again. Returns the reading, and how long until signal bars that were held back may go (null:
      * none are held).
      */
-    fun refresh(ctx: Context, groups: Set<Int>, peers: () -> Peers): Pair<Reading, Long?> {
-        val reading = Reading(ctx, peers)
+    fun refresh(ctx: Context, groups: Set<Int>): Pair<Reading, Long?> {
+        val reading = Reading(ctx)
         for (group in groups) builders[group]?.let { build -> book.put(group, build(reading)) }
         val wait = if (StateBook.SIGNAL in groups) signal(reading, force = false) else null
         return reading to wait

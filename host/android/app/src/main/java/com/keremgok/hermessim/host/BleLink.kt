@@ -41,7 +41,6 @@ class BleLink(
     /** The next bytes for a peer, at most the given count; empty when it has nothing to send. Main thread. */
     private val next: (BluetoothDevice, Int) -> ByteArray,
     private val pairable: () -> Boolean = { false },
-    private val mac: MacPeers? = null,
 ) {
     companion object {
         /** The link's connection interval as last reported to our client role (ms; 0 = not yet): call audio check. */
@@ -49,8 +48,6 @@ class BleLink(
 
         /** Advertised instead of [SERVICE] while the host shows a pairing code; a phone's Add host sheet looks for it only. */
         val PAIR_SERVICE: UUID = UUID.fromString("7d5f00f0-3c1a-4b6e-9e42-5a1c0de51a00")
-        /** Advertised by the Macs' set while the host takes a new Mac; a Mac's Add phone search looks for it only. */
-        val MAC_PAIR_SERVICE: UUID = UUID.fromString("7d5f00f1-3c1a-4b6e-9e42-5a1c0de51a00")
         private const val TAG = "HermesSimHost"
         val SERVICE: UUID = UUID.fromString("7d5f0001-3c1a-4b6e-9e42-5a1c0de51a00")
         val DOWN: UUID = UUID.fromString("7d5f0002-3c1a-4b6e-9e42-5a1c0de51a00")
@@ -61,7 +58,7 @@ class BleLink(
         /** ATT caps an attribute value at 512 bytes, whatever the MTU. */
         private const val MAX_VALUE = 512
 
-        /** Advertising data naming one service: the client's set and the Mac's carry nothing else. */
+        /** Advertising data naming one service and nothing else. */
         fun advertised(uuid: UUID): AdvertiseData = AdvertiseData.Builder().addServiceUuid(ParcelUuid(uuid)).build()
 
         /**
@@ -79,7 +76,6 @@ class BleLink(
     private var gatt: BluetoothGattServer? = null
     private lateinit var tx: BluetoothGattCharacteristic
     private val mtu = ConcurrentHashMap<String, Int>()
-    init { mac?.admitted = { restartAdvertising() } }
     /** Main thread: the value in the air per link, and the one a failed notify left to send again. */
     private val inFlight = HashSet<String>()
     private val held = HashMap<String, ByteArray>()
@@ -166,7 +162,6 @@ class BleLink(
                     advSet = null; registered = false; starting = false; replacing = false; enableTries = 0; failures = 0; advDisabled = false   // the radio drops it
                     advStatus = null
                     resetPace()
-                    mac?.radioOff()
                     held.clear(); inFlight.clear(); mtu.clear(); notifyFails.clear()
                 }
                 android.bluetooth.BluetoothAdapter.STATE_OFF -> radioBack()
@@ -204,7 +199,6 @@ class BleLink(
         runCatching { bt.adapter.bluetoothLeAdvertiser.stopAdvertisingSet(advCallback) }
         advSet = null; registered = false; starting = false; replacing = false
         resetPace()
-        mac?.stop()
         gatt?.close()
         gatt = null
     }
@@ -237,7 +231,7 @@ class BleLink(
     fun setCallPriority(high: Boolean) {
         if (wantHigh == high) return
         wantHigh = high
-        for (d in subscribers().filter { mac?.isMac(it.address) != true }) {     // a Mac's link has no call audio
+        for (d in subscribers()) {
             applyPriority(d)
             // A call starts: its numbers say what the link runs on
             if (high) runCatching { gatt?.readPhy(d) }
@@ -256,7 +250,7 @@ class BleLink(
         main.postDelayed({ runCatching { gatt?.readPhy(d) } }, 2_000)
     }
 
-    private fun priorityFor(d: BluetoothDevice): Int = LinkPriority.of(wantHigh, mac?.isMac(d.address) == true)
+    private fun priorityFor(d: BluetoothDevice): Int = LinkPriority.of(wantHigh)
 
     private fun applyPriority(d: BluetoothDevice) {
         val existing = clients[d.address]
@@ -343,7 +337,7 @@ class BleLink(
 
     private fun linkDown(d: BluetoothDevice) {
         up.remove(d.address)
-        if (mac?.isMac(d.address) != true) phoneDownAt = android.os.SystemClock.elapsedRealtime()
+        phoneDownAt = android.os.SystemClock.elapsedRealtime()
         resetStream(d.address)
         onLink(d, false)
         restartAdvertising()
@@ -396,11 +390,9 @@ class BleLink(
             Log.i(TAG, "GATT service ${service.uuid} added status=$status$place")
             if (!ok) return
             main.post { onServiceReady?.invoke() }
-            mac?.serviceReady()
         }
 
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
-            mac?.kick()
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 Log.i(TAG, "BLE connected ${device.address} bond=${device.bondState}")
                 up[device.address] = device
@@ -409,8 +401,6 @@ class BleLink(
                 LinkRadio.linkUp()
                 askPhy(device, "connected")
                 main.post { onConnected?.invoke(device) }
-                // A Mac that came in through the client's set switched it off: the iPhone must still find the host.
-                if (mac?.isMac(device.address) == true) restartAdvertising()
                 return
             }
             // A false DISCONNECTED comes from a short duplicate connection while the real link stays up (M1 spike)
@@ -615,7 +605,7 @@ class BleLink(
 
     @SuppressLint("MissingPermission")
     private fun phoneConnected(): Boolean = runCatching { bt.getConnectedDevices(BluetoothProfile.GATT) }
-        .getOrDefault(emptyList()).any { mac?.isMac(it.address) != true }
+        .getOrDefault(emptyList()).isNotEmpty()
 
     private fun sincePhoneDown(): Long = android.os.SystemClock.elapsedRealtime() - phoneDownAt
 

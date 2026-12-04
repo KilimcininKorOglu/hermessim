@@ -45,22 +45,18 @@ import com.keremgok.hermessim.wire.TextStatus
 import com.keremgok.hermessim.wire.Welcome
 import java.util.concurrent.ConcurrentHashMap
 
-/** One transport to a peer (the phone or a Mac) and the session on it. Main thread, except [Channel.serving]. */
+/** One transport to the phone and the session on it. Main thread, except [Channel.serving]. */
 sealed class Link(val id: String) {
     val channel = Channel(SystemClock::elapsedRealtime) { java.security.SecureRandom().nextInt() }
 
-    /** The role of the Hello the host took on this link; the peer's install id in hex for a Mac. */
+    /** The role of the Hello the host took on this link. */
     var role: Role = Role.ROLE_UNSPECIFIED
-    var macId: String? = null
 
-    /** The install id, role and name of the Hello this link was refused for: a pairing proof covers the id. */
+    /** The install id of the Hello this link was refused for: a pairing proof covers the id. */
     var claimed: ByteArray? = null
-    var claimedRole: Role = Role.ROLE_UNSPECIFIED
-    var claimedName = ""
 
-    /** Served now as the phone, or as a Mac. */
+    /** Served now as the phone. */
     val phone: Boolean get() = channel.serving && role == Role.ROLE_PHONE
-    val mac: Boolean get() = channel.serving && role == Role.ROLE_MAC
 
     /** The ids of the requests that still run: one that comes again meanwhile is not run again. */
     val running = HashSet<Int>()
@@ -138,7 +134,6 @@ object Relay {
 
     private lateinit var app: Context
     private lateinit var ble: BleLink
-    private lateinit var macPeers: MacPeers
     private var audio: AudioBridge? = null
     private val main = Handler(Looper.getMainLooper())
     private val links = ConcurrentHashMap<String, Link.Ble>()
@@ -156,8 +151,6 @@ object Relay {
     private var lastHotspotOn = false
     private var lastHotspotRadio = false
     private var relayStarted = false
-
-    internal val macs: MacPeers get() = macPeers
 
     private fun prefs() = app.getSharedPreferences("relay", Context.MODE_PRIVATE)
 
@@ -197,11 +190,9 @@ object Relay {
     }
 
     private fun startLinks() {
-        val bt = app.getSystemService(android.bluetooth.BluetoothManager::class.java)
-        macPeers = MacPeers(app, main, bt, changed = { touch(StateBook.PEERS) },
-            connected = { macTargets().mapNotNull { it.macId }.toSet() })
+        pairExec.execute { RemovedMacs.cleanup(app) }          // the bonds of the Macs an older host knew
         ble = BleLink(app, ::onBytes, ::onLink, { device, max -> links[device.address]?.channel?.next(max) ?: ByteArray(0) },
-            ::pairable, macPeers)
+            ::pairable)
         ble.onServiceReady = { askForHello() }
         ble.onConnected = ::linkCameUp
         ble.start()
@@ -237,10 +228,8 @@ object Relay {
         // The CREDIT due for the last message has no link to go on any more.
         main.removeCallbacks(link.creditTick)
         val wasServed = link.channel.serving
-        val wasMac = link.role == Role.ROLE_MAC
         link.channel.close()
         Log.i(TAG, "lan: ${link.id} closed")
-        if (wasMac) { touch(StateBook.PEERS); return }
         if (wasServed) peerLeft()
     }
 
@@ -261,7 +250,7 @@ object Relay {
 
     /** GetLanKey: the asking peer's own key and the name the host announces under. */
     internal fun lanKey(link: Link): Pair<ByteArray, String>? {
-        val peer = (if (link.role == Role.ROLE_MAC) link.macId else pinned()) ?: return null
+        val peer = pinned() ?: return null
         return LanKeys.keyFor(peer) to LanKeys.service()
     }
 
@@ -423,43 +412,35 @@ object Relay {
     private fun pairingRequest(dev: BluetoothDevice, code: Int) {
         val address = dev.address
         val known = pinned() != null && address == prefs().getString("client_mac", null)
-        val forMac = macPeers.windowOpen()      // a Mac pairs while the phone holds its window open
-        if (!pairable() && !known && !forMac) return
-        if (pairable() && !forMac && code >= 0) Bg.onMain {
+        if (!pairable() && !known) return
+        if (pairable() && code >= 0) Bg.onMain {
             // One number for the phone: the code on the host's screen becomes the one the phone shows
             desk.adopt(code)
             Log.i(TAG, "pairing code set to the Bluetooth code")
             pairingChanged()
         }
         if (known && !pairable()) Log.i(TAG, "pairing request from the paired phone (its keys were reset): accepting")
-        if (forMac) Log.i(TAG, "pairing request inside the Mac window: accepting")
         pairExec.execute { RootBt.confirm(app, address) }
     }
 
-    /** A Mac pairs with the code the phone shows (MacPeers), a phone with the one on the host's screen. */
-    private fun deskFor(link: Link): PairingDesk = if (link.claimedRole == Role.ROLE_MAC) macPeers.desk else desk
-
     private fun pairStart(link: Link, m: PairStart) {
         if (!link.bluetooth) return refuse(link, Code.CODE_NOT_ALLOWED)
-        val d = deskFor(link)
-        val (hostKey, salt) = d.offer(m.publicKey.toByteArray()) ?: return refuse(link, Code.CODE_PAIRING_CLOSED)
+        val (hostKey, salt) = desk.offer(m.publicKey.toByteArray()) ?: return refuse(link, Code.CODE_PAIRING_CLOSED)
         sendNow(link, Packet.newBuilder().setPairOffer(PairOffer.newBuilder().setPublicKey(ByteString.copyFrom(hostKey))
-            .setSalt(ByteString.copyFrom(salt)).setTriesLeft(d.triesLeft)).build())
+            .setSalt(ByteString.copyFrom(salt)).setTriesLeft(desk.triesLeft)).build())
     }
 
     private fun pairProof(link: Link, m: PairProof) {
         val claimed = link.claimed
         if (!link.bluetooth || claimed == null) return refuse(link, Code.CODE_NOT_PAIRED)
-        val d = deskFor(link)
-        val mac = link.claimedRole == Role.ROLE_MAC
-        when (d.check(m.proof.toByteArray(), claimed)) {
-            PairResult.PAIRED -> if (mac) macPeers.paired(hexOf(claimed), link.id, link.claimedName) else paired(link, claimed)
+        when (desk.check(m.proof.toByteArray(), claimed)) {
+            PairResult.PAIRED -> paired(link, claimed)
             PairResult.CLOSED -> refuse(link, Code.CODE_PAIRING_CLOSED)
             PairResult.WRONG -> {
-                Log.w(TAG, "pairing: wrong proof from ${link.id}, ${d.triesLeft} tries left")
-                if (mac) macPeers.wrongProof() else pairingChanged()      // the third wrong proof made a new code
+                Log.w(TAG, "pairing: wrong proof from ${link.id}, ${desk.triesLeft} tries left")
+                pairingChanged()                                          // the third wrong proof made a new code
                 sendNow(link, Packet.newBuilder().setRefuse(Refuse.newBuilder().setCode(Code.CODE_PAIRING_WRONG)
-                    .setTriesLeft(d.triesLeft)).build())
+                    .setTriesLeft(desk.triesLeft)).build())
             }
         }
     }
@@ -495,15 +476,12 @@ object Relay {
     }
 
     /**
-     * A text came in ([event]: its stored `Event` bytes): to the phone now, as a push if it does not store it, and to
-     * the Macs with the texts grant.
+     * A text came in ([event]: its stored `Event` bytes): to the phone now, and as a push if it does not store it.
      */
-    fun textIn(seq: Long, text: TextIn, event: ByteArray) = Bg.onMain {
+    fun textIn(seq: Long, event: ByteArray) = Bg.onMain {
         if (!started()) return@onMain
         textEvent(event)
         Push.text(seq, event)
-        macPeers.textArrived(seq, text)
-        macTargets().filter { macPeers.mayGetTexts(it.macId) }.forEach { sendBytes(it, Fields.bytes(Packet.EVENT_FIELD_NUMBER, event)) }
     }
 
     /** A stored text event to the phone served now. It stays stored until an EventAck names it. */
@@ -529,7 +507,7 @@ object Relay {
         if (!phoneNear()) Push.notice(n)
     }
 
-    /** The phone's Bluetooth links when any serves, else the internet room. A Mac is never one of them. */
+    /** The phone's Bluetooth links when any serves, else the local network, else the internet room. */
     private fun targets(): List<Link> {
         if (!::ble.isInitialized) return emptyList()
         val viaBle = ble.subscribers().mapNotNull { links[it.address] }.filter { it.phone }
@@ -537,12 +515,6 @@ object Relay {
         lanPhones().takeIf { it.isNotEmpty() }?.let { return it }
         return if (RemoteLink.peerPresent && Link.Internet.phone) listOf(Link.Internet) else emptyList()
     }
-
-    /** The Macs served now (always over Bluetooth). */
-    private fun macTargets(): List<Link> = links.values.filter { it.mac } + lanLinks.values.filter { it.mac }
-
-    /** A `State` as [link] may see it: a Mac gets its own view (MacPeers.view). */
-    private fun stateFor(link: Link, state: ByteArray): ByteArray = if (link.role == Role.ROLE_MAC) macPeers.view(state, link.macId) else state
 
     /** True when a phone was there to hear it. */
     private fun broadcast(packet: Packet): Boolean {
@@ -606,7 +578,7 @@ object Relay {
         Bg.guard("state") {
             val groups = dirty.toSet()
             dirty.clear()
-            val (reading, signalWait) = HostState.refresh(app, groups, macPeers::peers)
+            val (reading, signalWait) = HostState.refresh(app, groups)
             signalWait?.let { touchLater(it + 50, StateBook.SIGNAL) }
             sendChanges()
             if (StateBook.POWER in groups || StateBook.LINES in groups)
@@ -618,22 +590,22 @@ object Relay {
     /** The `State` with what changed since the last one, to the links served now; [except] gets a base instead. */
     private fun sendChanges(except: Link? = null) {
         val state = HostState.book.next() ?: return
-        val to = (targets() + macTargets()).filter { it !== except }
-        to.forEach { link -> link.stateSeq = HostState.book.seq; sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, stateFor(link, state))) }
+        val to = targets().filter { it !== except }
+        to.forEach { link -> link.stateSeq = HostState.book.seq; sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, state)) }
         if (to.isNotEmpty()) Updater.informed()
     }
 
     /** GetState: the named groups read again and sent whole, with the book's current seq. */
     internal fun sendState(link: Link, groups: List<Int>) {
         val wanted = if (groups.isEmpty()) HostState.ALL else groups.toSet()
-        val (reading, _) = HostState.refresh(app, wanted - StateBook.SIGNAL, macPeers::peers)
+        val (reading, _) = HostState.refresh(app, wanted - StateBook.SIGNAL)
         if (StateBook.SIGNAL in wanted) {
             HostState.signal.asked(SystemClock.elapsedRealtime())
             HostState.signal(reading, force = true)
         }
         sendChanges()                         // what the reading changed goes to every link first, with its own seq
         link.stateSeq = HostState.book.seq
-        sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, stateFor(link, HostState.book.whole(groups))))
+        sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, HostState.book.whole(groups)))
     }
 
     /** This month's hotspot usage against its limit (DataLimit): a notice, and at the limit the hotspot off once. */
@@ -658,10 +630,8 @@ object Relay {
             return@post
         }
         val wasServed = link.channel.serving
-        val wasMac = link.role == Role.ROLE_MAC
         link.channel.close()
         link.claimed = null
-        if (wasMac) { Log.i(TAG, "Mac ${d.address} gone"); touch(StateBook.PEERS); return@post }
         Log.i(TAG, "client ${d.address} gone")
         HostWifi.evaluate("Bluetooth gone")
         HotspotPause.transportChanged("Bluetooth gone")
@@ -712,14 +682,13 @@ object Relay {
             // A host whose app restarted while the link stayed up: ask for a Hello (the phone would otherwise wait)
             !link.channel.serving -> link.channel.reset(WireFault.NO_SESSION)
             p.hasRequest() -> Requests.handle(app, main, link, p.request)
-            // Only the phone's moves the text queue: a Mac's is left alone (SPEC.md "Macs")
-            p.hasEventAck() -> if (link.role == Role.ROLE_PHONE) Events.log(app).ack(p.eventAck.textsUpTo)
+            p.hasEventAck() -> Events.log(app).ack(p.eventAck.textsUpTo)
             else -> Log.w(TAG, "unexpected ${p.kindCase} from ${link.id}")
         }
     }
 
     private fun hello(link: Link, h: Hello) {
-        val refusal = HelloRules.refusal(h, pinned(), macPeers::known, link.kind)
+        val refusal = HelloRules.refusal(h, pinned())
             // A key opens the local network only for the peer it was made for
             ?: Code.CODE_NOT_PAIRED.takeIf { link is Link.Lan && link.peer != HelloRules.id(h) }
         if (refusal != null) {
@@ -731,35 +700,14 @@ object Relay {
         if (!resumed) link.running.clear()
         link.claimed = null
         link.role = h.role
-        link.macId = if (h.role == Role.ROLE_MAC) HelloRules.id(h) else null
-        val phone = h.role == Role.ROLE_PHONE
         val welcome = Welcome.newBuilder().setVersion(Wire.VERSION).setFeatures(HelloRules.FEATURES)
             .setSessionId(link.channel.sessionId).setResumed(resumed).setEpoch(HostState.epoch).setHost(hostInfo())
-            .setAudioPsm(if (link.bluetooth && phone) ble.audioPsm else 0)
+            .setAudioPsm(if (link.bluetooth) ble.audioPsm else 0)
         if (resumed) welcome.received = link.channel.received.toInt()
         send(link, Packet.newBuilder().setWelcome(welcome).build())
         val mark = if (h.hasStateMark()) h.stateMark else null
-        if (!phone) return macServed(link, h, mark)
         served(link, h, resumed)
         replay(link, mark, storedTexts(h.textCursor))
-    }
-
-    /**
-     * A Mac's session (SPEC.md "Macs"): its own view of the state, the recent texts above its cursor when it may get
-     * them, and ReplayEnd with the highest text seq it was sent. No call and no text status.
-     */
-    private fun macServed(link: Link, h: Hello, mark: StateMark?) {
-        Log.i(TAG, "Hello from the Mac ${h.deviceModel} app ${h.appVersion}")
-        // The stored address is the Mac's Bluetooth one: a local network link keeps it
-        if (link is Link.Ble) macPeers.seen(HelloRules.id(h), link.id, h.deviceModel)
-        var lane = sendBase(link, mark)
-        var cursor = h.textCursor
-        for (text in macPeers.texts(link.macId, h.textCursor)) {
-            val event = Event.newBuilder().setSeq(text.seq).setTextIn(text.text).build()
-            lane = maxOf(lane, sendBytes(link, Fields.bytes(Packet.EVENT_FIELD_NUMBER, event.toByteArray())))
-            cursor = maxOf(cursor, text.seq)
-        }
-        sendBytes(link, Packet.newBuilder().setReplayEnd(ReplayEnd.newBuilder().setTextCursor(cursor)).build().toByteArray(), lane)
     }
 
     /**
@@ -776,7 +724,7 @@ object Relay {
 
     private fun hostInfo(): HostInfo = HostInfo.newBuilder().setAppVersion(BuildConfigInfo.version(app))
         .setDeviceModel("${Build.MANUFACTURER} ${Build.MODEL}").setFirmware(Build.FINGERPRINT)
-        .setMaxBlockedNumbers(CallRulesCore.MAX_NUMBERS).setMaxMacPeers(MacCore.MAX_MACS)
+        .setMaxBlockedNumbers(CallRulesCore.MAX_NUMBERS)
         .setMaxBlockedClients(HotspotGuardCore.MAX_BLOCKED).build()
 
     /** What the host does for a phone it serves from now on, apart from the protocol. */
@@ -823,12 +771,12 @@ object Relay {
 
     /** Every group read again, what changed to the other links, then [link]'s base `State` since [mark]. Its stream. */
     private fun sendBase(link: Link, mark: StateMark?): Int {
-        val (reading, _) = HostState.refresh(app, HostState.ALL - StateBook.SIGNAL, macPeers::peers)
+        val (reading, _) = HostState.refresh(app, HostState.ALL - StateBook.SIGNAL)
         HostState.signal(reading, force = true)
         sendChanges(except = link)
         link.stateSeq = HostState.book.seq
         val base = HostState.book.since(mark?.epoch, mark?.seq ?: 0)
-        return sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, stateFor(link, base)))
+        return sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, base))
     }
 
     private fun refuse(link: Link, code: Code) {
@@ -846,12 +794,9 @@ object Relay {
      */
     private fun notPaired(link: Link, h: Hello) {
         link.claimed = h.installId.toByteArray()
-        link.claimedRole = h.role
-        link.claimedName = h.deviceModel
         if (link !is Link.Ble) return
         rejected.add(link.id)
-        val open = if (h.role == Role.ROLE_MAC) macPeers.windowOpen() else pairingOpen()
-        main.postDelayed({ if (!link.channel.serving && link.id in rejected) link.drop() }, if (open) PAIR_GRACE_MS else 500)
+        main.postDelayed({ if (!link.channel.serving && link.id in rejected) link.drop() }, if (pairingOpen()) PAIR_GRACE_MS else 500)
     }
 
     // ------------------------------------------------------------- the end of a pairing
@@ -871,10 +816,10 @@ object Relay {
         return address
     }
 
-    /** The phone's sessions end; a Mac's stays (it goes only with the Mac or with Retire). */
+    /** The phone's sessions end. */
     private fun closeSessions() {
-        links.values.filter { it.role != Role.ROLE_MAC }.forEach { it.channel.close() }
-        lanLinks.values.filter { it.role != Role.ROLE_MAC }.forEach { it.channel.close(); it.drop() }
+        links.values.forEach { it.channel.close() }
+        lanLinks.values.forEach { it.channel.close(); it.drop() }
         Link.Internet.channel.close()
     }
 
@@ -902,10 +847,8 @@ object Relay {
     fun retire(done: () -> Unit) = main.post {
         val bye = Packet.newBuilder().setBye(Bye.newBuilder().setReason(ByeReason.BYE_REASON_RETIRED)).build()
         broadcast(bye)
-        macTargets().forEach { send(it, bye) }                  // the Macs forget the host too
         main.postDelayed({
-            (targets() + macTargets()).forEach { it.drop() }
-            val macAddresses = macPeers.clear()
+            targets().forEach { it.drop() }
             val address = forgetPin()
             closeSessions()
             desk.close()
@@ -913,7 +856,7 @@ object Relay {
             if (::ble.isInitialized) runCatching { ble.stop() }
             Log.i(TAG, "RETIRED: the phone was told, pairing forgotten")
             pairExec.execute {
-                (listOfNotNull(address) + macAddresses).forEach { RootBt.unbond(app, it) }
+                listOfNotNull(address).forEach { RootBt.unbond(app, it) }
                 done()
             }
         }, 1500)                                               // time for the Bye to reach the phone
@@ -987,7 +930,6 @@ object Relay {
      * Sent once the GATT service is up and again with every tick until the phone says Hello.
      */
     private fun askForHello() {
-        askMacsForHello()
         // Only the paired phone, and not after it was told it isn't paired: the phone's other LE links (a watch, a band)
         // aren't ours to ask, and asking a rejected phone looped Hello / NOT_PAIRED every minute (29 Oct 2026, 23 times)
         val d = silentLink()
@@ -1016,23 +958,6 @@ object Relay {
         linkNo.merge(d.address, 1, Int::plus)
         toldChanged.remove(d.address)
         WakeAlarm.set(app, "hello-wait", SilentLinkCore.SILENT_MS) { silentLink()?.let { helpSilent(it) } }
-    }
-
-    /** A listed Mac whose link outlived this process: told there is no session, so it says Hello. */
-    private fun askMacsForHello() {
-        ble.connectedDevices().filter { macPeers.isMac(it.address) && !serving(it) }.forEach { d ->
-            val link = links.getOrPut(d.address) { Link.Ble(d, ble) }
-            link.channel.reset(WireFault.NO_SESSION)
-            link.kick()
-        }
-    }
-
-    /** SetPeer{remove}: the Mac is forgotten, its link ends and its Bluetooth bond goes. */
-    internal fun removeMac(id: String) {
-        val gone = macPeers.remove(id) ?: return
-        forgetLan(id)
-        links.values.filter { it.macId == id }.forEach { it.channel.close(); it.drop() }
-        pairExec.execute { RootBt.unbond(app, gone.address) }
     }
 
     @Volatile private var noHelloSince = 0L
@@ -1208,7 +1133,7 @@ object Relay {
     private val hotspotGroups = intArrayOf(StateBook.HOTSPOT, StateBook.HOTSPOT_CLIENTS)
 
     /**
-     * SetHotspot from the phone or a Mac. on = false with [offWhenUnusedS] > 0: the host keeps the "off once unused"
+     * SetHotspot from the phone. on = false with [offWhenUnusedS] > 0: the host keeps the "off once unused"
      * timer. [done] hears CODE_OK or why it didn't happen.
      */
     internal fun switchHotspot(on: Boolean, offWhenUnusedS: Int, done: (Code) -> Unit) {

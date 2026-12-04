@@ -9,6 +9,12 @@ import com.keremgok.hermessim.wire.Request
 import com.keremgok.hermessim.wire.Role
 import com.keremgok.hermessim.host.wire.commonVersion
 
+/** [bytes] as lowercase hex: install ids and client refs as the host stores them. */
+fun hexOf(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+/** Whole seconds from [now] until [until] (elapsed-realtime ms), never negative: a pairing window's countdown. */
+fun secondsLeft(until: Long, now: Long): Int = ((until - now) / 1000).coerceAtLeast(0).toInt()
+
 /** What carries a link: only Bluetooth is near enough for secrets and pairing (protocol/README.md "Local network"). */
 enum class LinkKind { BLUETOOTH, LAN, INTERNET }
 
@@ -71,7 +77,7 @@ object HelloRules {
     /** Every feature this host has, as the bits of `Welcome.features`. */
     val FEATURES: Long = listOf(
         Feature.FEATURE_USSD, Feature.FEATURE_HOST_ACTIONS, Feature.FEATURE_CALL_RULES, Feature.FEATURE_NETWORK_MODE,
-        Feature.FEATURE_HOTSPOT_CALL_PAUSE, Feature.FEATURE_AUTO_UPDATE, Feature.FEATURE_MAC_PEERS,
+        Feature.FEATURE_HOTSPOT_CALL_PAUSE, Feature.FEATURE_AUTO_UPDATE,
         Feature.FEATURE_SCHEDULED_TEXTS, Feature.FEATURE_LOCAL_NETWORK,
     ).fold(0L) { bits, f -> bits or (1L shl f.number) }
 
@@ -79,20 +85,14 @@ object HelloRules {
     fun id(hello: Hello): String = hexOf(hello.installId.toByteArray())
 
     /**
-     * Why the Hello is refused, or null. [pinned]: the install id of the paired phone, null for none; [isMac]: an
-     * install id is a paired Mac's; [kind]: the link's kind (a Mac talks over Bluetooth or the local network only).
+     * Why the Hello is refused, or null. [pinned]: the install id of the paired phone, null for none. The only role is
+     * the phone: any other value, a removed role included, is refused before the pairing is looked at, so such a Hello
+     * never reaches a pairing.
      */
-    fun refusal(hello: Hello, pinned: String?, isMac: (String) -> Boolean = { false }, kind: LinkKind = LinkKind.BLUETOOTH): Code? = when {
+    fun refusal(hello: Hello, pinned: String?): Code? = when {
         commonVersion(hello.minVersion, hello.maxVersion) == null -> Code.CODE_VERSION
-        hello.role == Role.ROLE_MAC -> macRefusal(hello, isMac, kind)
         hello.role != Role.ROLE_PHONE -> Code.CODE_NOT_ALLOWED
         hello.installId.size() != 16 || id(hello) != pinned -> Code.CODE_NOT_PAIRED
-        else -> null
-    }
-
-    private fun macRefusal(hello: Hello, isMac: (String) -> Boolean, kind: LinkKind): Code? = when {
-        kind == LinkKind.INTERNET -> Code.CODE_NOT_ALLOWED
-        hello.installId.size() != 16 || !isMac(id(hello)) -> Code.CODE_NOT_PAIRED
         else -> null
     }
 }

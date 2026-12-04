@@ -131,7 +131,7 @@ PACKETS = [
                          'app_version: "1.0.0" device_model: "Pixel 8" state_mark { epoch: 7 seq: 41 } text_cursor: 12 call_cursor: 3 }'),
     ("hello that resumes", 'hello { min_version: 2 max_version: 2 role: ROLE_PHONE install_id: "0123456789abcdef" resume { session_id: 9 received: 17 } }'),
     ("welcome", 'welcome { version: 2 features: 126 session_id: 9 epoch: 7 audio_psm: 193 host { app_version: "1.0.0" device_model: "Redmi Note 12" '
-                'firmware: "Redmi/begonia/begonia:11/RP1A" max_blocked_numbers: 50 max_mac_peers: 4 max_blocked_clients: 20 } }'),
+                'firmware: "Redmi/begonia/begonia:11/RP1A" max_blocked_numbers: 50 max_blocked_clients: 20 } }'),
     ("what the hotspot can do", "state { seq: 2 hotspot_limits { bands: HOTSPOT_BAND_2G bands: HOTSPOT_BAND_5G bands: HOTSPOT_BAND_AUTO "
                                 "securities: HOTSPOT_SECURITY_WPA2 hidden_name: true idle_off: true call_pause: true month_limit: true } }"),
     ("a minute of hotspot use", "state { seq: 302 hotspot_usage { session_down: 5242880 session_up: 131072 today: 73400320 month: 2147483648 } }"),
@@ -161,11 +161,6 @@ PACKETS = [
     ("texts stored", "event_ack { texts_up_to: 14 }"),
     ("replay end with one live call", "replay_end { text_cursor: 14 call_cursor: 4 live_calls: 89 }"),
     ("signal bars of two lines", "state { seq: 301 signal { bars: 3 bars: 0 } }"),
-    ("hello of a Mac", 'hello { min_version: 2 max_version: 2 features: 128 role: ROLE_MAC install_id: "fedcba9876543210" '
-                       'app_version: "1.0.0" device_model: "Kerem MacBook Pro" }'),
-    ("the Mac window and its code", 'state { seq: 40 peers { window_open: true available: true code: "071942" } }'),
-    ("a Mac sees itself", 'state { seq: 41 peers { peers { id: "fedcba9876543210" name: "Kerem MacBook Pro" '
-                          'grants { texts: true } connected: true } available: true } }'),
     ("three devices on the hotspot", 'state { seq: 42 hotspot { phase: HOTSPOT_PHASE_ON name: "Hermes" frequency_mhz: 5180 '
                                      'available: true gateway: "10.42.0.1" devices: 3 } }'),
 ]

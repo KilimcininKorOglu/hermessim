@@ -14,7 +14,7 @@ class AdvertPaceTest {
             Case("an hour", pairable = false, phoneLinked = false, ms = 3_600_000, slow = true),
             // The Add host sheet lists it: the user is looking at the phone right now
             Case("waiting to be paired", pairable = true, phoneLinked = false, ms = 3_600_000, slow = false),
-            // Only a Mac or nothing at all is up: the phone must find its host at once when it comes back
+            // The phone is linked: its host stays easy to find
             Case("a phone is linked", pairable = false, phoneLinked = true, ms = 3_600_000, slow = false),
         )
         for (c in cases) assertEquals(c.why, c.slow, AdvertPace.slow(c.pairable, c.phoneLinked, c.ms))

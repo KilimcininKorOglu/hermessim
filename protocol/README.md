@@ -2,9 +2,9 @@
 
 | Link | Specification | Schema | Licence |
 | --- | --- | --- | --- |
-| Host and its peers, the phone and up to 4 Macs (Bluetooth LE, the local network path and the phone's internet path below) | [`v2/SPEC.md`](v2/SPEC.md), protocol 2 | `v2/wire.proto` | see `v2/LICENSE` |
+| Host and its peer, the phone (Bluetooth LE, the local network path and the phone's internet path below) | [`v2/SPEC.md`](v2/SPEC.md), protocol 2 | `v2/wire.proto` | see `v2/LICENSE` |
 
-The phones and the Macs speak only protocol 2. Test vectors are in `v2/vectors/`.
+The phones speak only protocol 2. Test vectors are in `v2/vectors/`.
 
 ## Call audio
 
@@ -221,16 +221,6 @@ again. The phone shows it as "Host unreachable", under the same id as its own un
 replace each other; it still works this out itself too, for a host that never reaches the server.
 
 An Android app the user force-stopped gets no push until it is opened again (Android's rule); a swiped-away one does.
-
-## Mac
-
-A Mac is a protocol 2 peer with `ROLE_MAC` on the same Bluetooth service, frames and session as the phone (SPEC.md "Macs"). It never uses the internet path. The host keeps a second advertising set for the Macs, so a Mac finds the host while the phone is connected: it names the Mac pairing UUID `7d5f00f1-3c1a-4b6e-9e42-5a1c0de51a00` while the host takes a new Mac and the service otherwise. A host whose Bluetooth can't run two advertising sets reports `Peers.available = false`.
-
-**Pairing.** The phone sends `OpenPeerWindow{open}`. For 120 s the host takes a new Mac: it confirms the Bluetooth pairing request, and `Peers.code` carries a fresh 6-digit code that the phone shows. The Mac says `Hello`, gets `Refuse{CODE_NOT_PAIRED}`, and pairs with that code exactly as a phone pairs with the code on the host's screen. The host then lists the Mac in `Peers` by its `install_id`, named by its `Hello.device_model`. `SetPeer{id, remove}` takes a Mac off the list, ends its link and drops its bond.
-
-**Grants.** `SetPeer{id, grants}` sets what one Mac may do; both grants are off for a new Mac. Every Mac may switch the hotspot (`SetHotspot`, with `off_when_unused_s`), read its passphrase (`GetHotspotSecret`) and report a failed hotspot check (`HostAction{HOST_VERB_HOTSPOT_NO_INTERNET}`). With `control` it may also set the data line, block hotspot devices and run the other host actions, and its view of the state holds the lines and the hotspot's devices. With `texts` it gets each text that comes in and, after its `Welcome`, those of the last 10 minutes; it may answer one of them with `SendText`, only to its sender and on its line. The phones see such a reply as `TextByHost{origin TEXT_ORIGIN_MAC}`. Any other request of a Mac gets `CODE_NOT_ALLOWED`, and every request gets its own `Reply`.
-
-**State.** A Mac gets each `State` with the phone's `seq`, holding only the groups it may see, and `peers` with only its own entry, so it learns its grants there. `Hotspot.devices` counts the devices on the hotspot for a Mac without `control`. A Mac on the hotspot runs the hotspot check as a phone does (SPEC.md "The hotspot check").
 
 ## Updates
 
