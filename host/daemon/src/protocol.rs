@@ -145,6 +145,12 @@ pub enum CallValuesError {
     NotANumber,
 }
 
+/// The word after CALL_END: only exactly "quiet" keeps the host's own output silence held past the
+/// call; anything else (nothing, another word, another case) ends everything as before.
+pub fn call_end_keeps_quiet(arg: Option<&[u8]>) -> bool {
+    arg == Some(b"quiet".as_slice())
+}
+
 /// "v1[,v2...]": up to MAX_VALUES complete base-0 numbers; an empty list and one trailing comma
 /// are accepted, an empty value between commas is not.
 pub fn parse_call_values<S: AsRef<[u8]> + ?Sized>(s: &S) -> Result<Vec<i64>, CallValuesError> {
@@ -957,6 +963,15 @@ mod tests {
         assert_eq!(enum_join(&items[1..], 1500), b"|On|Auto");
         // Cut before a whole item, never inside one.
         assert_eq!(enum_join(&items, 8), b"Off|On");
+    }
+
+    #[test]
+    fn only_the_word_quiet_keeps_the_outputs_silent_after_a_call() {
+        assert!(call_end_keeps_quiet(Some(b"quiet")));
+        assert!(!call_end_keeps_quiet(None));
+        for other in [&b""[..], b"QUIET", b"Quiet", b"quiet2", b"quiet ", b"loud", b"1"] {
+            assert!(!call_end_keeps_quiet(Some(other)), "{:?}", other);
+        }
     }
 
     #[test]

@@ -77,6 +77,8 @@ pub struct Managed {
     pub orig: ElemValue,
     pub have_orig: bool,
     pub write_only: bool,
+    /// The host's own output silence: held past the call's end, until QUIET_END.
+    pub linger: bool,
     pub enumerated: bool,
     pub last_write_ns: i64,
     pub info: ElemInfo,
@@ -96,6 +98,7 @@ impl Managed {
             orig: unsafe { std::mem::zeroed() },
             have_orig: false,
             write_only: false,
+            linger: false,
             enumerated: info.type_ == ELEM_TYPE_ENUMERATED,
             last_write_ns: 0,
             info,
@@ -110,6 +113,9 @@ impl Managed {
 pub struct CallControl {
     pub name: Vec<u8>,
     pub values: Vec<i64>,
+    /// Keeps the host's own output silent: held past the call's end when the client asks for it
+    /// (CALL_END quiet).
+    pub quiet: bool,
 }
 
 pub struct Crumb {
@@ -262,6 +268,12 @@ pub struct Mixer {
     pub perm: Vec<Managed>,
     pub call_controls: Vec<CallControl>,
     pub call: bool,
+    /// A call is over and its routes are given back, but the controls that keep the host's own
+    /// outputs silent are still held (`managed` holds only those then): Android plays a tone of
+    /// its own into the earpiece after a call has ended (four seconds of "busy" when the far end
+    /// was, a beep after any call), and a host that let go at the call's end was heard playing
+    /// it. Ends with QUIET_END, a new call, the client going away or our exit.
+    pub quiet: bool,
     /// The voice session whose route is in use; `asked` is the one CALL_START named.
     pub session: i32,
     pub asked: i32,
@@ -283,6 +295,7 @@ impl Mixer {
             perm: Vec::new(),
             call_controls: Vec::new(),
             call: false,
+            quiet: false,
             session: 0,
             asked: 0,
             follow_until_sec: 0,
@@ -369,35 +382,60 @@ impl Mixer {
     }
 
     pub fn restore_all(&mut self, why: &str) {
+        self.restore_calls(why, false);
+    }
+
+    /// Every managed control gets its original value back. With `keep_quiet` the controls that
+    /// keep the host's own outputs silent stay held and managed (see [Mixer::quiet]).
+    pub fn restore_calls(&mut self, why: &str, keep_quiet: bool) {
         crate::audio::call_end();
+        let mut kept = 0usize;
         for i in (0..self.managed.len()).rev() {
-            let write_only = self.managed[i].write_only;
-            let name = self.managed[i].name.clone();
-            if write_only {
-                let off = [0i64, self.profile.vsid, self.profile.ramp];
-                let ctl = self.ctl;
-                let safe = self.safe;
-                let crumb = &mut self.crumb;
-                let m = &mut self.managed[i];
-                ctl_write(ctl, safe, crumb, m, &off, 3);
-            } else {
-                let ctl = self.ctl;
-                let safe = self.safe;
-                let crumb = &mut self.crumb;
-                let m = &mut self.managed[i];
-                ctl_restore(ctl, safe, crumb, m);
+            if keep_quiet && self.managed[i].linger {
+                kept += 1;
+                continue;
             }
-            crate::logi!("restored '{}' ({})", shown(&name), why);
+            self.restore_one(i, why);
         }
-        self.managed.clear();
+        if kept > 0 {
+            self.managed.retain(|m| m.linger);
+            crate::logi!(
+                "{} control(s) of the host's own outputs stay held ({})",
+                kept,
+                why
+            );
+        } else {
+            self.managed.clear();
+        }
+        self.quiet = kept > 0;
         self.call = false;
         self.session = 0;
         self.asked = 0;
         self.follow_until_sec = 0;
         self.clear_device_mutes();
         if self.ctl >= 0 && !self.safe {
-            let _ = std::fs::remove_file(CALL_ORIG);
+            // In safe mode nothing was restored, nor could be. What is still held is saved for a
+            // start after a crash.
+            if self.quiet {
+                self.call_orig_save();
+            } else {
+                let _ = std::fs::remove_file(CALL_ORIG);
+            }
         }
+    }
+
+    fn restore_one(&mut self, i: usize, why: &str) {
+        let name = self.managed[i].name.clone();
+        let ctl = self.ctl;
+        let safe = self.safe;
+        let crumb = &mut self.crumb;
+        if self.managed[i].write_only {
+            let off = [0i64, self.profile.vsid, self.profile.ramp];
+            ctl_write(ctl, safe, crumb, &mut self.managed[i], &off, 3);
+        } else {
+            ctl_restore(ctl, safe, crumb, &mut self.managed[i]);
+        }
+        crate::logi!("restored '{}' ({})", shown(&name), why);
     }
 
     pub fn restore_perm(&mut self) {
@@ -501,6 +539,8 @@ impl Mixer {
         if self.call {
             self.restore_all("new CALL_START");
         }
+        // The last call's output silence, still held: this call's now
+        let kept = if self.quiet { self.managed.len() } else { 0 };
         self.asked = asked;
         // A voice path that is up already says which session it is; else the slot's, until one shows
         let live = self.live_session();
@@ -526,15 +566,9 @@ impl Mixer {
         let rx = self.profile.mute_rx.clone();
         applied += self.manage_managed(&tx, &mute, 3, true) as i32;
         applied += self.manage_managed(&rx, &mute, 3, true) as i32;
-        let controls: Vec<(Vec<u8>, Vec<i64>)> = self
-            .call_controls
-            .iter()
-            .map(|c| (c.name.clone(), c.values.clone()))
-            .collect();
-        for (name, values) in controls {
-            applied += self.manage_managed(&name, &values, values.len(), false) as i32;
-        }
+        applied += self.apply_call_controls(kept);
         self.call = true;
+        self.quiet = false;
         self.session = session;
         self.remutes = 0;
         self.arm_follow(live);
@@ -551,6 +585,35 @@ impl Mixer {
             other,
             applied
         );
+        applied
+    }
+
+    /// The profile's call controls; the first `kept` managed ones are still held from the call
+    /// before (see [Mixer::quiet]) and stay as they are. Returns how many are in force.
+    fn apply_call_controls(&mut self, kept: usize) -> i32 {
+        let controls: Vec<(Vec<u8>, Vec<i64>, bool)> = self
+            .call_controls
+            .iter()
+            .map(|c| (c.name.clone(), c.values.clone(), c.quiet))
+            .collect();
+        let mut applied = 0;
+        for (name, values, quiet) in controls {
+            if self.managed[..kept].iter().any(|m| m.name == name) {
+                applied += 1;
+                continue;
+            }
+            if !self.manage_managed(&name, &values, values.len(), false) {
+                continue;
+            }
+            applied += 1;
+            // Only a control nothing else of this call manages: one managed twice ends at its
+            // first original, which a part restored ahead of the other would break
+            let Some((last, before)) = self.managed.split_last_mut() else {
+                continue;
+            };
+            let twice = before.iter().any(|m| m.numid == last.numid);
+            last.linger = quiet && !twice;
+        }
         applied
     }
 
@@ -597,8 +660,21 @@ impl Mixer {
         self.call_controls.push(CallControl {
             name: spec[..eq].to_vec(),
             values,
+            quiet: false,
         });
         true
+    }
+
+    /// "SET call.quiet <control name>": that call control keeps the host's own output silent (a
+    /// volume at nothing, an amplifier's mute); sent after the control's "SET call" line.
+    pub fn call_control_quiet(&mut self, name: &[u8]) -> bool {
+        match self.call_controls.iter_mut().find(|c| c.name == name) {
+            Some(c) => {
+                c.quiet = true;
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn silence_add(&mut self, spec: &[u8]) -> bool {
@@ -633,6 +709,7 @@ impl Mixer {
         }
         match key {
             b"call" => self.call_control_add(val),
+            b"call.quiet" => self.call_control_quiet(val),
             b"call.clear" => {
                 self.call_controls.clear();
                 true
@@ -796,14 +873,16 @@ impl Mixer {
                 let elem = unsafe { ev.data.elem };
                 if elem.mask & EVENT_MASK_VALUE != 0 && elem.mask != EVENT_MASK_REMOVE {
                     self.on_ctl_event(elem.id.numid);
-                    if self.call && !self.is_device_mute(elem.id.numid) {
+                    if (self.call || self.quiet) && !self.is_device_mute(elem.id.numid) {
                         route_changed = true;
                     }
                 }
             }
         }
         if route_changed {
-            self.reassert_device_mutes();
+            if self.call {
+                self.reassert_device_mutes();
+            }
             self.reapply_held();
         }
         self.follow_session();

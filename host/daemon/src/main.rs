@@ -5,7 +5,10 @@
 //
 // Protocol: newline-terminated text lines over the abstract unix socket "@hermessimd"; the client
 // must be root or the uid given with --uid (checked with SO_PEERCRED).
-//   HELLO | STATUS | SET <key> <value> | CALL_START <session> | CALL_END   ->   OK ... / ERR ...
+//   HELLO | STATUS | SET <key> <value> | CALL_START <session> | CALL_END [quiet] | QUIET_END   ->   OK ... / ERR ...
+//   CALL_END [quiet]  restore every touched control; with "quiet" the call controls marked as the
+//                     host's own output silence ("SET call.quiet") stay held -> OK quiet=<n held>
+//   QUIET_END         give those back too: the phone's audio has left the call
 //   IFSTATS <iface>  -> OK rx=<bytes> tx=<bytes>   (hotspot data counter; sysfs needs root)
 //   NEIGH <iface>    -> OK <n> <mac>,<ip>;...      (hotspot devices from the kernel ARP table)
 //   SET keys: capture, rec_config, inject.1, inject.2, mute.tx, mute.rx, mute.vsid, mute.ramp,
@@ -243,8 +246,11 @@ mod daemon {
             b"STATUS" => cmd_status(mixer),
             b"SET" => cmd_set(t, mixer),
             b"CALL_START" => cmd_call_start(t, mixer),
-            b"CALL_END" => {
-                mixer.restore_all("CALL_END");
+            b"CALL_END" => cmd_call_end(t, mixer),
+            b"QUIET_END" => {
+                if mixer.quiet {
+                    mixer.restore_all("QUIET_END");
+                }
                 "OK".into()
             }
             b"INVENTORY" => cmd_inventory(mixer),
@@ -329,6 +335,18 @@ mod daemon {
         }
         let applied = mixer.call_start(session);
         format!("OK applied={} session={}", applied, mixer.session).into()
+    }
+
+    /// "CALL_END [quiet]": with "quiet" the call controls marked as the host's own output silence
+    /// stay held until QUIET_END. The reply says how many are.
+    fn cmd_call_end(t: &mut Tokens, mixer: &mut Mixer) -> Vec<u8> {
+        if crate::protocol::call_end_keeps_quiet(t.next()) {
+            mixer.restore_calls("CALL_END, outputs kept silent", true);
+        } else {
+            mixer.restore_all("CALL_END");
+        }
+        let kept = if mixer.quiet { mixer.managed.len() } else { 0 };
+        format!("OK quiet={}", kept).into()
     }
 
     fn cmd_ifstats(t: &mut Tokens) -> Vec<u8> {
@@ -827,7 +845,7 @@ mod daemon {
                 return;
             }
             crate::logi!("{} gone", if c.owner { "client" } else { "tool client" });
-            if c.owner && self.mixer.call {
+            if c.owner && (self.mixer.call || self.mixer.quiet) {
                 self.mixer.restore_all("client disconnected mid-call");
             }
             c.close();
