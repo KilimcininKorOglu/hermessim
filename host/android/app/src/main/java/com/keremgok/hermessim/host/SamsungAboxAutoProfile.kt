@@ -169,4 +169,9 @@ object SamsungAboxAutoProfile {
             .put("session_by_slot", JSONObject().put("0", 1).put("1", 1))
             .put("call_controls", controls)
             .put("hal_params", JSONObject().put("enter", "g_call_forwarding_enable=true").put("leave", "g_call_forwarding_enable=false"))
+            // The downlink this route records has passed the phone's own call volume (the modem is told the level of
+            // Android's call volume). A Galaxy A30's first call test: our voice reached the caller, the caller's came
+            // in at a fifth of full scale at best. The earpiece is held off for the call, so the level can be at its
+            // top while the call runs.
+            .put("call_volume", "max")
 }

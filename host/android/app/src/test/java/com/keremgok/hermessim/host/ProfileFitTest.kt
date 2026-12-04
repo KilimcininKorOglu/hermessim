@@ -62,6 +62,13 @@ class ProfileFitTest {
         assertNull(Profile("y", JSONObject("""{"hal_params":{"enter":"k=on"}}"""), "auto").halParams(false))
     }
 
+    @Test fun aProfileAsksForTheTopCallVolumeOnlyWhenItSaysMax() {
+        assertTrue(Profile("x", JSONObject("""{"call_volume":"max"}"""), "auto").callVolumeMax)
+        assertTrue(!Profile("x", JSONObject("""{"call_volume":"min"}"""), "auto").callVolumeMax)
+        assertTrue(!Profile("x", JSONObject("""{}"""), "auto").callVolumeMax)
+        assertTrue(!s20fe.callVolumeMax)
+    }
+
     @Test fun everyControlIsChecked() {
         val names = s20fe.controlNames()
         for (n in listOf("MultiMedia1 Mixer VOC_REC_DL", "Incall_Music Audio Mixer MultiMedia9", "Incall_Music_2 Audio Mixer MultiMedia9",

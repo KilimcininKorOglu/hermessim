@@ -58,6 +58,9 @@ data class Profile(val id: String, val json: JSONObject, val source: String = "m
     fun halParams(enter: Boolean): String? =
         json.optJSONObject("hal_params")?.optString(if (enter) "enter" else "leave")?.takeIf { it.isNotEmpty() }
 
+    /** The phone's call volume is put at its top for a relayed call (and back after): where the recorded downlink has passed it. */
+    val callVolumeMax: Boolean get() = json.optString("call_volume") == "max"
+
     /** The two voice sessions' PCMs, always sent (-1: not known), so a daemon that had another profile's numbers loses them. */
     private fun voiceLines(): List<String> {
         val voice = json.optJSONObject("voice_pcm_by_session")
