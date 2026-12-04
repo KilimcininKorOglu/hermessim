@@ -298,6 +298,12 @@ class BleLink(
         if (value.isEmpty()) return
         val rc = notify(device, value)
         if (rc == BluetoothStatusCodes.SUCCESS) { inFlight.add(address); notifyFails.remove(address); return }
+        notifyFailed(device, value, rc)
+    }
+
+    /** The link did not take [value]: try the same bytes again in 50 ms, and give the link up after about 5 s of that. */
+    private fun notifyFailed(device: BluetoothDevice, value: ByteArray, rc: Int?) {
+        val address = device.address
         val n = (notifyFails[address] ?: 0) + 1
         if (n > 100) {                       // ~5 s: the link is gone; the peer resumes its session on the next one
             Log.w(TAG, "notify to $address keeps failing (rc=$rc): giving the link up")
