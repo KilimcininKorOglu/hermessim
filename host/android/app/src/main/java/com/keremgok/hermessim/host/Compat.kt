@@ -79,6 +79,8 @@ object Compat {
         objects(table?.optJSONArray("rules")).firstOrNull { ruleHits(it, me) }?.let { Verdict(Tier.UNSUPPORTED, me.name, local(it, "reason")) }
 
     private fun ruleHits(r: JSONObject, me: Me): Boolean {
+        // A model the rule names as its exception (the Nokia 3.2 among HMD phones) is left to its own row
+        if (texts(r, "except_models").orEmpty().any { it.equals(me.model, ignoreCase = true) }) return false
         // A pattern Java can't compile is skipped, not fatal
         val pattern = r.optString("model_regex")
         val regex = if (pattern.isEmpty()) null else (runCatching { pattern.toRegex() }.getOrNull() ?: return false)

@@ -50,6 +50,18 @@ class CompatTest {
         assertEquals("HMD Global TA-1043", v.name)
     }
 
+    @Test fun aModelNamedInExceptModelsLeavesTheMakerRuleAndTakesItsRow() {
+        val rule = makerRule("hmd global", "hmd", "nokia", reason = "No unlock").put("except_models", JSONArray(listOf("Nokia 3.2")))
+        val t = table(listOf(rule), listOf(phone("Nokia 3.2", "expected", listOf("Nokia 3.2"), listOf("DPL_sprout"))))
+        val exception = Compat.evaluate(t, me("HMD Global", "Nokia 3.2", "DPL_sprout"))
+        assertEquals(Compat.Tier.EXPECTED, exception.tier)
+        assertEquals("Nokia 3.2", exception.name)
+        assertEquals(Compat.Tier.EXPECTED, Compat.evaluate(t, me("HMD Global", "nokia 3.2", "DPL_sprout")).tier)
+        val other = Compat.evaluate(t, me("HMD Global", "Nokia 6.1", "PL2"))
+        assertEquals(Compat.Tier.UNSUPPORTED, other.tier)
+        assertEquals("No unlock", other.note)
+    }
+
     @Test fun aModelRegexRuleHitsOnlyTheModelsItNamesAndOnlyForItsMakers() {
         val us = JSONObject().put("manufacturers", JSONArray(listOf("samsung"))).put("model_regex", "^SM-[A-Z][0-9]{3,4}[A-Z]?(U|U1|W)$").put("reason", "US model")
         val t = table(listOf(us))
