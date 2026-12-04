@@ -300,6 +300,15 @@ object AutoProfile {
             Log.i(TAG, "auto profile: $said")
             return@runCatching samsung
         }
+        // Samsung's newer Exynos audio (ABOX): its own call-forwarding route, from the phone's own mixer file (the
+        // plain "mixer_paths.xml" first: a firmware can carry other boards' beside it)
+        val aboxMixers = VendorAudio.mixers(SamsungAboxAutoProfile.mixerFilesFirst(files))
+        val (abox, saidAbox) = SamsungAboxAutoProfile.build(Build.DEVICE, ask, aboxMixers, AsoundPcm::byName, VendorAudio.outputVolumes(aboxMixers))
+        if (saidAbox.isNotEmpty()) {
+            why = saidAbox
+            Log.i(TAG, "auto profile: $saidAbox")
+            return@runCatching abox
+        }
         val (p, found) = qcom(Build.DEVICE, VendorAudio.mixers(files), VendorAudio.incallMusicPcmIds(files), has, AsoundPcm::byName, AsoundPcm::playbackByName)
         why = found
         Log.i(TAG, "auto profile${if (p != null) " built" else ""}: $found")
