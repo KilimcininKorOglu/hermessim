@@ -126,60 +126,85 @@ object Retire {
      * Any later failure rolls back to a working host ([rollBack]); `running` can't stick (it blocked every guard).
      */
     private fun run(app: Context) {
-        var touched = false
-        var boxWasOn = false
+        val state = Attempt()
         var ok = false
         try {
-            // As the updater: never mid-call (the script ends with a restart)
-            if (inCall(app)) { failed = R.string.retire_in_call; return }
-            if (Root.sh("id -u", 25_000).last != "0") { failed = R.string.retire_no_root; return }
-            // The phone app from before HermesSIM: remembered when the host took the role, else box mode's saved one
-            // (read before its restore drops it)
-            val boxDialer = prefs(app).getString("dialer", null) ?: runCatching {
-                JSONObject(app.getSharedPreferences("box", Context.MODE_PRIVATE).getString("orig", "{}")!!).optString("dialer")
-            }.getOrDefault("")
-            val script = File(app.cacheDir, "hermessim-remove.sh")
-            val staged = runCatching { script.writeText(script(app, boxDialer)) }.isSuccess &&
-                Root.sh("cp ${Root.q(script.path)} $REMOVER && chmod 700 $REMOVER", 15_000).ok
-            if (!staged) { failed = R.string.retire_prepare_failed; return }
-            Log.i(TAG, "RETIRE: giving the phone back and removing HermesSIM")
-            Diag.event("host_removed", JSONObject().put("what", "user"), withLog = false, force = true)
-
-            touched = true
-            progress(R.string.retire_step_client)
-            if (Relay.started()) {
-                unpaired = Relay.pairedClient() != null
-                await { done -> Relay.retire(done) }
-            }
-
-            progress(R.string.retire_step_settings)
-            boxWasOn = Box.on
-            await { done -> main.post { if (Box.on) Box.set(false); done() } }
-            await { done -> main.post { HotspotPause.forget(); done() } }   // a paused hotspot must not come back after the call
-            if (Hotspot.isOn(app)) await { done -> Hotspot.set(app, false) { _, _ -> done() } }
-            restoreSound(app)
-            if (Daemon.isStarted()) await { done -> Daemon.query("STATUS") { done() } }   // box mode's daemon commands have run
-            Thread.sleep(1500)                                      // the diagnostics event on its way
-
-            if (inCall(app)) { failed = R.string.retire_in_call; return }   // one came in meanwhile
-            progress(R.string.retire_step_restart)
-            val r = Root.sh("setsid sh $REMOVER </dev/null >/dev/null 2>&1 &", 15_000)
-            Log.i(TAG, "RETIRE: removal script started (${r.code})")
-            if (!r.ok) { failed = R.string.retire_failed; return }
-            ok = true                                               // the script takes it from here (and restarts)
+            ok = attempt(app, state)
         } catch (e: Exception) {
             Log.e(TAG, "RETIRE failed: $e")
         } finally {
-            if (!ok) {
-                if (failed == 0) failed = R.string.retire_failed
-                running = false
-                step = 0
-                Log.w(TAG, "RETIRE stopped: ${app.resources.getResourceEntryName(failed)}${if (touched) ", rolling back" else ""}")
-                if (touched) runCatching { rollBack(app, boxWasOn) }.onFailure { Log.e(TAG, "retire roll-back: $it") }
-                Diag.event("host_remove_failed", JSONObject().put("what", app.resources.getResourceEntryName(failed)).put("rolled_back", touched))
-            }
+            if (!ok) giveUp(app, state)
             notifyChanged()
         }
+    }
+
+    /** What a removal attempt did before it stopped: [giveUp] rolls back only what was touched. */
+    private class Attempt { var touched = false; var boxWasOn = false }
+
+    /** All the steps of [run]; true once the removal script took over (and restarts the phone), false with [failed] set. */
+    private fun attempt(app: Context, state: Attempt): Boolean {
+        if (!preflight(app)) return false
+        if (!stageScript(app)) { failed = R.string.retire_prepare_failed; return false }
+        Log.i(TAG, "RETIRE: giving the phone back and removing HermesSIM")
+        Diag.event("host_removed", JSONObject().put("what", "user"), withLog = false, force = true)
+
+        state.touched = true
+        progress(R.string.retire_step_client)
+        if (Relay.started()) {
+            unpaired = Relay.pairedClient() != null
+            await { done -> Relay.retire(done) }
+        }
+        giveBackSettings(app, state)
+
+        if (inCall(app)) { failed = R.string.retire_in_call; return false }   // one came in meanwhile
+        return startRemoval()
+    }
+
+    /** As the updater: never mid-call (the script ends with a restart), and root must answer. */
+    private fun preflight(app: Context): Boolean {
+        if (inCall(app)) { failed = R.string.retire_in_call; return false }
+        if (Root.sh("id -u", 25_000).last != "0") { failed = R.string.retire_no_root; return false }
+        return true
+    }
+
+    /** The removal script written and copied to where root runs it from. */
+    private fun stageScript(app: Context): Boolean {
+        // The phone app from before HermesSIM: remembered when the host took the role, else box mode's saved one
+        // (read before its restore drops it)
+        val boxDialer = prefs(app).getString("dialer", null) ?: runCatching {
+            JSONObject(app.getSharedPreferences("box", Context.MODE_PRIVATE).getString("orig", "{}")!!).optString("dialer")
+        }.getOrDefault("")
+        val script = File(app.cacheDir, "hermessim-remove.sh")
+        return runCatching { script.writeText(script(app, boxDialer)) }.isSuccess &&
+            Root.sh("cp ${Root.q(script.path)} $REMOVER && chmod 700 $REMOVER", 15_000).ok
+    }
+
+    private fun giveBackSettings(app: Context, state: Attempt) {
+        progress(R.string.retire_step_settings)
+        state.boxWasOn = Box.on
+        await { done -> main.post { if (Box.on) Box.set(false); done() } }
+        await { done -> main.post { HotspotPause.forget(); done() } }   // a paused hotspot must not come back after the call
+        if (Hotspot.isOn(app)) await { done -> Hotspot.set(app, false) { _, _ -> done() } }
+        restoreSound(app)
+        if (Daemon.isStarted()) await { done -> Daemon.query("STATUS") { done() } }   // box mode's daemon commands have run
+        Thread.sleep(1500)                                      // the diagnostics event on its way
+    }
+
+    private fun startRemoval(): Boolean {
+        progress(R.string.retire_step_restart)
+        val r = Root.sh("setsid sh $REMOVER </dev/null >/dev/null 2>&1 &", 15_000)
+        Log.i(TAG, "RETIRE: removal script started (${r.code})")
+        if (!r.ok) { failed = R.string.retire_failed; return false }
+        return true                                             // the script takes it from here (and restarts)
+    }
+
+    private fun giveUp(app: Context, state: Attempt) {
+        if (failed == 0) failed = R.string.retire_failed
+        running = false
+        step = 0
+        Log.w(TAG, "RETIRE stopped: ${app.resources.getResourceEntryName(failed)}${if (state.touched) ", rolling back" else ""}")
+        if (state.touched) runCatching { rollBack(app, state.boxWasOn) }.onFailure { Log.e(TAG, "retire roll-back: $it") }
+        Diag.event("host_remove_failed", JSONObject().put("what", app.resources.getResourceEntryName(failed)).put("rolled_back", state.touched))
     }
 
     /**
