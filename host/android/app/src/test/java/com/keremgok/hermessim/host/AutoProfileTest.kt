@@ -123,6 +123,25 @@ class AutoProfileTest {
         assertEquals(emptyList<String>(), VendorAudio.outputVolumes(listOf("", "<mixer></mixer>")))
     }
 
+    // A Nokia 3.2's stock files (sdm429, 27 Nov 2026): the first session's route plays MultiMedia2, the second's MultiMedia9
+    private val nokiaPaths = """<mixer><path name="incall_music_uplink">
+        <ctl name="Incall_Music Audio Mixer MultiMedia2" value="1" /></path>
+        <path name="incall_music_uplink2"><ctl name="Incall_Music_2 Audio Mixer MultiMedia9" value="1" /></path></mixer>"""
+
+    @Test fun theSecondSessionsRoutePlaysTheInjectPcmsFrontEnd() {
+        val route = { card: Set<String>, session: String ->
+            build(listOf(nokiaPaths), pcmIds = listOf(1), card = card).first!!.json.getJSONObject("inject").getJSONObject("route_by_session").getString(session)
+        }
+        // One inject PCM, so both sessions play its front end: the card's own second route for it
+        assertEquals("Incall_Music Audio Mixer MultiMedia2", route(sagit, "1"))
+        assertEquals("Incall_Music_2 Audio Mixer MultiMedia2", route(sagit, "2"))
+        assertFalse(build(listOf(nokiaPaths), pcmIds = listOf(1)).first!!.json.has("route_from"))
+        // A card without that route keeps the vendor's own (as before)
+        assertEquals("Incall_Music_2 Audio Mixer MultiMedia9", route(sagit - "Incall_Music_2 Audio Mixer MultiMedia2", "2"))
+        // Both sessions on one front end: the vendor's stands
+        assertEquals("Incall_Music_2 Audio Mixer MultiMedia9", build(listOf(stockPaths)).first!!.json.getJSONObject("inject").getJSONObject("route_by_session").getString("2"))
+    }
+
     @Test fun aDaemonThatDoesNotAnswerIsNotACardThatLacksTheControl() {
         // The daemon is being swapped for an update's new one: every question goes unanswered
         val gone = AutoProfile.answering { null }

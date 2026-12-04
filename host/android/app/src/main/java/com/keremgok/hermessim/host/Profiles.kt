@@ -299,7 +299,7 @@ object AutoProfile {
             ?: return null to "no incall music control in the vendor paths, and none on the sound card with a playback stream"
         val pcm = injectPcm(vendor != null, pcmIds, inj1, pcms)
             ?: return null to "incall music PCM ids $pcmIds, front end ${frontEnd(inj1)} not found by name"
-        val inj2 = (if (vendor != null) VendorAudio.incallRoute(mixers, true) else null) ?: inj1.replace("Incall_Music ", "Incall_Music_2 ")
+        val inj2 = secondRoute(vendor, mixers, inj1, has)
         val names = listOf("MultiMedia1 Mixer VOC_REC_DL", inj1, inj2, "Voice Tx Device Mute", "Voice Rx Device Mute")
         val missing = names.filterNot(has)
         if (missing.isNotEmpty()) return null to "missing controls $missing"
@@ -347,6 +347,22 @@ object AutoProfile {
     internal fun hostVolumes(has: (String) -> Boolean, mixers: List<String> = emptyList()): List<String> =
         (VendorAudio.outputVolumes(mixers) + ((0..2).map { "RX_RX$it" } + (0..8).map { "RX$it" } + (0..1).map { "WSA_RX$it" })
             .flatMap { listOf("$it Digital Volume", "$it Mix Digital Volume") }).distinct().filter(has).take(24)
+
+    /**
+     * The second voice session's route. It has to play the same front end as the first's: there is one inject PCM. A
+     * Nokia 3.2's files name MultiMedia2 for the first and MultiMedia9 (another PCM) for the second: with its SIM in
+     * the second slot every write to the stream failed, it had no route (27 Nov 2026). The card's own second route
+     * for the first's front end then, when it has one; else the vendor's, as before.
+     */
+    private fun secondRoute(vendor: String?, mixers: List<String>, inj1: String, has: (String) -> Boolean): String {
+        val same = inj1.replace("Incall_Music ", "Incall_Music_2 ")
+        val vendor2 = if (vendor != null) VendorAudio.incallRoute(mixers, true) else null
+        return when {
+            vendor2 == null -> same
+            frontEnd(vendor2) == frontEnd(inj1) || !has(same) -> vendor2
+            else -> same
+        }
+    }
 
     /** The front end a route names ("Incall_Music Audio Mixer MultiMedia9" -> "MultiMedia9"), or null. */
     private fun frontEnd(route: String) = Regex("""Audio Mixer (MultiMedia\d+)""").find(route)?.groupValues?.get(1)
