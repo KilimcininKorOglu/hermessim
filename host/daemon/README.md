@@ -41,7 +41,8 @@ line. The client must be root or the uid given with `--uid` (checked with `SO_PE
 | `STATUS` | `OK call= session= managed= silence= safe= <names>` |
 | `SET <key> <value>` | `OK` / `ERR bad SET`; keys `capture`, `rec_config`, `inject.1`, `inject.2`, `mute.tx`, `mute.rx`, `mute.vsid`, `mute.ramp`, `voice.pcm.1`, `voice.pcm.2` (the two voice sessions' own PCMs, -1 = not known) |
 | `CALL_START <session>` | `OK applied=<n> session=<n>`; applies the profile's routes for voice session 1 or 2. `session=` is the one in use: when the two voice PCMs are known and the phone's call audio runs on the other session, the route follows it, at the start and during the call |
-| `CALL_END` | `OK`; restores every touched control and clears both device mutes |
+| `CALL_END [quiet]` | `OK` (with `quiet`: `OK quiet=<n>`); restores every touched control and clears both device mutes. With `quiet`, the `<n>` controls marked `SET call.quiet <name>` (the host's own output silence) stay held, because Android plays a tone into the earpiece after a call; a new call takes them over |
+| `QUIET_END` | `OK`; gives back the controls `CALL_END quiet` kept (sent when the phone's audio has left the call mode, when another call needs the outputs, or after 15 s) |
 | `IFSTATS <iface>` | `OK rx=<bytes> tx=<bytes>` (hotspot data counter) |
 | `NEIGH <iface>` | `OK <n> <mac>,<ip>;...` (hotspot devices from the kernel ARP table) |
 | `HAS <control>` | `OK count=<n> [items=a\|b\|c]` / `ERR no such control` |
