@@ -10,8 +10,9 @@ use libc::{c_char, c_int, c_long};
 use crate::alsa::*;
 use crate::platform::{self, kernel_name};
 use crate::protocol::{
-    c_atoi, c_strtoll_prefix, parse_c_int, parse_call_orig_line, session_of, shown, start_session,
-    voice_pcms_usable, CallValuesError, MAX_VALUES, NAME_LEN,
+    asks_own_value_first, c_atoi, c_strtoll_prefix, held_needs_recheck, learned_held, parse_c_int,
+    parse_call_orig_line, remember_refusal, session_of, shown, start_session, voice_pcms_usable,
+    CallValuesError, OwnValueFacts, MAX_VALUES, NAME_LEN,
 };
 
 pub const MAX_MANAGED: usize = 64;
@@ -74,6 +75,8 @@ pub struct Managed {
     pub count: u32,
     pub want: [i64; MAX_VALUES],
     pub nwant: usize,
+    /// What the control reads as while it holds our value (see `learn_held`): not always `want`.
+    pub held: [i64; MAX_VALUES],
     pub orig: ElemValue,
     pub have_orig: bool,
     pub write_only: bool,
@@ -95,6 +98,7 @@ impl Managed {
             count: info.count,
             want: [0; MAX_VALUES],
             nwant: 0,
+            held: [0; MAX_VALUES],
             orig: unsafe { std::mem::zeroed() },
             have_orig: false,
             write_only: false,
@@ -283,6 +287,9 @@ pub struct Mixer {
     pub remutes: u32,
     pub safe: bool,
     pub crumb: Crumb,
+    /// Controls whose kernel refused to take their own value back: left alone from then on, so a
+    /// later call does not ask again.
+    refused: Vec<u32>,
 }
 
 impl Mixer {
@@ -302,6 +309,7 @@ impl Mixer {
             remutes: 0,
             safe: false,
             crumb: Crumb::new(),
+            refused: Vec::new(),
         }
     }
 
@@ -335,7 +343,7 @@ impl Mixer {
             n,
             write_only,
         };
-        manage_in(ctl, safe, crumb, list, other, &w)
+        manage_in(ctl, safe, crumb, (list, other), &mut self.refused, &w)
     }
 
     pub fn manage_perm(&mut self, name: &[u8], want: &[i64], n: usize, write_only: bool) -> bool {
@@ -349,7 +357,7 @@ impl Mixer {
             n,
             write_only,
         };
-        manage_in(ctl, safe, crumb, list, other, &w)
+        manage_in(ctl, safe, crumb, (list, other), &mut self.refused, &w)
     }
 
     pub fn set_by_name(&mut self, name: &[u8], values: &[i64], n: usize) {
@@ -696,6 +704,7 @@ impl Mixer {
             let m = &mut self.perm[i];
             if ctl_write(ctl, safe, crumb, m, &[value], 1) {
                 m.want[0] = value;
+                learn_held(ctl, safe, crumb, m);
             }
             return true;
         }
@@ -1044,29 +1053,39 @@ fn int_key<'a>(p: &'a mut Profile, key: &[u8]) -> Option<&'a mut i32> {
     })
 }
 
+/// The control's own list and the other owner's list (one owner per control).
+type Lists<'a> = (&'a mut Vec<Managed>, &'a [Managed]);
+
 fn manage_in(
     ctl: RawFd,
     safe: bool,
     crumb: &mut Crumb,
-    list: &mut Vec<Managed>,
-    other: &[Managed],
+    lists: Lists,
+    refused: &mut Vec<u32>,
     w: &Want,
 ) -> bool {
+    let (list, other) = lists;
     let (name, want, n, write_only) = (w.name, w.values, w.n, w.write_only);
-    let Some(info) = admit(ctl, list.len(), other, w) else {
+    let Some(info) = admit(ctl, list.len(), other, refused, w) else {
         return false;
     };
     let mut m = Managed::empty(name, info.id.numid, info);
     m.write_only = write_only;
     m.nwant = n;
     m.want[..n].copy_from_slice(&want[..n]);
+    m.held[..n].copy_from_slice(&want[..n]);
     if !write_only {
         if let Some(orig) = ctl_read(ctl, m.numid) {
             m.orig = orig;
             m.have_orig = true;
         }
     }
-    ctl_write(ctl, safe, crumb, &mut m, want, n);
+    if !takes_own_value(ctl, safe, crumb, &mut m, refused) {
+        return false;
+    }
+    if ctl_write(ctl, safe, crumb, &mut m, want, n) {
+        learn_held(ctl, safe, crumb, &mut m);
+    }
     crate::logi!(
         "managed '{}' numid={} -> {} (orig {})",
         shown(name),
@@ -1078,9 +1097,109 @@ fn manage_in(
     true
 }
 
+/// A control is taken only if the kernel takes its own value back. What it read before our first
+/// write is what the call's end puts back, and a driver that refuses that number leaves the
+/// control at our value until a reboot. Qualcomm's "bolero" codec declares its RX_RXn (Mix)
+/// Digital Volume as an SX control of -84..40: a kernel with the bounds check for such controls
+/// refuses every value above 40 there, 0 dB (84) among them, so the volumes a call held at nothing
+/// stayed at -84 dB after it ("write ... failed: Invalid argument" at every call's end).
+/// Asked before our value goes in, by writing the control's own value: where it is taken, that
+/// changes nothing. The decision whom to ask is `protocol::asks_own_value_first`. A control that
+/// refused is remembered: later calls leave it alone without asking again.
+fn takes_own_value(
+    ctl: RawFd,
+    safe: bool,
+    crumb: &mut Crumb,
+    m: &mut Managed,
+    refused: &mut Vec<u32>,
+) -> bool {
+    let facts = OwnValueFacts {
+        write_only: m.write_only,
+        have_orig: m.have_orig,
+        safe,
+        integer: m.info.type_ == ELEM_TYPE_INTEGER,
+        db_scale: m.info.access & ELEM_ACCESS_TLV_READ != 0,
+        volume_name: m.name.windows(6).any(|w| w == b"Volume"),
+        already_ours: (0..m.nwant).all(|i| elem_integer(&m.orig, i) as i64 == m.want[i]),
+    };
+    if !asks_own_value_first(&facts) {
+        return true;
+    }
+    let mut back = m.orig;
+    back.id.numid = m.numid;
+    crumb.arm();
+    if crate::alsa::ctl_write(ctl, &mut back) {
+        return true;
+    }
+    let errno = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+    crate::logw!(
+        "'{}' won't take its own value {} back ({}): not held, left as it is",
+        shown(&m.name),
+        elem_integer(&m.orig, 0),
+        platform::errstr()
+    );
+    remember_refusal(refused, m.numid, errno, MAX_MANAGED);
+    false
+}
+
+/// The values the control reads as now, as many as we hold.
+fn read_values(ctl: RawFd, m: &Managed) -> Option<Vec<i64>> {
+    let read = ctl_read(ctl, m.numid)?;
+    Some(
+        (0..m.nwant)
+            .map(|i| {
+                if m.enumerated {
+                    elem_enum(&read, i) as i64
+                } else {
+                    elem_integer(&read, i) as i64
+                }
+            })
+            .collect(),
+    )
+}
+
+/// What the control reads as while it holds our value: a driver may answer a read with another
+/// number than the one written (a codec's volumes read 256 too high below 0 dB: our 0 comes back
+/// as 256; another driver rounds or clamps). Every look at such a control then took it for
+/// rewritten by someone else: a burst of writes at each route change, then "won't keep our value"
+/// for the whole call. Read back right after our write; an answer that differs counts only if a
+/// second write and read give it again (someone else's write in between would not repeat).
+fn learn_held(ctl: RawFd, safe: bool, crumb: &mut Crumb, m: &mut Managed) {
+    let n = m.nwant;
+    m.held[..n].copy_from_slice(&m.want[..n]);
+    if m.write_only || safe || ctl < 0 {
+        return;
+    }
+    let want = m.want;
+    let first = read_values(ctl, m);
+    let second = if held_needs_recheck(&want[..n], first.as_deref()) {
+        ctl_write(ctl, safe, crumb, m, &want, n);
+        read_values(ctl, m)
+    } else {
+        None
+    };
+    let held = learned_held(&want[..n], first.as_deref(), second.as_deref());
+    m.held[..n].copy_from_slice(&held);
+    if held != want[..n] {
+        crate::logw!(
+            "'{}' reads {} while it holds our {}: a change by someone else is told from that",
+            shown(&m.name),
+            held[0],
+            want[0]
+        );
+    }
+}
+
 /// The control's info when `w` may be managed: 1..MAX_VALUES values, the control exists, a slot
-/// is free, the values fit the control, and no other list holds it at other values.
-fn admit(ctl: RawFd, held: usize, other: &[Managed], w: &Want) -> Option<ElemInfo> {
+/// is free, the values fit the control, the kernel has not refused its own value before, and no
+/// other list holds it at other values.
+fn admit(
+    ctl: RawFd,
+    held: usize,
+    other: &[Managed],
+    refused: &[u32],
+    w: &Want,
+) -> Option<ElemInfo> {
     let (name, want, n) = (w.name, w.values, w.n);
     if name.is_empty() {
         return None;
@@ -1103,6 +1222,9 @@ fn admit(ctl: RawFd, held: usize, other: &[Managed], w: &Want) -> Option<ElemInf
         return None;
     }
     if !value_ok(name, &info, want, n) {
+        return None;
+    }
+    if refused.contains(&info.id.numid) {
         return None;
     }
     let clash = other
@@ -1210,17 +1332,12 @@ fn lost_value(ctl: RawFd, m: &Managed) -> bool {
     if m.write_only {
         return platform::now_ns(libc::CLOCK_MONOTONIC) - m.last_write_ns >= OWN_WRITE_GRACE_NS;
     }
-    let Some(read) = ctl_read(ctl, m.numid) else {
+    // Against what the control reads as with our value in it, which is not always our value
+    // (see learn_held).
+    let Some(read) = read_values(ctl, m) else {
         return true;
     };
-    (0..m.nwant).any(|i| {
-        let cur = if m.enumerated {
-            elem_enum(&read, i) as i64
-        } else {
-            elem_integer(&read, i) as i64
-        };
-        cur != m.want[i]
-    })
+    read[..] != m.held[..m.nwant]
 }
 
 /// At most 5 re-applies in one second; a 6th leaves the control alone for 10 s.

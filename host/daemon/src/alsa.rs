@@ -16,6 +16,9 @@ pub const ELEM_TYPE_INTEGER: u32 = 2;
 pub const ELEM_TYPE_ENUMERATED: u32 = 3;
 pub const ELEM_TYPE_INTEGER64: u32 = 6;
 
+/// SNDRV_CTL_ELEM_ACCESS_TLV_READ (1 << 4): the control carries a dB scale.
+pub const ELEM_ACCESS_TLV_READ: u32 = 1 << 4;
+
 pub const EVENT_ELEM: i32 = 0;
 pub const EVENT_MASK_VALUE: u32 = 1 << 0;
 pub const EVENT_MASK_REMOVE: u32 = u32::MAX;

@@ -151,6 +151,59 @@ pub fn call_end_keeps_quiet(arg: Option<&[u8]>) -> bool {
     arg == Some(b"quiet".as_slice())
 }
 
+/// What is known of a control before the daemon takes it: the facts that decide whether the kernel
+/// is first asked to take the control's own value back.
+pub struct OwnValueFacts {
+    pub write_only: bool,
+    pub have_orig: bool,
+    pub safe: bool,
+    pub integer: bool,
+    /// The control carries a dB scale.
+    pub db_scale: bool,
+    pub volume_name: bool,
+    /// What the control held before our first write is already the value we want.
+    pub already_ours: bool,
+}
+
+/// A gain is taken only if the kernel takes its own value back: that value is what the call's end
+/// puts back, and a driver that refuses it leaves the control at our value until a reboot. Asked
+/// of gains only (an integer control with a dB scale, or "Volume" in its name) and only where our
+/// value is another one: a switch or an enum has no range a driver could disagree about, and a
+/// vendor's number control may do something at every write.
+pub fn asks_own_value_first(f: &OwnValueFacts) -> bool {
+    if f.write_only || !f.have_orig || f.safe || f.already_ours {
+        return false;
+    }
+    f.integer && (f.db_scale || f.volume_name)
+}
+
+/// Whether a refused control is remembered so that later calls leave it alone: only an EINVAL
+/// (the driver's bounds check), and only while the list has room.
+pub fn remember_refusal(refused: &mut Vec<u32>, numid: u32, errno: i32, room: usize) -> bool {
+    if errno != libc::EINVAL || refused.len() >= room {
+        return false;
+    }
+    refused.push(numid);
+    true
+}
+
+/// A driver may answer a read with another number than the one written (a codec volume that reads
+/// 256 too high below 0 dB, a clamp, a rounding). Whether the first read after our write needs a
+/// second write and read to be believed: only a read that differs from what was written does.
+pub fn held_needs_recheck(want: &[i64], first: Option<&[i64]>) -> bool {
+    matches!(first, Some(r) if r != want)
+}
+
+/// What the control reads as while it holds our value. Our own value unless the first read
+/// differs and a second write and read give the same answer again: someone else's write in
+/// between would not repeat.
+pub fn learned_held(want: &[i64], first: Option<&[i64]>, second: Option<&[i64]>) -> Vec<i64> {
+    match (first, second) {
+        (Some(a), Some(b)) if a != want && a == b => a.to_vec(),
+        _ => want.to_vec(),
+    }
+}
+
 /// "v1[,v2...]": up to MAX_VALUES complete base-0 numbers; an empty list and one trailing comma
 /// are accepted, an empty value between commas is not.
 pub fn parse_call_values<S: AsRef<[u8]> + ?Sized>(s: &S) -> Result<Vec<i64>, CallValuesError> {
@@ -631,6 +684,81 @@ impl EscapeGesture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn gain() -> OwnValueFacts {
+        OwnValueFacts {
+            write_only: false,
+            have_orig: true,
+            safe: false,
+            integer: true,
+            db_scale: false,
+            volume_name: true,
+            already_ours: false,
+        }
+    }
+
+    /// A kernel whose bounds check refuses its own value (a Qualcomm codec's SX volume) is found out
+    /// by asking before our value goes in; a control with nothing a driver could disagree about is
+    /// never asked.
+    #[test]
+    fn the_kernel_is_asked_for_its_own_value_of_gains_only() {
+        assert!(asks_own_value_first(&gain()));
+        // A gain known by its dB scale, not by its name
+        assert!(asks_own_value_first(&OwnValueFacts { db_scale: true, volume_name: false, ..gain() }));
+        // A number that is no gain
+        assert!(!asks_own_value_first(&OwnValueFacts { db_scale: false, volume_name: false, ..gain() }));
+        // A switch or an enum has no range
+        assert!(!asks_own_value_first(&OwnValueFacts { integer: false, ..gain() }));
+        // Already at our value: one write is enough
+        assert!(!asks_own_value_first(&OwnValueFacts { already_ours: true, ..gain() }));
+        // Nothing to give back when no original was read, and nothing is written in safe mode or to a write-only control
+        assert!(!asks_own_value_first(&OwnValueFacts { have_orig: false, ..gain() }));
+        assert!(!asks_own_value_first(&OwnValueFacts { safe: true, ..gain() }));
+        assert!(!asks_own_value_first(&OwnValueFacts { write_only: true, ..gain() }));
+    }
+
+    /// The driver's refusal of a value is EINVAL; any other failure (a busy device, a vanished
+    /// control) says nothing about its range and is not remembered. The list never outgrows its room.
+    #[test]
+    fn only_a_bounds_refusal_is_remembered_and_only_while_there_is_room() {
+        let mut refused = Vec::new();
+        assert!(remember_refusal(&mut refused, 7, libc::EINVAL, 2));
+        assert_eq!(refused, vec![7]);
+        assert!(!remember_refusal(&mut refused, 8, libc::EIO, 2));
+        assert!(!remember_refusal(&mut refused, 8, libc::EBUSY, 2));
+        assert_eq!(refused, vec![7]);
+        assert!(remember_refusal(&mut refused, 9, libc::EINVAL, 2));
+        assert!(!remember_refusal(&mut refused, 10, libc::EINVAL, 2));
+        assert_eq!(refused, vec![7, 9]);
+    }
+
+    /// A control that reads as it was written needs no second look; one that reads otherwise, or
+    /// cannot be read, is decided on what the second look says.
+    #[test]
+    fn only_an_answer_that_differs_from_the_write_is_looked_at_twice() {
+        assert!(!held_needs_recheck(&[0], Some(&[0])));
+        assert!(!held_needs_recheck(&[0], None));
+        assert!(held_needs_recheck(&[0], Some(&[256])));
+        assert!(held_needs_recheck(&[0, 3], Some(&[0, 4])));
+    }
+
+    /// The same codec's volumes read 256 too high below 0 dB (our 0 comes back as 256); a clamping
+    /// driver reads 1 for our 0. That answer counts only if it repeats; someone else's write between
+    /// the two reads would not.
+    #[test]
+    fn a_reading_that_differs_from_the_write_counts_only_when_it_repeats() {
+        assert_eq!(learned_held(&[0], Some(&[256]), Some(&[256])), vec![256]);
+        assert_eq!(learned_held(&[0], Some(&[1]), Some(&[1])), vec![1]);
+        // The second read gives another answer: someone else wrote in between
+        assert_eq!(learned_held(&[0], Some(&[256]), Some(&[50])), vec![0]);
+        // No second read, no first read
+        assert_eq!(learned_held(&[0], Some(&[256]), None), vec![0]);
+        assert_eq!(learned_held(&[0], None, Some(&[256])), vec![0]);
+        // Reads as written: our value, whatever the second read says
+        assert_eq!(learned_held(&[0], Some(&[0]), Some(&[256])), vec![0]);
+        // Every value of a multi-value control
+        assert_eq!(learned_held(&[0, 3], Some(&[1, 3]), Some(&[1, 3])), vec![1, 3]);
+    }
 
     /// A daemon that found no sound card looks every 3 s for the first two minutes, then every 30 s.
     #[test]
