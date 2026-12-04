@@ -273,6 +273,8 @@ object Retire {
             |usable() { [ -n "${'$'}1" ] && [ "${'$'}1" != null ] && [ "${'$'}1" != "${'$'}PKG" ] && pm path "${'$'}1" >/dev/null 2>&1; }
             |{
             |echo "${'$'}(date) giving the phone back"
+            |# The Bluetooth stack's enhanced-channels switch, if the host turned it off (BtStackFix): back to what it was
+            |${BtStackFix.restoreScript()}
             |# First, the phone is marked given back: an app that starts again stays no host (Retire.givenBack) until it
             |# is gone. A boot script checks at every boot; once the app is gone it drops the mark, the log and itself.
             |settings put global ${Mark.KEY} "${'$'}(settings get global boot_count)"

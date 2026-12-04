@@ -187,6 +187,9 @@ object Relay {
         main.post { pushMissed() }
         touch(*HostState.ALL.toIntArray())
         Log.i(TAG, "relay up; pinned client=${pinned()?.take(8) ?: "none"}")
+        // A Bluetooth stack that goes deaf to a newer Android phone right after pairing gets its switch ([BtStackFix])
+        Thread({ BtStackFix.apply(unpaired = { pinned() == null }, busy = { (::ble.isInitialized && ble.connectedDevices().isNotEmpty()) || CallRegistry.anyCall() }) }, "bt-stack-fix")
+            .apply { isDaemon = true }.start()
     }
 
     private fun startLinks() {
