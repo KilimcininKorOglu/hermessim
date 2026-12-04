@@ -105,6 +105,21 @@ class AutoProfileTest {
         assertEquals(emptyList<String>(), VendorAudio.outputVolumes(listOf("", "<mixer></mixer>")))
     }
 
+    @Test fun aDaemonThatDoesNotAnswerIsNotACardThatLacksTheControl() {
+        // The daemon is being swapped for an update's new one: every question goes unanswered
+        val gone = AutoProfile.answering { null }
+        assertTrue(runCatching { gone("Voice Tx Device Mute") }.exceptionOrNull() is java.io.IOException)
+        // The same through the profile's own check: an error, not a "missing controls" verdict that ends the try
+        val built = runCatching {
+            AutoProfile.qcom("sagit", listOf(stockPaths), emptyList(), { gone(it).startsWith("OK") }, { sagitPcms }, { sagitPcms })
+        }
+        assertTrue(built.exceptionOrNull() is java.io.IOException)
+        // An answer, even a refusal, is the daemon speaking
+        val answers = AutoProfile.answering { if (it in sagit) "OK 1" else "ERR" }
+        assertTrue(answers("Voice Tx Device Mute").startsWith("OK"))
+        assertFalse(answers("No Such Control").startsWith("OK"))
+    }
+
     @Test fun theHostsOwnVolumesAreHeldSilentInACall() {
         // A Poco X3 NFC's codec: three playback volumes and their mix twins; no call control where the card has none
         val poco = sagit + setOf("RX_RX0 Digital Volume", "RX_RX1 Digital Volume", "RX_RX2 Digital Volume", "RX_RX0 Mix Digital Volume",

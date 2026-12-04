@@ -245,10 +245,26 @@ object AutoProfile {
     /** Why the last [build] found nothing (or what it built), for the auto_profile report; empty when no builder said. */
     @Volatile var why = ""; private set
 
-    /** [ask]: hermessimd's reply to "HAS <control>" (null when the daemon didn't answer). */
-    fun build(ask: (String) -> String?): Profile? = runCatching {
-        why = ""
-        val has = { n: String -> ask(n)?.startsWith("OK") == true }
+    /**
+     * The last [build] ended because the daemon stopped answering, not because the phone has no profile: the caller
+     * tries again on its next connection. A host that updated to a build with a new daemon asked the old one, which
+     * was just being swapped: "Broken pipe", then Basic mode and a "no profile" report for the two seconds until the
+     * new daemon was up and [Daemon.reconnect] asked again (a Poco X3 NFC, 28 Nov 2026). Now neither is said.
+     */
+    @Volatile var daemonGone = false; private set
+
+    /**
+     * [asking] with a missing answer made an error: no answer at all is the daemon going away (it answers every
+     * HAS), never "the card lacks this control". Pure (AutoProfileTest).
+     */
+    fun answering(asking: (String) -> String?): (String) -> String =
+        { n -> asking(n) ?: throw java.io.IOException("no answer from the daemon") }
+
+    /** [asking]: hermessimd's reply to "HAS <control>" (null when the daemon didn't answer). */
+    fun build(asking: (String) -> String?): Profile? = runCatching {
+        why = ""; daemonGone = false
+        val ask = answering(asking)
+        val has = { n: String -> ask(n).startsWith("OK") }
         val files = VendorAudio.files()
         files.firstOrNull { it.name == "audio_device.xml" }?.let { return@runCatching MtkAutoProfile.build(it.readText(), has) }
         // Samsung's pre-ABOX Exynos (custom ROMs only): known by its kernel controls, whatever the ROM's audio files say
@@ -262,7 +278,7 @@ object AutoProfile {
         why = found
         Log.i(TAG, "auto profile${if (p != null) " built" else ""}: $found")
         p
-    }.onFailure { Log.w(TAG, "auto profile: $it") }.getOrNull()
+    }.onFailure { daemonGone = it is java.io.IOException; Log.w(TAG, "auto profile: $it") }.getOrNull()
 
     /**
      * Qualcomm's legacy voice path: the profile, or null, and what to say about it. The in-call music route comes
