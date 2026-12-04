@@ -135,6 +135,16 @@ object CallAudioCheck {
         Regex("""\b(\w+)=(-?\d+)""").findAll(reply).associate { it.groupValues[1] to (it.groupValues[2].toLongOrNull() ?: 0) }
 
     /**
+     * The voice sessions of a call when the daemon ran it on another one than the SIM's slot stands for: (asked, used)
+     * from the AUDIO? numbers [d], or null when the call stayed on the asked session or either number is missing (0).
+     */
+    fun sessionMoved(d: Map<String, Long>): Pair<Long, Long>? {
+        val asked = d["asked"] ?: return null
+        val used = d["session"] ?: return null
+        return if (asked == 0L || used == 0L || asked == used) null else asked to used
+    }
+
+    /**
      * A call's numbers: [what] went wrong ("ok": nothing), from [d] (AUDIO?) and the bridge's [b]; [look] is what the
      * Bluetooth stack said right after the call ([RadioLook.look]; null when not asked: no audio went over Bluetooth).
      */

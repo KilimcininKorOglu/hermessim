@@ -92,6 +92,7 @@ object Daemon {
         if (since != 0L) {
             val reply = request("AUDIO?")
             val seconds = (android.os.SystemClock.elapsedRealtime() - since) / 1000
+            reply?.let { sessionFollowed(it) }
             checkCallAudio(reply, seconds)
             request("CALL_END")
             // After the call's routes are given back: the look at the Bluetooth stack is a root command (three seconds at
@@ -109,6 +110,16 @@ object Daemon {
     }
 
     @Volatile private var connectedSince = 0L
+
+    /**
+     * The daemon found the call on another voice session than the SIM's slot stands for and used that one's route:
+     * reported once per version, so the phones that do this are known by model.
+     */
+    private fun sessionFollowed(reply: String) {
+        val (asked, used) = CallAudioCheck.sessionMoved(CallAudioCheck.totals(reply)) ?: return
+        Log.w(TAG, "this call ran on voice session $used: the SIM's slot stands for $asked")
+        Diag.event("voice_session", org.json.JSONObject().put("slot_said", asked).put("phone_ran", used), withLog = false, onceFor = Diag.version())
+    }
 
     /**
      * A full-voice call whose audio didn't flow one way (nothing captured from the caller, or nothing of the iPhone's

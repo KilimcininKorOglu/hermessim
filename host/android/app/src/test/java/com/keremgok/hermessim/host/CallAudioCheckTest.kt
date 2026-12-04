@@ -87,6 +87,16 @@ class CallAudioCheckTest {
         assertNull(CallAudioCheck.totals("OK call=0 session=0 silence=0 cap=0 voiced=0 sent=0 played=0 peak=0")["live"])
     }
 
+    @Test fun aCallOnAnotherSessionThanAskedIsReportedWithBothNumbers() {
+        val moved = CallAudioCheck.totals("OK call=1 session=1 asked=2 silence=0 cap=10")
+        assertEquals(2L to 1L, CallAudioCheck.sessionMoved(moved))
+        // Same session, a daemon that sends no asked=, and a call that never started (0) are not a move
+        assertNull(CallAudioCheck.sessionMoved(CallAudioCheck.totals("OK call=1 session=2 asked=2")))
+        assertNull(CallAudioCheck.sessionMoved(CallAudioCheck.totals("OK call=1 session=1 silence=0")))
+        assertNull(CallAudioCheck.sessionMoved(CallAudioCheck.totals("OK call=0 session=0 asked=2")))
+        assertNull(CallAudioCheck.sessionMoved(CallAudioCheck.totals("OK call=1 session=1 asked=0")))
+    }
+
     private fun names(r: List<CallAudioCheck.Report>) = r.map { listOfNotNull(it.name, it.what).joinToString(" ") }
 
     @Test
