@@ -299,22 +299,8 @@ object Discovery {
         o.put("auto_inject_route", VendorAudio.incallRoute(mixers, false) ?: "")
         o.put("auto_inject_route2", VendorAudio.incallRoute(mixers, true) ?: "")
         o.put("auto_incall_pcm_ids", org.json.JSONArray(VendorAudio.incallMusicPcmIds(files)))
-        val ids = org.json.JSONObject()
-        VendorAudio.platformInfos(files).forEach { f ->
-            val t = runCatching { f.readText() }.getOrDefault("")
-            val m = Regex("""name="(USECASE_INCALL_MUSIC_UPLINK2?|USECASE_INCALL_REC_[A-Z_]+|USECASE_VOICE_CALL)"[^>]*id="(\d+)"""").findAll(t)
-            val one = org.json.JSONObject()
-            m.forEach { one.put(it.groupValues[1], it.groupValues[2].toInt()) }
-            if (one.length() > 0) ids.put(f.name, one)
-        }
-        o.put("platform_info_pcm_ids", ids)
-        val paths = org.json.JSONObject()
-        files.filter { it.name.startsWith("mixer_paths") && it.name.endsWith(".xml") }.forEach { f ->
-            val t = runCatching { f.readText() }.getOrDefault("")
-            Regex("""<path name="(incall[-_]music[-_]uplink2?)">\s*<ctl name="([^"]+)"""").findAll(t)
-                .forEach { paths.put("${f.name}:${it.groupValues[1]}", it.groupValues[2]) }
-        }
-        o.put("mixer_incall_paths", paths)
+        o.put("platform_info_pcm_ids", platformInfoPcmIds(files))
+        o.put("mixer_incall_paths", mixerIncallPaths(files))
         // MediaTek: the modem call paths in audio_device.xml (what MtkAutoProfile builds from)
         files.firstOrNull { it.name == "audio_device.xml" }?.let { f ->
             val t = runCatching { f.readText() }.getOrDefault("")
@@ -331,4 +317,28 @@ object Discovery {
         o.put("sound_cards", runCatching { java.io.File("/proc/asound/cards").readText().trim() }.getOrDefault(""))
         o
     }.getOrElse { org.json.JSONObject().put("error", it.toString()) }
+
+    /** The call PCM ids each audio_platform_info file lists, by file name. */
+    private fun platformInfoPcmIds(files: List<java.io.File>): org.json.JSONObject {
+        val ids = org.json.JSONObject()
+        VendorAudio.platformInfos(files).forEach { f ->
+            val t = runCatching { f.readText() }.getOrDefault("")
+            val m = Regex("""name="(USECASE_INCALL_MUSIC_UPLINK2?|USECASE_INCALL_REC_[A-Z_]+|USECASE_VOICE_CALL)"[^>]*id="(\d+)"""").findAll(t)
+            val one = org.json.JSONObject()
+            m.forEach { one.put(it.groupValues[1], it.groupValues[2].toInt()) }
+            if (one.length() > 0) ids.put(f.name, one)
+        }
+        return ids
+    }
+
+    /** The control each mixer_paths file switches for the incall-music-uplink paths, by "file:path". */
+    private fun mixerIncallPaths(files: List<java.io.File>): org.json.JSONObject {
+        val paths = org.json.JSONObject()
+        files.filter { it.name.startsWith("mixer_paths") && it.name.endsWith(".xml") }.forEach { f ->
+            val t = runCatching { f.readText() }.getOrDefault("")
+            Regex("""<path name="(incall[-_]music[-_]uplink2?)">\s*<ctl name="([^"]+)"""").findAll(t)
+                .forEach { paths.put("${f.name}:${it.groupValues[1]}", it.groupValues[2]) }
+        }
+        return paths
+    }
 }
