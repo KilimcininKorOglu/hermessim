@@ -50,6 +50,14 @@ data class Profile(val id: String, val json: JSONObject, val source: String = "m
         return l + silenceLines()
     }
 
+    /**
+     * What the phone's own audio service is told as a call's audio starts ("enter") and ends ("leave"), as
+     * AudioManager parameters ("key=value"); null where the profile has none. Samsung's Exynos phones: the switch to
+     * their call-forwarding route, so the service itself stops applying its handset route over the one we hold.
+     */
+    fun halParams(enter: Boolean): String? =
+        json.optJSONObject("hal_params")?.optString(if (enter) "enter" else "leave")?.takeIf { it.isNotEmpty() }
+
     /** The two voice sessions' PCMs, always sent (-1: not known), so a daemon that had another profile's numbers loses them. */
     private fun voiceLines(): List<String> {
         val voice = json.optJSONObject("voice_pcm_by_session")

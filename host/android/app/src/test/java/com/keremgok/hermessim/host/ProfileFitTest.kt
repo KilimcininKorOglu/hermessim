@@ -52,6 +52,16 @@ class ProfileFitTest {
         assertTrue(s20fe.onThisCard({ true }, emptyMap()).first!!.daemonSetLines().contains("SET voice.pcm.2 -1"))
     }
 
+    @Test fun theProfilesWordToTheAudioServiceIsReadAtACallsStartAndEnd() {
+        val with = Profile("x", JSONObject("""{"hal_params":{"enter":"k=on","leave":"k=off"}}"""), "auto")
+        assertEquals("k=on", with.halParams(true))
+        assertEquals("k=off", with.halParams(false))
+        // No word, or an empty one, means the audio service is not told anything
+        assertNull(s20fe.halParams(true))
+        assertNull(Profile("y", JSONObject("""{"hal_params":{"enter":""}}"""), "auto").halParams(true))
+        assertNull(Profile("y", JSONObject("""{"hal_params":{"enter":"k=on"}}"""), "auto").halParams(false))
+    }
+
     @Test fun everyControlIsChecked() {
         val names = s20fe.controlNames()
         for (n in listOf("MultiMedia1 Mixer VOC_REC_DL", "Incall_Music Audio Mixer MultiMedia9", "Incall_Music_2 Audio Mixer MultiMedia9",

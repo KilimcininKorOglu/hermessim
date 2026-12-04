@@ -89,7 +89,7 @@ val ordinaryPermissions = setOf(
     "CALL_PHONE", "CHANGE_WIFI_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "INTERNET",
     "POST_NOTIFICATIONS", "READ_PHONE_STATE", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
     "READ_SMS", "RECEIVE_BOOT_COMPLETED", "RECEIVE_MMS", "RECEIVE_SMS", "RECEIVE_WAP_PUSH", "SEND_SMS", "WAKE_LOCK",
-    "WRITE_SETTINGS", "BLUETOOTH", "BLUETOOTH_ADMIN",
+    "WRITE_SETTINGS", "BLUETOOTH", "BLUETOOTH_ADMIN", "MODIFY_AUDIO_SETTINGS",
 ).map { "android.permission.$it" }.toSet()
 tasks.matching { it.name.startsWith("process") && it.name.endsWith("MainManifest") }.configureEach {
     doLast {
