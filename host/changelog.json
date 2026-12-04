@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.5.2",
+    "code": 94,
+    "en": "The setup screen is redesigned: a header with the logo, one type and spacing scale, icon badges and larger buttons.",
+    "tr": "Kurulum ekranı yenilendi: logolu bir başlık, tek tip yazı ve boşluk ölçeği, simgeli rozetler ve daha büyük düğmeler."
+  },
+  {
     "version": "1.5.1",
     "code": 93,
     "en": "The cleanup of old Mac pairings now finishes when a pairing was already removed, instead of retrying at every start.",
