@@ -168,16 +168,20 @@ object Diag {
         if (emulator && !prefs().getBoolean("emulator_ok", false)) { dir().listFiles()?.forEach { it.delete() }; return }
         val queued = dir().listFiles()?.filter { it.name.startsWith("q-") }?.sortedBy { it.name }.orEmpty()
         val on = enabled
-        for (f in queued) {
-            if (!on && !f.name.endsWith(USER_REPORT)) { f.delete(); continue }
-            val body = runCatching { JSONObject(f.readText()) }.getOrNull()
-            if (body == null) { f.delete(); continue }
-            val code = Api.postStatus("/reports", body).first
-            if (code in 200..299) { f.delete(); continue }
-            if (!refused(code)) return                                      // offline: try again on the next event
-            Log.w(TAG, "diag: ${f.name} refused by the server (HTTP $code), dropped")
-            f.delete()
-        }
+        for (f in queued) if (!sendQueued(f, on)) return
+    }
+
+    /** Send one queued report; false when the next ones cannot go either (offline: try again on the next event). */
+    private fun sendQueued(f: File, on: Boolean): Boolean {
+        if (!on && !f.name.endsWith(USER_REPORT)) { f.delete(); return true }
+        val body = runCatching { JSONObject(f.readText()) }.getOrNull()
+        if (body == null) { f.delete(); return true }
+        val code = Api.postStatus("/reports", body).first
+        if (code in 200..299) { f.delete(); return true }
+        if (!refused(code)) return false
+        Log.w(TAG, "diag: ${f.name} refused by the server (HTTP $code), dropped")
+        f.delete()
+        return true
     }
 
     private const val USER_REPORT = "-user_report.json"
