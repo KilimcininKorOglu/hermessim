@@ -227,55 +227,13 @@ object Daemon {
             reader = BufferedReader(InputStreamReader(s.inputStream))
             out = s.outputStream
             send("HELLO")
-            // Safe mode: the daemon found that the last boot ended while it was writing audio controls (a kernel crash
-            // from a wrong control, most likely). It writes none this boot; we want to know which phone and profile.
-            if (send("STATUS")?.contains("safe=1") == true)
-                Diag.event("daemon_safe_mode", org.json.JSONObject().put("what", "crash while writing").put("profile", p?.id ?: ""))
-            // A shipped profile on this card, once: its PCMs by name, and one matched by family (another phone's
-            // measurements) only if this card has every control it drives; else this phone's own audio files decide
-            // (31 Oct 2026). A phone's own measured profile is kept as it is, with a note in the log.
-            if (p != null && !fitTried) {
-                // No answer is the daemon going away (being swapped for an update's new one): the check then counts as
-                // not made and the next connection makes it, instead of a profile judged against a card nobody asked
-                val ask = AutoProfile.answering { n -> send("HAS $n") }
-                val (fit, why) = p.onThisCard({ n -> ask(n).startsWith("OK") }, AsoundPcm.byName())
-                fitTried = true
-                when {
-                    fit != null -> profile = fit
-                    p.source == "family" -> {
-                        profile = null
-                        Log.w(TAG, "profile ${p.id} doesn't fit this phone ($why): trying its own audio files")
-                        Diag.event("family_profile", org.json.JSONObject().put("what", "rejected").put("profile", p.id).put("why", why))
-                    }
-                    else -> Log.w(TAG, "profile ${p.id}: $why (kept: this phone's own profile)")
-                }
-            }
-            // No shipped profile (or none that fits): try one from the phone's own audio files once (the call test still decides).
-            if (profile == null && !autoTried) {
-                profile = AutoProfile.build { n -> send("HAS $n") }
-                // The daemon went away under the questions: not a try. This connection is closed (the catch below) and
-                // the next one, to the daemon that is up by then, asks again.
-                if (profile == null && AutoProfile.daemonGone) throw java.io.IOException("auto profile: the daemon stopped answering")
-                autoTried = true
-                Log.i(TAG, "profile: ${profile?.let { "${it.id} (auto)" } ?: "none, Basic mode"}")
-                if (profile != null) Relay.voiceChanged()          // the phone's Host tab offers the call test now
-                // What the auto profile found (or why not) is the one thing we can't learn from firmware dumps.
-                // Once per firmware, app version and outcome: every start sent it again, 42 of the first 320 reports
-                Diag.event("auto_profile", org.json.JSONObject().put("what", if (profile != null) "built" else "none")
-                    .put("profile", profile?.json ?: org.json.JSONObject.NULL).put("why", AutoProfile.why).put("audio", Discovery.audio()),
-                    onceFor = "${android.os.Build.FINGERPRINT}|${BuildConfigInfo.version(appCtx)}|${profile?.id}")
-            }
+            reportSafeMode(p)
+            fitShippedProfile(p)
+            autoProfileOnce()
             profile?.daemonSetLines()?.forEach { send(it) }
             if (Box.blocksPowerKey) send("POWERKEY 1")      // a restarted daemon has let go of the power key
             if (chargeLimit > 0) chargeAnswer(send("CHARGE $chargeLimit"))
-            // Once per firmware, never during a call (not even a ringing one: the daemon is busy for seconds): the sound
-            // card as the kernel describes it (read-only). One try per process: a daemon that fails or dies on it must
-            // not get it again at every reconnect (audit, 20 Oct 2026).
-            if (activeSession == 0 && !CallRegistry.anyCall() && !inventoryTried && Inventory.due()) {
-                inventoryTried = true
-                send("INVENTORY")?.takeIf { it.startsWith("OK") }?.let { Inventory.send(it) }
-                    ?: Log.w(TAG, "inventory: the daemon didn't give it; not again until the app restarts")
-            }
+            sendInventoryOnce()
             if (activeSession != 0) send("CALL_START $activeSession")
             true
         } catch (e: Exception) {
@@ -283,6 +241,67 @@ object Daemon {
             close()
             false
         }
+    }
+
+    /**
+     * Safe mode: the daemon found that the last boot ended while it was writing audio controls (a kernel crash
+     * from a wrong control, most likely). It writes none this boot; we want to know which phone and profile.
+     */
+    private fun reportSafeMode(p: Profile?) {
+        if (send("STATUS")?.contains("safe=1") == true)
+            Diag.event("daemon_safe_mode", org.json.JSONObject().put("what", "crash while writing").put("profile", p?.id ?: ""))
+    }
+
+    /**
+     * A shipped profile on this card, once: its PCMs by name, and one matched by family (another phone's
+     * measurements) only if this card has every control it drives; else this phone's own audio files decide
+     * (31 Oct 2026). A phone's own measured profile is kept as it is, with a note in the log.
+     */
+    private fun fitShippedProfile(p: Profile?) {
+        if (p == null || fitTried) return
+        // No answer is the daemon going away (being swapped for an update's new one): the check then counts as
+        // not made and the next connection makes it, instead of a profile judged against a card nobody asked
+        val ask = AutoProfile.answering { n -> send("HAS $n") }
+        val (fit, why) = p.onThisCard({ n -> ask(n).startsWith("OK") }, AsoundPcm.byName())
+        fitTried = true
+        when {
+            fit != null -> profile = fit
+            p.source == "family" -> {
+                profile = null
+                Log.w(TAG, "profile ${p.id} doesn't fit this phone ($why): trying its own audio files")
+                Diag.event("family_profile", org.json.JSONObject().put("what", "rejected").put("profile", p.id).put("why", why))
+            }
+            else -> Log.w(TAG, "profile ${p.id}: $why (kept: this phone's own profile)")
+        }
+    }
+
+    /** No shipped profile (or none that fits): try one from the phone's own audio files once (the call test still decides). */
+    private fun autoProfileOnce() {
+        if (profile != null || autoTried) return
+        profile = AutoProfile.build { n -> send("HAS $n") }
+        // The daemon went away under the questions: not a try. This connection is closed (the catch in connect) and
+        // the next one, to the daemon that is up by then, asks again.
+        if (profile == null && AutoProfile.daemonGone) throw java.io.IOException("auto profile: the daemon stopped answering")
+        autoTried = true
+        Log.i(TAG, "profile: ${profile?.let { "${it.id} (auto)" } ?: "none, Basic mode"}")
+        if (profile != null) Relay.voiceChanged()          // the phone's Host tab offers the call test now
+        // What the auto profile found (or why not) is the one thing we can't learn from firmware dumps.
+        // Once per firmware, app version and outcome: every start sent it again, 42 of the first 320 reports
+        Diag.event("auto_profile", org.json.JSONObject().put("what", if (profile != null) "built" else "none")
+            .put("profile", profile?.json ?: org.json.JSONObject.NULL).put("why", AutoProfile.why).put("audio", Discovery.audio()),
+            onceFor = "${android.os.Build.FINGERPRINT}|${BuildConfigInfo.version(appCtx)}|${profile?.id}")
+    }
+
+    /**
+     * Once per firmware, never during a call (not even a ringing one: the daemon is busy for seconds): the sound
+     * card as the kernel describes it (read-only). One try per process: a daemon that fails or dies on it must
+     * not get it again at every reconnect (audit, 20 Oct 2026).
+     */
+    private fun sendInventoryOnce() {
+        if (activeSession != 0 || CallRegistry.anyCall() || inventoryTried || !Inventory.due()) return
+        inventoryTried = true
+        send("INVENTORY")?.takeIf { it.startsWith("OK") }?.let { Inventory.send(it) }
+            ?: Log.w(TAG, "inventory: the daemon didn't give it; not again until the app restarts")
     }
 
     private fun send(line: String): String? {
