@@ -37,7 +37,10 @@ object RemovedMacs {
             Log.w(TAG, "removed Macs: $failed of ${addresses.size} bonds could not be removed, trying again at the next start")
             return
         }
-        check(ctx.deleteSharedPreferences(FILE)) { "the removed Macs' preferences could not be deleted" }
+        if (!ctx.deleteSharedPreferences(FILE)) {
+            Log.e(TAG, "removed Macs: the Mac list could not be deleted, trying again at the next start")
+            return
+        }
         Log.i(TAG, "removed Macs: ${addresses.size} bonds and the Mac list are gone")
     }
 }

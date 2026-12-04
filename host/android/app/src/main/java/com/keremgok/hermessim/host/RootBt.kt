@@ -3,6 +3,7 @@ package com.keremgok.hermessim.host
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 
 /**
  * Accept a Bluetooth pairing request while the host's pairing window is open (19 Oct: headless hosts can't tap
@@ -13,6 +14,12 @@ import android.bluetooth.BluetoothAdapter
  *   CLASSPATH=<apk> app_process /system/bin com.keremgok.hermessim.host.RootBt confirm|unbond <MAC>   -> "ok" | "error ..."
  */
 object RootBt {
+    /**
+     * Whether the bond is gone after an unbond request. Android's removeBond answers false for a device that holds no
+     * bond, so such a device is done already and [remove] runs only for a bonded one (RootBtTest).
+     */
+    fun unbondDone(bonded: Boolean, remove: () -> Boolean): Boolean = !bonded || remove()
+
     @JvmStatic
     fun main(args: Array<String>) {
         try {
@@ -25,7 +32,9 @@ object RootBt {
             // BLUETOOTH_PRIVILEGED; a refusal still ends in the SecurityException catch below.
             @SuppressLint("MissingPermission")
             val ok = if (args[0] == "confirm") dev.setPairingConfirmation(true)
-                else dev.javaClass.getMethod("removeBond").invoke(dev) as Boolean
+                else unbondDone(dev.bondState == BluetoothDevice.BOND_BONDED) {
+                    dev.javaClass.getMethod("removeBond").invoke(dev) as Boolean
+                }
             println(if (ok) "ok" else "error refused")
         } catch (e: SecurityException) {                    // this root process lacks the Bluetooth permission
             println("error permission $e")
