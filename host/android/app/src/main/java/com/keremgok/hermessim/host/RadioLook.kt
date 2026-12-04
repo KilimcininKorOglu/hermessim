@@ -104,7 +104,7 @@ object RadioLook {
     /** [age]: seconds since the record file was written (0 for a dump's text). */
     private fun decodeRecord(dump: Boolean, age: Long, bytes: ByteArray): Record {
         val file = if (dump) HciFile.FILE_HEAD + bytes else bytes
-        val (recs, how) = HciFile.read(file)
+        val (recs, how) = HciFile.read(file, oldUs = dump && HciFile.dumpInUs(bytes))
         val where = (if (dump) "from the dump" else "from the file") + (if (how.isEmpty()) "" else ", $how") + (if (age > 5) ", written $age s ago" else "")
         if (recs.isEmpty()) return Record(emptyList(), "record not readable (${HciFile.probe(file)}, $where)")
         val ago = recordEndAgo(dump, bytes, how, recs)

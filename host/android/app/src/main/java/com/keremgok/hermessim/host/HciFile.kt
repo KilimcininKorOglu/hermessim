@@ -16,13 +16,16 @@ import com.keremgok.hermessim.host.HciRing.Rec
  * Everything here is pure (HciFileTest).
  */
 object HciFile {
-    /** The file's records and how they were found ("" = in Android's own layout); none when nothing fits. */
-    fun read(file: ByteArray): Pair<List<Rec>, String> {
+    /**
+     * The file's records and how they were found ("" = in Android's own layout); none when nothing fits. [oldUs]: the
+     * time between entries of Android 12's memory record is in microseconds ([dumpInUs]).
+     */
+    fun read(file: ByteArray, oldUs: Boolean = false): Pair<List<Rec>, String> {
         if (!isBtsnoop(file)) return emptyList<Rec>() to ""
         chain(file, 16, false).let { if (it.isNotEmpty()) return it to "" }
-        old(file, 16)?.let { return it }
+        old(file, 16, us = oldUs)?.let { return it }
         resync(file, 16)?.let { return it }
-        for ((at, plain) in inflated(file)) unpacked(file, at, plain)?.let { return it }
+        for ((at, plain) in inflated(file)) unpacked(file, at, plain, oldUs)?.let { return it }
         return emptyList<Rec>() to ""
     }
 
@@ -36,17 +39,20 @@ object HciFile {
      * When the last entry of a record taken from a dump's text was made (ms since 1970): its nine-byte lead holds
      * that, the entries themselves only the time between them. 0 when [blob] is too short.
      */
-    fun dumpEndMs(blob: ByteArray): Long = if (blob.size < 9) 0 else le64(blob, 1)
+    fun dumpEndMs(blob: ByteArray): Long = if (blob.size < 9) 0 else le64(blob, 1).let { if (dumpInUs(blob)) it / 1000 else it }
+
+    /** Whether a dump's record counts in microseconds: its lead's time is then one (a 16-digit number in this century). */
+    fun dumpInUs(blob: ByteArray): Boolean = blob.size >= 9 && le64(blob, 1) > 100_000_000_000_000L
 
     /** A btsnoop file of serial-line (H4) packets. */
     private fun isBtsnoop(file: ByteArray) =
         file.size >= 16 && String(file, 0, 7, Charsets.US_ASCII) == "btsnoop" && be32(file, 12) == 1002L
 
     /** The records in a stream unpacked from [at]: either layout, or Android 12's own one. */
-    private fun unpacked(file: ByteArray, at: Int, plain: ByteArray): Pair<List<Rec>, String>? {
+    private fun unpacked(file: ByteArray, at: Int, plain: ByteArray, oldUs: Boolean): Pair<List<Rec>, String>? {
         chain(plain, 0, false).let { if (it.size >= 8) return it to "compressed from $at" }
         resync(plain, 0)?.let { return it.first to "compressed from $at, ${it.second}" }
-        return old(plain, 0)?.let { it.first to "compressed from $at, ${it.second}" }
+        return old(plain, 0, us = oldUs)?.let { it.first to "compressed from $at, ${it.second}" }
     }
 
     // ---- btsnoop records
@@ -137,10 +143,13 @@ object HciFile {
      * since the packet before, and a kind (0x10 event, 0x11 data in, 0x20 command, 0x21 data out), all little-endian,
      * then the bytes kept. Read from [from] as far as the entries hold, in the version that gets further; nothing under
      * [least] entries (anything can look like a few). Says where it stopped when that isn't the end, with the two lengths
-     * and the kind found there (three numbers, no content).
+     * and the kind found there (three numbers, no content). [us]: the time between entries is in microseconds, not
+     * milliseconds. Android's own dump writes it so (its lead then holds microseconds too, [dumpInUs]), whatever the
+     * field is called: a Poco X3 NFC's 84 seconds read as 23 hours, and the last two minutes of that held nothing
+     * (28 Nov 2026). A Galaxy A13's file has milliseconds.
      */
-    private fun old(b: ByteArray, from: Int, least: Int = 8): Pair<List<Rec>, String>? {
-        val (recs, end, version) = intArrayOf(2, 1).map { v -> oldEntries(b, from, v).let { Triple(it.first, it.second, v) } }
+    private fun old(b: ByteArray, from: Int, least: Int = 8, us: Boolean = false): Pair<List<Rec>, String>? {
+        val (recs, end, version) = intArrayOf(2, 1).map { v -> oldEntries(b, from, v, us).let { Triple(it.first, it.second, v) } }
             .filter { it.first.isNotEmpty() }.maxByOrNull { it.second } ?: return null
         if (recs.size < least) return null
         val stop = if (end + 9 > b.size) ""
@@ -152,7 +161,7 @@ object HciFile {
      * The entries of one [version] from [from] as far as they hold, and where they stop. The entries carry no date:
      * times count from one second.
      */
-    private fun oldEntries(b: ByteArray, from: Int, version: Int): Pair<List<Rec>, Int> {
+    private fun oldEntries(b: ByteArray, from: Int, version: Int, us: Boolean): Pair<List<Rec>, Int> {
         val head = if (version == 2) 9 else 7
         val out = ArrayList<Rec>()
         var o = from; var t = 1_000_000L
@@ -161,7 +170,7 @@ object HciFile {
             val type = b[o + head - 1].toInt() and 0xff
             val kind = OLD_KINDS[type]
             if (len < 1 || kind == null || o + head + len - 1 > b.size) break
-            t += le32(b, o + head - 5) * 1000
+            t += le32(b, o + head - 5) * (if (us) 1 else 1000)
             out += Rec(t, type < 0x20, kind, if (version == 2) le16(b, o + 2) else len - 1, b.copyOfRange(o + head, o + head + len - 1))
             o += head + len - 1
         }
