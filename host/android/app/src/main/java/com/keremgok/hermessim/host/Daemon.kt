@@ -120,10 +120,19 @@ object Daemon {
         val cap = num("cap"); val played = num("played"); val voiced = num("voiced")
         // Captured but silent for a whole longer call: the caller's audio never reached us (20 Oct 2026: the far phone's
         // own host had unlinked its mic; a wrong capture route looks the same)
+        val failure = audioFailure(cap, played, voiced, seconds) ?: return
+        Diag.event("call_audio_failed", org.json.JSONObject().put("what", failure).put("seconds", seconds).put("daemon", reply))
+    }
+
+    /** What did not flow in a call of [seconds]: capture first, then playback, then a caller that was silent; null when audio flowed. */
+    private fun audioFailure(cap: Long, played: Long, voiced: Long, seconds: Long): String? {
         val silent = cap > 0 && voiced == 0L && seconds >= 30
-        if (cap > 0 && played > 0 && !silent) return
-        Diag.event("call_audio_failed", org.json.JSONObject().put("what", when { cap == 0L -> "no capture"; played == 0L -> "nothing played"; else -> "caller silent" })
-            .put("seconds", seconds).put("daemon", reply))
+        return when {
+            cap == 0L -> "no capture"
+            played == 0L -> "nothing played"
+            silent -> "caller silent"
+            else -> null
+        }
     }
 
     fun status() = exec.execute { request("STATUS") }
