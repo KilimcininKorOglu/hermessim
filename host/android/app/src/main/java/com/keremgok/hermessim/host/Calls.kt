@@ -128,9 +128,7 @@ object CallRegistry {
         // Audio runs while a call is ACTIVE, and for outgoing calls already while DIALING: the network's early
         // media (ringback, "number unavailable" announcements) then reaches the iPhone instead of the host.
         // The iPhone's call first: a call taken on the host can be active while the iPhone's own waits on hold.
-        val active = byId.values.filter { it.stateCompat == Call.STATE_ACTIVE }
-        val dialing = byId.values.filter { it.stateCompat == Call.STATE_DIALING }
-        val audible = active.firstOrNull(::isOwned) ?: active.firstOrNull() ?: dialing.firstOrNull(::isOwned) ?: dialing.firstOrNull()
+        val audible = audibleCall()
         val relayed = audible != null && isOwned(audible) && VoiceGate.allows(ids[audible]?.let { clientRefs[it] })
         HotspotPause.calls(relayed, live = liveCalls())
         if (byId.values.any { it.stateCompat == Call.STATE_HOLDING }) CallAudioCheck.held()
@@ -145,6 +143,13 @@ object CallRegistry {
             // the phone app ([BasicSilence.wanted]: another phone app's call is its owner's).
             BasicSilence.set(app, audible != null && BasicSilence.wanted(isOwned(audible), Onboarding.dialerRole(app)))
         }
+    }
+
+    /** The call whose audio runs: an active one, else a dialing one; the iPhone's first in each. */
+    private fun audibleCall(): Call? {
+        val active = byId.values.filter { it.stateCompat == Call.STATE_ACTIVE }
+        val dialing = byId.values.filter { it.stateCompat == Call.STATE_DIALING }
+        return active.firstOrNull(::isOwned) ?: active.firstOrNull() ?: dialing.firstOrNull(::isOwned) ?: dialing.firstOrNull()
     }
 
     fun removed(call: Call) {
@@ -272,13 +277,15 @@ object CallRegistry {
         return CallRuleStore.blocksCall(raw, d.handlePresentation != TelecomManager.PRESENTATION_ALLOWED || raw.isEmpty())
     }
 
+    private fun callIdOf(call: Call, id: Long?): Long = id ?: ids[call] ?: 0L
+
     private fun event(call: Call, forceEnded: Boolean = false, id: Long? = null): CallState {
         val d = call.details
         val raw = d.handle?.schemeSpecificPart.orEmpty()
         val slot = slotOf(call)
         val withheld = d.handlePresentation != TelecomManager.PRESENTATION_ALLOWED || raw.isEmpty()
         val phase = if (forceEnded) CallPhase.CALL_PHASE_ENDED else CallCore.phase(call.stateCompat)
-        val callId = id ?: ids[call] ?: 0L
+        val callId = callIdOf(call, id)
         val dialing = phase == CallPhase.CALL_PHASE_DIALING
         val b = CallState.newBuilder()
             .setCall(callId)
