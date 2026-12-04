@@ -186,6 +186,7 @@ object Diag {
             try {
                 if (emulator && !prefs().getBoolean("emulator_ok", false)) { report = Report.REFUSED; return@execute }
                 val now = System.currentTimeMillis()
+                addPairing(detail)
                 val body = facts("event").put("payload", JSONObject()
                     .put("event", "user_report").put("detail", detail)
                     .put("android", Build.VERSION.RELEASE).put("root", Compat.rootKind(app).id).put("log", recentLog(LOG_BYTES)))
@@ -201,6 +202,15 @@ object Diag {
                 done()
             }
         }
+    }
+
+    /**
+     * A pairing that went nowhere in the last minutes: its steps and the chip's record ([PairWatch]) join the report. A
+     * failure here is logged and the report goes without it: it must not stop the user's report.
+     */
+    private fun addPairing(detail: JSONObject) {
+        runCatching { if (Relay.started()) PairWatch.forReport(Relay.clientConnected())?.let { detail.put("pairing", it) } }
+            .onFailure { Log.w(TAG, "diag: pairing details left out of the report: $it") }
     }
 
     /** Retry the queue (connectivity came back). */

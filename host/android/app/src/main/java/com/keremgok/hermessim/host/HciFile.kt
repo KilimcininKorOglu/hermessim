@@ -26,6 +26,18 @@ object HciFile {
         return emptyList<Rec>() to ""
     }
 
+    /** A record file's first 16 bytes: what [read] expects before a record taken from elsewhere (a dump's text). */
+    val FILE_HEAD: ByteArray get() = "btsnoop".toByteArray(Charsets.US_ASCII) + byteArrayOf(0, 0, 0, 0, 1, 0, 0, 0x03, 0xea.toByte())
+
+    /** Microseconds from the year 0 (a record file's clock) to 1970. */
+    const val EPOCH_US = 0x00dcddb30f2f8000L
+
+    /**
+     * When the last entry of a record taken from a dump's text was made (ms since 1970): its nine-byte lead holds
+     * that, the entries themselves only the time between them. 0 when [blob] is too short.
+     */
+    fun dumpEndMs(blob: ByteArray): Long = if (blob.size < 9) 0 else le64(blob, 1)
+
     /** A btsnoop file of serial-line (H4) packets. */
     private fun isBtsnoop(file: ByteArray) =
         file.size >= 16 && String(file, 0, 7, Charsets.US_ASCII) == "btsnoop" && be32(file, 12) == 1002L

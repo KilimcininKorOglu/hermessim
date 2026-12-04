@@ -72,6 +72,55 @@ object RadioLook {
     }
 
     /**
+     * The record of the chip's traffic alone, with how it was found, or no records and why. For a pairing that went
+     * nowhere ([PairWatch]), never in a call. Where the Bluetooth dump writes no file, the record is in the dump's own
+     * text (Android 12 and older, and makers who kept that: a Xiaomi on Android 13 has no file either, 28 Nov 2026):
+     * the same entries [HciFile] reads from a Galaxy A13's file, compressed, behind a nine-byte lead. Never throws.
+     */
+    fun record(): Record = runCatching {
+        // A file the dump did not just write is another time's record: then the dump's own text, if it has one
+        val r = Root.sh("d=\$(dumpsys bluetooth_manager 2>/dev/null); f=\$(ls -t $RINGS 2>/dev/null | head -1); a=999999; " +
+            "[ -n \"\$f\" ] && a=\$(( \$(date +%s) - \$(stat -c %Y \$f) )); " +
+            "if [ \$a -le 60 ]; then echo file \$a; base64 \$f | head -c 8000000; " +
+            "else echo dump; echo \"\$d\" | sed -n '/BEGIN:BTSNOOP_LOG_SUMMARY/,/END:BTSNOOP_LOG_SUMMARY/p' | head -c 3000000; fi", 12_000)
+        readRecord(r.out.substringBefore('\n'), r.out.substringAfter('\n', ""))
+    }.getOrElse { Record(emptyList(), "failed: ${it.javaClass.simpleName}") }
+
+    /** [first]: "file N" (the record file, N s old) or "dump" (the dump's text); [body]: the rest of the answer, in base64. */
+    private fun readRecord(first: String, body: String): Record {
+        val dump = first == "dump"
+        val b64 = (if (dump) body.lines().filterNot { it.startsWith("---") }.joinToString("") else body)
+            .filterNot { it.isWhitespace() }.removeSuffix("timeout")
+        if (!dump && !first.startsWith("file ")) return Record(emptyList(), "no answer")
+        if (b64.length < 16) return Record(emptyList(), if (dump) "no record file, none in the dump" else "empty record file")
+        val bytes = java.util.Base64.getDecoder().decode(b64.take(b64.length - b64.length % 4))
+        return decodeRecord(dump, first.removePrefix("file ").trim().toLongOrNull() ?: 0, bytes)
+    }
+
+    /** [age]: seconds since the record file was written (0 for a dump's text). */
+    private fun decodeRecord(dump: Boolean, age: Long, bytes: ByteArray): Record {
+        val file = if (dump) HciFile.FILE_HEAD + bytes else bytes
+        val (recs, how) = HciFile.read(file)
+        val where = (if (dump) "from the dump" else "from the file") + (if (how.isEmpty()) "" else ", $how") + (if (age > 5) ", written $age s ago" else "")
+        if (recs.isEmpty()) return Record(emptyList(), "record not readable (${HciFile.probe(file)}, $where)")
+        val ago = recordEndAgo(dump, bytes, how, recs)
+        return Record(recs, "${HciRing.size(recs)}, $where" + if (ago != null) "" else ", times count back from the record's last entry", ago ?: 0.0)
+    }
+
+    /**
+     * How long ago the record's last entry was made, in seconds, or null when that is not known. A file's entries carry
+     * the time; a dump's text says it once in its lead.
+     */
+    private fun recordEndAgo(dump: Boolean, bytes: ByteArray, how: String, recs: List<HciRing.Rec>): Double? {
+        val endMs = if (dump) HciFile.dumpEndMs(bytes) else if (how.startsWith("old layout")) 0 else (recs.last().t - HciFile.EPOCH_US) / 1000
+        val ago = (System.currentTimeMillis() - endMs) / 1000.0
+        return if (endMs > 0 && ago > -5 && ago < 86_400) maxOf(0.0, ago) else null
+    }
+
+    /** [record]'s answer: the records, how they were found (or why there are none), and how long ago the last one was made (0 = not known). */
+    class Record(val recs: List<HciRing.Rec>, val how: String, val endAgo: Double = 0.0)
+
+    /**
      * What a link agreed on (packet length, interval), while the record still holds it: a call's audio pushes that out
      * within seconds. Once per link, 20 s after the phone's Hello ([Relay]), on MediaTek hosts only: theirs is the
      * sending that needs explaining, and a look is a dump inside the Bluetooth stack. It used to run on every full-voice

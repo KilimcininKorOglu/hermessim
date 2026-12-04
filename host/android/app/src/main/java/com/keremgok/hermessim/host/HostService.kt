@@ -140,6 +140,8 @@ class HostService : Service() {
                 i.getBooleanExtra("on", false)) },
             "LINK_RADIO" to { _ -> linkRadio() },
             "AUDIO_LEAN" to { i -> audioLean(i) },
+            // what a pairing that brought no Hello would report now (its steps, the chip's record), into the log
+            "PAIR_LOOK" to { _ -> PairWatch.debug() },
             // push a made-up call or text to the iPhone whatever the link. --es kind call|sms
             "PUSH_TEST" to { i -> Push.test(i.getStringExtra("kind") ?: "sms") },
             // relay a synthetic SMS through the normal path

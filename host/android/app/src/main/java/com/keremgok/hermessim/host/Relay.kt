@@ -403,15 +403,18 @@ object Relay {
         app.registerReceiver(object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 val code = i.getIntExtra(BluetoothDevice.EXTRA_PAIRING_KEY, -1)
-                i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)?.let { pairingRequest(it, code) }
+                i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)?.let { pairingRequest(it, code, i) }
             }
         }, android.content.IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST).apply { priority = 1000 })
+        PairWatch.place = { if (::ble.isInitialized) ble.serviceHandle else 0 }
+        PairWatch.start(app)
     }
 
-    /** [code]: the Bluetooth confirmation number the phone shows, or -1 when the request carries none. */
-    private fun pairingRequest(dev: BluetoothDevice, code: Int) {
+    /** [code]: the Bluetooth confirmation number the phone shows, or -1 when the request carries none. [request]: Android's broadcast. */
+    private fun pairingRequest(dev: BluetoothDevice, code: Int, request: Intent) {
         val address = dev.address
         val known = pinned() != null && address == prefs().getString("client_mac", null)
+        PairWatch.request(request, dev, pairable() || known)
         if (!pairable() && !known) return
         if (pairable() && code >= 0) Bg.onMain {
             // One number for the phone: the code on the host's screen becomes the one the phone shows
@@ -420,7 +423,7 @@ object Relay {
             pairingChanged()
         }
         if (known && !pairable()) Log.i(TAG, "pairing request from the paired phone (its keys were reset): accepting")
-        pairExec.execute { RootBt.confirm(app, address) }
+        pairExec.execute { PairWatch.confirmed(address, RootBt.confirm(app, address)) }
     }
 
     private fun pairStart(link: Link, m: PairStart) {
@@ -626,6 +629,7 @@ object Relay {
         if (!up) { toldChanged.remove(d.address); seenAt.remove(d.address) }   // per connection: the next one may need telling again
         if (up) {
             link.channel.newLink()
+            PairWatch.subscribed(d.address)
             Log.i(TAG, "client ${d.address} subscribed; waiting for Hello")
             return@post
         }
@@ -734,6 +738,7 @@ object Relay {
         val edit = prefs().edit().putString("client_model", h.deviceModel)
         if (link is Link.Ble) {
             noHelloSince = 0
+            PairWatch.hello(link.id)
             saidHello(link.id)
             // What the link agreed on (RadioLook): well after the Hello, when the link serves and nothing is being set up
             main.postDelayed({ if (link.channel.serving) RadioLook.linkLook() }, 20_000)
