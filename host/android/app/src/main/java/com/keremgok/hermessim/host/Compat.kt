@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -43,9 +44,9 @@ object Compat {
      */
     private fun compute(ctx: Context): Verdict {
         val live = File(ctx.filesDir, "support.json")
-        if (live.exists()) runCatching { return evaluate(JSONObject(live.readText())) }
+        if (live.exists()) runCatching { return evaluate(JSONObject(live.readText()), thisPhone()) }
             .onFailure { Log.w(TAG, "live support table unusable, using the bundled one: $it") }
-        return runCatching { evaluate(JSONObject(ctx.assets.open("support.json").bufferedReader().readText())) }
+        return runCatching { evaluate(JSONObject(ctx.assets.open("support.json").bufferedReader().readText()), thisPhone()) }
             .onFailure { Log.w(TAG, "bundled support table unusable: $it") }
             .getOrDefault(Verdict(Tier.UNKNOWN, "${Build.MANUFACTURER} ${Build.MODEL}", ""))
     }
@@ -54,65 +55,77 @@ object Compat {
     fun validTable(text: String): Boolean = runCatching {
         val t = JSONObject(text)
         require((t.optJSONArray("phones")?.length() ?: 0) > 0) { "no phones" }
-        evaluate(t); true
+        evaluate(t, thisPhone()); true
     }.onFailure { Log.w(TAG, "support table rejected: $it") }.getOrDefault(false)
 
-    private fun evaluate(table: JSONObject?): Verdict {
-        val maker = Build.MANUFACTURER.lowercase()
-        val fallbackName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
-        // Rules first: a US Samsung shares its codename with an unlockable model but can't be rooted.
-        table?.optJSONArray("rules")?.let { rules ->
-            for (i in 0 until rules.length()) {
-                val r = rules.optJSONObject(i) ?: continue
-                val makers = r.optJSONArray("manufacturers")?.let { a -> (0 until a.length()).map { a.optString(it) } }
-                // A pattern Java can't compile is skipped, not fatal
-                val pattern = r.optString("model_regex")
-                val regex = if (pattern.isEmpty()) null else (runCatching { pattern.toRegex() }.getOrNull() ?: continue)
-                val minSdk = r.optInt("min_sdk", 0)
-                val hit = when {
-                    minSdk > 0 -> Build.VERSION.SDK_INT < minSdk
-                    makers != null && maker !in makers -> false
-                    regex != null -> regex.matches(Build.MODEL)
-                    else -> makers != null
-                }
-                if (hit) return Verdict(Tier.UNSUPPORTED, fallbackName, local(r, "reason"))
-            }
-        }
-        table?.optJSONArray("phones")?.let { phones ->
-            val list = (0 until phones.length()).mapNotNull { phones.optJSONObject(it) }
-            fun strings(p: JSONObject, k: String) = p.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
-            fun tierOf(p: JSONObject) = runCatching { Tier.valueOf(p.getString("tier").uppercase()) }.getOrDefault(Tier.UNKNOWN)
-            // The exact model number wins over a shared codename (the S20 FE 5G is also "r8q").
-            // An unsupported row without its own note (corpus rows): the maker rule's reason, so people learn why.
-            fun note(p: JSONObject): String = local(p, "note").ifEmpty {
-                if (tierOf(p) != Tier.UNSUPPORTED) "" else table.optJSONArray("rules")?.let { rules ->
-                    (0 until rules.length()).mapNotNull { rules.optJSONObject(it) }.firstOrNull { r ->
-                        r.optJSONArray("manufacturers")?.let { a -> (0 until a.length()).any { a.optString(it) == maker } } == true
-                    }?.let { local(it, "reason") }
-                }.orEmpty()
-            }
-            modelRow(list, Build.MODEL, Build.DEVICE)?.let { p ->
-                return Verdict(tierOf(p), p.optString("name", fallbackName), note(p))
-            }
-            // Same codename, other model number (another region of the same phone): at most "expected".
-            list.firstOrNull { p -> Build.DEVICE in strings(p, "devices") }?.let { p ->
-                val t = tierOf(p)
-                return Verdict(if (t == Tier.VERIFIED) Tier.EXPECTED else t, "${p.optString("name")} (${Build.MODEL})", note(p))
-            }
-        }
-        // Not listed: the chip platform's call-audio family from the AndroidDumps corpus (support.json "platforms"),
-        // "expected" where every Android 11+ phone with that chip builds our auto profile ("platform_tiers", 31 Oct 2026)
-        val fams = table?.optJSONObject("families")
-        fun byPlatform(key: String) = table?.optJSONObject(key)?.let { pl -> Profiles.platformNames().firstNotNullOfOrNull { pl.optString(it).ifEmpty { null } } }
-        val fam = byPlatform("platforms")
-        if (fam != null) {
-            val f = fams?.optJSONObject(fam)
-            val router = f?.optBoolean("router", false) == true
-            val tier = when { !router -> Tier.NOT_YET; byPlatform("platform_tiers") == "expected" -> Tier.EXPECTED; else -> Tier.EXPERIMENTAL }
-            return Verdict(tier, fallbackName, f?.let { local(it, "about") }.orEmpty())
-        }
-        return Verdict(Tier.UNKNOWN, fallbackName, "")
+    /** The phone the table is asked about; [platforms]: the chip platform names it reports ([Profiles.platformNames]). */
+    class Me(val manufacturer: String, val model: String, val device: String, val sdk: Int, val platforms: Set<String>) {
+        val maker = manufacturer.lowercase()
+        val name get() = "${manufacturer.replaceFirstChar { it.uppercase() }} $model"
     }
+
+    private fun thisPhone() = Me(Build.MANUFACTURER, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, Profiles.platformNames())
+
+    /** The table's verdict for [me]: a rule, else the phone's row, else its chip platform's family, else unknown. Pure (CompatTest). */
+    internal fun evaluate(table: JSONObject?, me: Me): Verdict =
+        ruleVerdict(table, me) ?: phoneVerdict(table, me) ?: platformVerdict(table, me) ?: Verdict(Tier.UNKNOWN, me.name, "")
+
+    private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+    private fun texts(o: JSONObject, key: String): List<String>? = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    private fun tierOf(p: JSONObject) = runCatching { Tier.valueOf(p.getString("tier").uppercase()) }.getOrDefault(Tier.UNKNOWN)
+
+    /** Rules first: a US Samsung shares its codename with an unlockable model but can't be rooted. */
+    private fun ruleVerdict(table: JSONObject?, me: Me): Verdict? =
+        objects(table?.optJSONArray("rules")).firstOrNull { ruleHits(it, me) }?.let { Verdict(Tier.UNSUPPORTED, me.name, local(it, "reason")) }
+
+    private fun ruleHits(r: JSONObject, me: Me): Boolean {
+        // A pattern Java can't compile is skipped, not fatal
+        val pattern = r.optString("model_regex")
+        val regex = if (pattern.isEmpty()) null else (runCatching { pattern.toRegex() }.getOrNull() ?: return false)
+        val makers = texts(r, "manufacturers")
+        val minSdk = r.optInt("min_sdk", 0)
+        return when {
+            minSdk > 0 -> me.sdk < minSdk
+            makers != null && me.maker !in makers -> false
+            regex != null -> regex.matches(me.model)
+            else -> makers != null
+        }
+    }
+
+    /** The exact model number wins over a shared codename (the S20 FE 5G is also "r8q"). */
+    private fun phoneVerdict(table: JSONObject?, me: Me): Verdict? {
+        val list = objects(table?.optJSONArray("phones"))
+        modelRow(list, me.model, me.device)?.let { return Verdict(tierOf(it), it.optString("name", me.name), phoneNote(it, table, me)) }
+        // Same codename, other model number (another region of the same phone): at most "expected".
+        val p = list.firstOrNull { me.device in texts(it, "devices").orEmpty() } ?: return null
+        val t = tierOf(p)
+        return Verdict(if (t == Tier.VERIFIED) Tier.EXPECTED else t, "${p.optString("name")} (${me.model})", phoneNote(p, table, me))
+    }
+
+    /** An unsupported row without its own note (corpus rows): the maker rule's reason, so people learn why. */
+    private fun phoneNote(p: JSONObject, table: JSONObject?, me: Me): String =
+        local(p, "note").ifEmpty { if (tierOf(p) == Tier.UNSUPPORTED) makerReason(table, me).orEmpty() else "" }
+
+    private fun makerReason(table: JSONObject?, me: Me): String? =
+        objects(table?.optJSONArray("rules")).firstOrNull { r -> texts(r, "manufacturers")?.any { it == me.maker } == true }?.let { local(it, "reason") }
+
+    /**
+     * Not listed: the chip platform's call-audio family from the AndroidDumps corpus (support.json "platforms"),
+     * "expected" where every Android 11+ phone with that chip builds our auto profile ("platform_tiers", 31 Oct 2026)
+     */
+    private fun platformVerdict(table: JSONObject?, me: Me): Verdict? {
+        val fam = byPlatform(table, "platforms", me) ?: return null
+        val f = table?.optJSONObject("families")?.optJSONObject(fam)
+        val tier = when {
+            f?.optBoolean("router", false) != true -> Tier.NOT_YET
+            byPlatform(table, "platform_tiers", me) == "expected" -> Tier.EXPECTED
+            else -> Tier.EXPERIMENTAL
+        }
+        return Verdict(tier, me.name, f?.let { local(it, "about") }.orEmpty())
+    }
+
+    private fun byPlatform(table: JSONObject?, key: String, me: Me): String? =
+        table?.optJSONObject(key)?.let { pl -> me.platforms.firstNotNullOfOrNull { pl.optString(it).ifEmpty { null } } }
 
     /**
      * The row naming [model], the one naming [device] (the codename) too first: Xiaomi's model is a marketing name two
