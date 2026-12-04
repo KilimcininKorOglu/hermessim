@@ -68,14 +68,18 @@ data class Profile(val id: String, val json: JSONObject, val source: String = "m
     fun onThisCard(has: (String) -> Boolean, pcms: Map<String, Int>): Pair<Profile?, String> {
         val j = JSONObject(json.toString())
         val why = mutableListOf<String>()
-        for (k in listOf("capture", "inject")) {
-            val o = j.optJSONObject(k) ?: continue
-            val name = o.optString("pcm_name")
-            if (name.isEmpty() || pcms.isEmpty()) continue
-            pcms[name]?.let { o.put("pcm", it) } ?: run { why += "no PCM $name" }
-        }
+        for (k in listOf("capture", "inject")) j.optJSONObject(k)?.let { pinPcm(it, pcms) }?.let { why += it }
         controlNames().filterNot(has).takeIf { it.isNotEmpty() }?.let { why += "missing controls $it" }
         return (if (why.isEmpty()) Profile(id, j, source) else null) to why.joinToString("; ")
+    }
+
+    /** Points [section] at the PCM its "pcm_name" has on this card; the problem to report, or null. */
+    private fun pinPcm(section: JSONObject, pcms: Map<String, Int>): String? {
+        val name = section.optString("pcm_name")
+        if (name.isEmpty() || pcms.isEmpty()) return null
+        val pcm = pcms[name] ?: return "no PCM $name"
+        section.put("pcm", pcm)
+        return null
     }
 
     /** Voice session (1/2) for a SIM slot: the profile's map, else Qualcomm's VoiceMMode numbering (slot + 1). */
