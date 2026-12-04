@@ -253,6 +253,22 @@ pub fn start_session(asked: i32, live: i32) -> i32 {
     }
 }
 
+/// Seconds after the start during which a daemon that found no sound card looks again often.
+pub const CARD_LOOK_FAST_WINDOW_S: i64 = 120;
+const CARD_LOOK_FAST_S: i64 = 3;
+const CARD_LOOK_SLOW_S: i64 = 30;
+
+/// When the daemon without a sound card looks for one next (monotonic seconds): every 3 s for the
+/// first two minutes after its start, then every 30 s. Some phones register the card after the
+/// boot scripts have run.
+pub fn card_look_next(now: i64, started: i64) -> i64 {
+    if now - started < CARD_LOOK_FAST_WINDOW_S {
+        now + CARD_LOOK_FAST_S
+    } else {
+        now + CARD_LOOK_SLOW_S
+    }
+}
+
 pub fn tune_values(prime: i32, keep: i32, period: i32) -> Option<(i32, i32, i32)> {
     ((1..=8).contains(&prime)
         && (0..=6).contains(&keep)
@@ -609,6 +625,15 @@ impl EscapeGesture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A daemon that found no sound card looks every 3 s for the first two minutes, then every 30 s.
+    #[test]
+    fn a_missing_sound_card_is_looked_for_often_at_first_then_rarely() {
+        assert_eq!(card_look_next(1000, 1000), 1003);
+        assert_eq!(card_look_next(1119, 1000), 1122);
+        assert_eq!(card_look_next(1120, 1000), 1150);
+        assert_eq!(card_look_next(5000, 1000), 5030);
+    }
 
     /// Battery care must never stop charging by suspending the input: that takes the USB data link down too.
     #[test]

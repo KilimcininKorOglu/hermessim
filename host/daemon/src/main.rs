@@ -69,6 +69,8 @@ mod daemon {
     const EXIT_UPDATE: i32 = 10;
     /// The poll timeout while a call's voice session is looked for by the main loop.
     const FOLLOW_POLL_MS: i64 = 250;
+    /// The longest poll wait while no sound card is open (the look schedule is every 3 s at first).
+    const CARD_POLL_MS: i64 = 3000;
 
     static STOP: AtomicBool = AtomicBool::new(false);
     static KEEP_SILENCE: AtomicBool = AtomicBool::new(false);
@@ -605,6 +607,18 @@ mod daemon {
     /// The sound card's control node: the given card, else the first of cards 0-7 that opens.
     /// Returns the fd (-1 when none opened) and the card number.
     fn open_card(given: Option<i32>) -> (libc::c_int, i32) {
+        let found = try_open_card(given);
+        if found.0 < 0 {
+            crate::loge!(
+                "no sound card mixer yet ({}): running without call audio, looking again",
+                crate::platform::errstr()
+            );
+        }
+        found
+    }
+
+    /// As [open_card], silent when there is none: the main loop asks again and again.
+    fn try_open_card(given: Option<i32>) -> (libc::c_int, i32) {
         let cards = match given {
             Some(c) => c..c + 1,
             None => 0..8,
@@ -616,12 +630,7 @@ mod daemon {
                 break;
             }
         }
-        if found.0 < 0 {
-            crate::loge!(
-                "no sound card mixer ({}): running without call audio",
-                crate::platform::errstr()
-            );
-        } else if !crate::alsa::subscribe_events(found.0) {
+        if found.0 >= 0 && !crate::alsa::subscribe_events(found.0) {
             crate::logw!("event subscribe failed: {}", crate::platform::errstr());
         }
         found
@@ -655,6 +664,11 @@ mod daemon {
         boxm: BoxState,
         conns: [Conn; 2],
         heartbeat: i64,
+        /// The card number the command line named, if any.
+        card_given: Option<i32>,
+        /// Monotonic seconds at the start, and when to look for a sound card next (while none is open).
+        started: i64,
+        next_card_look: i64,
     }
 
     impl Daemon {
@@ -682,6 +696,7 @@ mod daemon {
             self.boxm.log_watch();
             self.boxm.power_check();
             let now = crate::platform::now_sec();
+            self.look_for_card(now);
             if now >= self.heartbeat {
                 self.boxm.charge_check();
                 self.heartbeat = now + 60;
@@ -693,6 +708,12 @@ mod daemon {
             } else {
                 wait_ms
             };
+            // Still looking for the sound card: wake up in time for the next look
+            let wait_ms = if self.mixer.ctl < 0 && wait_ms > CARD_POLL_MS {
+                CARD_POLL_MS
+            } else {
+                wait_ms
+            };
             // A call whose voice session was not seen yet: look four times a second, for 10 s at
             // most (see Mixer::follow_session)
             if self.mixer.following() && wait_ms > FOLLOW_POLL_MS {
@@ -700,6 +721,30 @@ mod daemon {
             } else {
                 wait_ms
             }
+        }
+
+        /// No sound card at the start: on some phones it registers after the boot scripts have
+        /// run, and a daemon that looked once ran without call audio until the next reboot (a
+        /// Redmi K20 on Android 11 stayed in Basic mode). Looks on the schedule of
+        /// [crate::protocol::card_look_next]; once a card is there the app is told as at a start,
+        /// and builds its profile.
+        fn look_for_card(&mut self, now: i64) {
+            if self.mixer.ctl >= 0 || now < self.next_card_look {
+                return;
+            }
+            self.next_card_look = crate::protocol::card_look_next(now, self.started);
+            let (fd, card) = try_open_card(self.card_given);
+            if fd < 0 {
+                return;
+            }
+            self.mixer.ctl = fd;
+            self.mixer.card = card;
+            crate::logi!(
+                "sound card {} is there now ({} s after start)",
+                card,
+                now - self.started
+            );
+            self.boxm.announce();
         }
 
         /// Handle one poll's events; Some(exit code) ends the loop.
@@ -870,6 +915,9 @@ mod daemon {
             boxm,
             conns: [Conn::new(true), Conn::new(false)],
             heartbeat: crate::platform::now_sec() + 60,
+            card_given: a.card,
+            started: crate::platform::now_sec(),
+            next_card_look: crate::platform::now_sec(),
         };
         let exit_code = main_loop(&mut d, &waitmask);
         d.shutdown(exit_code)
