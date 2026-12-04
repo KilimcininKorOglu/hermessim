@@ -686,6 +686,23 @@ impl Mixer {
         }
         if route_changed {
             self.reassert_device_mutes();
+            self.reapply_held();
+        }
+    }
+
+    /// The call's held controls too, by reading them back: not every driver tells of a write to its
+    /// own control (an amplifier's volume set anew by the phone's audio service as it switches a
+    /// path on came with no event, so the value held for the call was gone and nothing here knew).
+    /// The same budget as any re-apply.
+    fn reapply_held(&mut self) {
+        let ids: Vec<u32> = self
+            .managed
+            .iter()
+            .filter(|m| !m.write_only)
+            .map(|m| m.numid)
+            .collect();
+        for numid in ids {
+            reapply_in(self.ctl, self.safe, &mut self.crumb, &mut self.managed, numid);
         }
     }
 
