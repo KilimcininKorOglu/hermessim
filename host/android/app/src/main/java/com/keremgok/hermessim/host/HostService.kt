@@ -83,6 +83,7 @@ class HostService : Service() {
             Log.i(TAG, "given back to its owner (${Retire.givenBackState(this)}); service stays off")
             stopSelf(); return
         }
+        Log.i(TAG, "build ${BuildConfigInfo.version(this)} signed by ${Compat.signer(this).take(16)}")
         Log.i(TAG, "host service up; silence: zen_mode=${Settings.Global.getInt(contentResolver, "zen_mode", -1)} " +
                 "(2 = total silence)")
         silence(this)

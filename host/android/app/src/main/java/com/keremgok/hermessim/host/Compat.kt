@@ -186,6 +186,19 @@ object Compat {
     private fun installed(ctx: Context, pkg: String) =
         runCatching { ctx.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
 
+    /**
+     * The SHA-256 of the certificate this app is signed with (lower-case hex; "" when Android will not say). Sent with
+     * every report: the host's source is public and anyone may build it, so a build of someone else's making that
+     * still reports here must not be read as ours, nor its call test count for a phone.
+     */
+    fun signer(ctx: Context): String = signerOnce ?: runCatching {
+        val info = ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        val cert = info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray() ?: return@runCatching ""
+        SignerCore.fingerprint(cert)
+    }.getOrDefault("").also { signerOnce = it }
+
+    @Volatile private var signerOnce: String? = null
+
     /** APatch or KernelSU when its manager is installed, else Magisk (also a hidden one, under another name). */
     fun rootKind(ctx: Context): RootKind =
         listOf(RootKind.APATCH, RootKind.KERNELSU).firstOrNull { k -> k.packages.any { installed(ctx, it) } } ?: RootKind.MAGISK
