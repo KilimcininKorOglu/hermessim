@@ -43,8 +43,12 @@ class BleLink(
     private val pairable: () -> Boolean = { false },
 ) {
     companion object {
-        /** The link's connection interval as last reported to our client role (ms; 0 = not yet): call audio check. */
+        /** The link's connection interval as Android last reported it (ms; 0 = not yet). */
         @Volatile var lastIntervalMs = 0.0
+        /** The interval the last call ran on: read as the call ends, before the idle rate is asked back (call audio check). */
+        @Volatile var callIntervalMs = 0.0
+        /** What asking for a call's fast rate came to ([LinkPriority.fastAsk]; empty: no phone was subscribed). */
+        @Volatile var fastAsk = ""
 
         /** Advertised instead of [SERVICE] while the host shows a pairing code; a phone's Add host sheet looks for it only. */
         val PAIR_SERVICE: UUID = UUID.fromString("7d5f00f0-3c1a-4b6e-9e42-5a1c0de51a00")
@@ -163,6 +167,7 @@ class BleLink(
                     advStatus = null
                     resetPace()
                     held.clear(); inFlight.clear(); mtu.clear(); notifyFails.clear()
+                    dropClients()
                 }
                 android.bluetooth.BluetoothAdapter.STATE_OFF -> radioBack()
                 android.bluetooth.BluetoothAdapter.STATE_ON -> main.post {
@@ -230,6 +235,7 @@ class BleLink(
 
     fun setCallPriority(high: Boolean) {
         if (wantHigh == high) return
+        if (!high) callIntervalMs = lastIntervalMs       // the call's own rate: the idle one is asked back right below
         wantHigh = high
         for (d in subscribers()) {
             applyPriority(d)
@@ -254,20 +260,52 @@ class BleLink(
 
     private fun applyPriority(d: BluetoothDevice) {
         val existing = clients[d.address]
-        if (existing != null) {
-            val prio = priorityFor(d)
-            Log.i(TAG, "connection priority ${LinkPriority.name(prio)} -> ${existing.requestConnectionPriority(prio)}")
+        if (existing != null && askKept(existing, priorityFor(d))) {
+            if (wantHigh) fastAsk = LinkPriority.fastAsk(hadRole = true, accepted = true, madeRole = true)
             return
         }
-        // First use: attach a client role to the existing link; request priority once connected.
-        // null while the Bluetooth service restarts (a call ringing then crashed the host: audit, 19 Oct)
-        val g = runCatching { d.connectGatt(ctx, false, object : android.bluetooth.BluetoothGattCallback() {
+        if (existing != null) {
+            // Refused: Android only says no when this client role is gone on its side. Bluetooth restarted since it
+            // was made (the host's own reset of a silent link, the user, the stack) and no disconnect ever reached it,
+            // so it sat here and every later call ran on the idle rate: 45 ms with a Galaxy S23 Ultra, a third of each
+            // half-second's audio late on both sides (a Redmi Note 10 Pro, 28 Nov 2026). A new one takes its place.
+            Log.w(TAG, "connection priority: the client role is dead (Bluetooth restarted since): a new one")
+            clients.remove(d.address, existing)
+        }
+        val g = openClientRole(d)
+        if (g != null) clients[d.address] = g else Log.w(TAG, "connection priority: no GATT client right now")
+        if (wantHigh) fastAsk = LinkPriority.fastAsk(hadRole = existing != null, accepted = false, madeRole = g != null)
+        existing?.let { runCatching { it.close() } }       // closed once the new one stands
+    }
+
+    /** Asks a kept client role for [prio]; false when Android refuses it. */
+    private fun askKept(role: BluetoothGatt, prio: Int): Boolean {
+        val ok = runCatching { role.requestConnectionPriority(prio) }.getOrDefault(false)
+        Log.i(TAG, "connection priority ${LinkPriority.name(prio)} -> $ok")
+        return ok
+    }
+
+    /** Bluetooth goes off: every client role dies with the stack and is told nothing, so none may be kept for the next link. */
+    private fun dropClients() {
+        val gone = clients.values.toList(); clients.clear()
+        gone.forEach { runCatching { it.close() } }
+        if (gone.isNotEmpty()) Log.i(TAG, "Bluetooth turning off: ${gone.size} client role(s) dropped")
+    }
+
+    /**
+     * First use: attach a client role to the existing link; request priority once connected. Null while the Bluetooth
+     * service restarts (a call ringing then crashed the host: audit, 19 Oct).
+     */
+    private fun openClientRole(d: BluetoothDevice): BluetoothGatt? =
+        runCatching { d.connectGatt(ctx, false, clientRoleCallback(d), BluetoothDevice.TRANSPORT_LE) }.getOrNull()
+
+    private fun clientRoleCallback(d: BluetoothDevice) = object : android.bluetooth.BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     val p = priorityFor(d)
                     Log.i(TAG, "client role up; connection priority ${LinkPriority.name(p)} -> ${g.requestConnectionPriority(p)}")
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    clients.remove(d.address); g.close()
+                    clients.remove(d.address, g); g.close()
                     // Our own client role was what kept the link listed: the iPhone's disconnect was real. Ignored, it left
                     // the host serving a dead link, advertising off and the iPhone in the room unserved (5 times, 20-24
                     // Oct 2026, after calls)
@@ -283,9 +321,7 @@ class BleLink(
                 Log.i(TAG, "BLE connection updated: interval ${interval * 1.25} ms, latency $latency, timeout ${timeout * 10} ms, status $status")
                 if (status == BluetoothGatt.GATT_SUCCESS) lastIntervalMs = interval * 1.25
             }
-        }, BluetoothDevice.TRANSPORT_LE) }.getOrNull()
-        if (g != null) clients[d.address] = g else Log.w(TAG, "connection priority: no GATT client right now")
-    }
+        }
 
     /**
      * Main thread: one value to [device] when none is in the air. The value is as long as the link takes (ATT caps it
@@ -423,6 +459,7 @@ class BleLink(
         @Suppress("unused")
         fun onConnectionUpdated(device: BluetoothDevice, interval: Int, latency: Int, timeout: Int, status: Int) {
             Log.i(TAG, "BLE link ${device.address}: interval ${interval * 1.25} ms, latency $latency, timeout ${timeout * 10} ms (status $status)")
+            if (status == BluetoothGatt.GATT_SUCCESS) lastIntervalMs = interval * 1.25
         }
 
         // The link's radio mode, after a change and when read (askPhy, a call's start): a call's numbers say it

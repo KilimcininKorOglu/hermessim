@@ -142,7 +142,8 @@ object CallAudioCheck {
         return JSONObject().put("what", what).put("seconds", seconds)
             .put("via", via(b.sessions > 0, internet))
             .lossNumbers(d, b).writeNumbers(b)
-            .put("ble_interval_ms", BleLink.lastIntervalMs)
+            // The rate the call ran on, not the idle one asked back as it ended
+            .put("ble_interval_ms", LinkPriority.reportedInterval(BleLink.callIntervalMs, BleLink.lastIntervalMs)).put("fast_link", BleLink.fastAsk)
             .radio(look)
             .put("hotspot", hotspotAtStart).put("radio", runCatching { radio() }.getOrDefault(""))
             .put("daemon", reply.removePrefix("OK ").take(340))
