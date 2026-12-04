@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.5.1",
+    "code": 93,
+    "en": "The cleanup of old Mac pairings now finishes when a pairing was already removed, instead of retrying at every start.",
+    "tr": "Eski Mac eşleştirmelerinin temizliği, eşleştirme zaten silinmişse her açılışta yeniden denemek yerine tamamlanıyor."
+  },
+  {
     "version": "1.5.0",
     "code": 92,
     "en": "The host no longer serves Macs: the Mac app is gone, and the host removes the Mac pairings it still held.",
