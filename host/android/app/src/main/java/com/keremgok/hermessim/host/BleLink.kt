@@ -574,22 +574,31 @@ class BleLink(
     private fun advertise() {
         if (gatt == null || advDisabled || starting || replacing || pacing != null) return
         val adv = bt.adapter?.bluetoothLeAdvertiser ?: run { Log.w(TAG, "no advertiser: Bluetooth is off"); return }
-        advSet?.let { set ->
-            if (slowAdv && !wantSlow()) { setPace(false); return }     // a phone came back: fast again (same set)
-            if (runCatching { set.enableAdvertising(true, 0, 0) }.isSuccess) { schedulePace(); return }
-            advSet = null
-        }
+        if (resumeSet()) return
         if (registered) { replaceSet(); return }        // a set we lost track of still holds our callback
         starting = true
         slowAdv = false
         runCatching { adv.startAdvertisingSet(params(false), adData(), scanResponse(), null, null, advCallback) }.onFailure { e ->
             starting = false
             Log.w(TAG, "advertising: $e")
-            when {
-                e.message?.contains("too big", ignoreCase = true) == true -> { withName = false; retry(0) }
-                e.message?.contains("already associated", ignoreCase = true) == true -> { registered = true; replaceSet() }
-                else -> { failures++; retry(minOf(60_000L, 2_000L shl minOf(failures, 5))) }
-            }
+            startFailed(e)
+        }
+    }
+
+    /** True when the set we hold went on advertising (or moved back to the fast interval); a set that cannot is dropped. */
+    private fun resumeSet(): Boolean {
+        val set = advSet ?: return false
+        if (slowAdv && !wantSlow()) { setPace(false); return true }     // a phone came back: fast again (same set)
+        if (runCatching { set.enableAdvertising(true, 0, 0) }.isSuccess) { schedulePace(); return true }
+        advSet = null
+        return false
+    }
+
+    private fun startFailed(e: Throwable) {
+        when {
+            e.message?.contains("too big", ignoreCase = true) == true -> { withName = false; retry(0) }
+            e.message?.contains("already associated", ignoreCase = true) == true -> { registered = true; replaceSet() }
+            else -> { failures++; retry(minOf(60_000L, 2_000L shl minOf(failures, 5))) }
         }
     }
 
