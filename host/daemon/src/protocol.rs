@@ -227,6 +227,32 @@ pub fn valid_session(s: &str) -> Option<i32> {
     (v == 1 || v == 2).then_some(v)
 }
 
+/// The voice session a call's audio runs on, from whether each session's own PCM is held open by the
+/// phone's audio (1 held, 0 free, -1 cannot be told): 1 or 2 only when exactly one of the two is
+/// held, else 0 (cannot tell).
+pub fn session_of(held1: i32, held2: i32) -> i32 {
+    match (held1, held2) {
+        (1, 0) => 1,
+        (0, 1) => 2,
+        _ => 0,
+    }
+}
+
+/// Both voice sessions' PCMs are known and are two different ones.
+pub fn voice_pcms_usable(pcm1: i32, pcm2: i32) -> bool {
+    pcm1 >= 0 && pcm2 >= 0 && pcm1 != pcm2
+}
+
+/// The session a new call starts on: the one the app asked for, unless the phone's audio is already
+/// running (`live`, 0 = not seen) on the other one.
+pub fn start_session(asked: i32, live: i32) -> i32 {
+    if live != 0 && live != asked {
+        live
+    } else {
+        asked
+    }
+}
+
 pub fn tune_values(prime: i32, keep: i32, period: i32) -> Option<(i32, i32, i32)> {
     ((1..=8).contains(&prime)
         && (0..=6).contains(&keep)
@@ -673,6 +699,35 @@ mod tests {
         assert_eq!(valid_uid("10x"), None);
         assert_eq!(valid_session("1"), Some(1));
         assert_eq!(valid_session("3"), None);
+    }
+
+    #[test]
+    fn the_live_session_is_the_one_whose_pcm_alone_is_held() {
+        assert_eq!(session_of(1, 0), 1);
+        assert_eq!(session_of(0, 1), 2);
+        // Nothing held yet, both held, or a PCM that cannot be read: the slot's session stands
+        assert_eq!(session_of(0, 0), 0);
+        assert_eq!(session_of(1, 1), 0);
+        assert_eq!(session_of(-1, 1), 0);
+        assert_eq!(session_of(1, -1), 0);
+        assert_eq!(session_of(-1, -1), 0);
+    }
+
+    #[test]
+    fn the_voice_pcms_are_used_only_when_both_are_known_and_differ() {
+        assert!(voice_pcms_usable(0, 1));
+        assert!(!voice_pcms_usable(-1, 1));
+        assert!(!voice_pcms_usable(0, -1));
+        assert!(!voice_pcms_usable(3, 3));
+    }
+
+    #[test]
+    fn a_call_starts_on_the_session_the_phone_already_runs_on() {
+        assert_eq!(start_session(2, 1), 1);
+        assert_eq!(start_session(1, 2), 2);
+        // Not seen yet (0), or the same: what was asked
+        assert_eq!(start_session(2, 0), 2);
+        assert_eq!(start_session(1, 1), 1);
     }
 
     #[test]

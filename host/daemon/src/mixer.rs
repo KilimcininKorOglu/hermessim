@@ -10,8 +10,8 @@ use libc::{c_char, c_int, c_long};
 use crate::alsa::*;
 use crate::platform::{self, kernel_name};
 use crate::protocol::{
-    c_atoi, c_strtoll_prefix, parse_c_int, parse_call_orig_line, shown, CallValuesError,
-    MAX_VALUES, NAME_LEN,
+    c_atoi, c_strtoll_prefix, parse_c_int, parse_call_orig_line, session_of, shown, start_session,
+    voice_pcms_usable, CallValuesError, MAX_VALUES, NAME_LEN,
 };
 
 pub const MAX_MANAGED: usize = 64;
@@ -40,6 +40,8 @@ pub struct Profile {
     pub inject_rate: i32,
     pub inject_channels: i32,
     pub loopback: bool,
+    /// The two voice sessions' own PCMs (-1: not known), see `Mixer::follow_session`.
+    pub voice_pcm: [i32; 2],
 }
 
 impl Default for Profile {
@@ -60,6 +62,7 @@ impl Default for Profile {
             inject_rate: 48000,
             inject_channels: 2,
             loopback: false,
+            voice_pcm: [-1, -1],
         }
     }
 }
@@ -259,7 +262,12 @@ pub struct Mixer {
     pub perm: Vec<Managed>,
     pub call_controls: Vec<CallControl>,
     pub call: bool,
+    /// The voice session whose route is in use; `asked` is the one CALL_START named.
     pub session: i32,
+    pub asked: i32,
+    /// Until then (monotonic seconds, 0 = not following) the main loop looks by itself for the
+    /// phone's voice session.
+    follow_until_sec: i64,
     pub remutes: u32,
     pub safe: bool,
     pub crumb: Crumb,
@@ -276,6 +284,8 @@ impl Mixer {
             call_controls: Vec::new(),
             call: false,
             session: 0,
+            asked: 0,
+            follow_until_sec: 0,
             remutes: 0,
             safe: false,
             crumb: Crumb::new(),
@@ -382,6 +392,8 @@ impl Mixer {
         self.managed.clear();
         self.call = false;
         self.session = 0;
+        self.asked = 0;
+        self.follow_until_sec = 0;
         self.clear_device_mutes();
         if self.ctl >= 0 && !self.safe {
             let _ = std::fs::remove_file(CALL_ORIG);
@@ -400,19 +412,107 @@ impl Mixer {
         }
     }
 
-    pub fn call_start(&mut self, session: i32) -> i32 {
-        if self.call && session == self.session {
-            crate::logi!("CALL_START session={}: already active, ignored", session);
+    /// Is this PCM's playback side held open by the phone's audio: 1 / 0, -1 when it cannot be told.
+    fn voice_held(&self, device: i32) -> i32 {
+        crate::alsa::pcm_held(self.ctl, device).map_or(-1, i32::from)
+    }
+
+    /// The voice session the phone's call audio runs on, 0 = cannot tell.
+    ///
+    /// Qualcomm plays "Incall_Music" into a call of the first voice session only and
+    /// "Incall_Music_2" into one of the second, and the phone's own audio software chooses which
+    /// session a call gets. It mostly follows the SIM's slot, and the slot is all the app knows when
+    /// it sends CALL_START. A Nokia 3.2 ran its calls on the first session with its SIM in the
+    /// second slot: the far end heard nothing of the phone's user. The kernel shows the choice: a
+    /// session's own PCM (VoiceMMode1 / VoiceMMode2) is held open while the call's voice path runs.
+    /// The slot's session stands unless exactly one of the two is open and it is the other one.
+    fn live_session(&self) -> i32 {
+        let [pcm1, pcm2] = self.profile.voice_pcm;
+        if !voice_pcms_usable(pcm1, pcm2) {
+            return 0;
+        }
+        session_of(self.voice_held(pcm1), self.voice_held(pcm2))
+    }
+
+    /// The first managed control of this name gets its original value back and is ours no more.
+    fn unmanage(&mut self, name: &[u8], why: &str) {
+        let Some(i) = self.managed.iter().position(|m| m.name == name) else {
+            return;
+        };
+        if !self.managed[i].write_only {
+            let (ctl, safe) = (self.ctl, self.safe);
+            ctl_restore(ctl, safe, &mut self.crumb, &mut self.managed[i]);
+        }
+        crate::logi!("restored '{}' ({})", shown(name), why);
+        self.managed.remove(i);
+    }
+
+    /// Is the main loop still looking for the phone's voice session by itself.
+    pub fn following(&self) -> bool {
+        self.call && self.follow_until_sec != 0 && platform::now_sec() < self.follow_until_sec
+    }
+
+    /// During a call: the phone's voice session is another one than the route in use is for, so the
+    /// route follows it. The old route goes first: the inject stream is then without a route for a
+    /// moment (its writes fail and are retried), never on both. Called at control events (a voice
+    /// path that starts sets hundreds of controls) and, until a session was seen, from the main loop.
+    pub fn follow_session(&mut self) {
+        if !self.call {
+            return;
+        }
+        let live = self.live_session();
+        if live == 0 {
+            return;
+        }
+        self.follow_until_sec = 0;
+        if live == self.session {
+            return;
+        }
+        let (old, now) = (self.route_of(self.session), self.route_of(live));
+        crate::logw!(
+            "the phone's call audio runs on voice session {} (the SIM's slot said {}): session {} -> {}",
+            live,
+            self.asked,
+            self.session,
+            live
+        );
+        self.session = live;
+        if old == now {
+            return;
+        }
+        self.unmanage(&old, "the other voice session");
+        self.manage_managed(&now, &[1i64], 1, false);
+        self.call_orig_save();
+    }
+
+    fn route_of(&self, session: i32) -> Vec<u8> {
+        if session == 2 {
+            self.profile.inject2.clone()
+        } else {
+            self.profile.inject1.clone()
+        }
+    }
+
+    pub fn call_start(&mut self, asked: i32) -> i32 {
+        if self.call && asked == self.asked {
+            crate::logi!("CALL_START session={}: already active, ignored", asked);
             return self.managed.len() as i32;
         }
         if self.call {
             self.restore_all("new CALL_START");
         }
-        let inject = if session == 2 {
-            self.profile.inject2.clone()
-        } else {
-            self.profile.inject1.clone()
-        };
+        self.asked = asked;
+        // A voice path that is up already says which session it is; else the slot's, until one shows
+        let live = self.live_session();
+        let session = start_session(asked, live);
+        if session != asked {
+            crate::logw!(
+                "the phone's call audio runs on voice session {} (the SIM's slot said {})",
+                live,
+                asked
+            );
+        }
+        let inject = self.route_of(session);
         let mono = [1i64];
         let on = [1i64];
         let mute = [1i64, self.profile.vsid, self.profile.ramp];
@@ -437,14 +537,32 @@ impl Mixer {
         self.call = true;
         self.session = session;
         self.remutes = 0;
+        self.arm_follow(live);
         crate::audio::call_begin(self.audio_cfg());
         self.call_orig_save();
+        let other = if session != asked {
+            " (asked for the other)"
+        } else {
+            ""
+        };
         crate::logi!(
-            "CALL_START session={}: {} controls applied",
+            "CALL_START session={}{}: {} controls applied",
             session,
+            other,
             applied
         );
         applied
+    }
+
+    /// A session not seen yet (dialling: the phone's voice path may start after CALL_START): the
+    /// main loop looks for 10 s.
+    fn arm_follow(&mut self, live: i32) {
+        let [pcm1, pcm2] = self.profile.voice_pcm;
+        self.follow_until_sec = if live == 0 && voice_pcms_usable(pcm1, pcm2) {
+            platform::now_sec() + 10
+        } else {
+            0
+        };
     }
 
     pub fn call_control_add(&mut self, spec: &[u8]) -> bool {
@@ -688,6 +806,7 @@ impl Mixer {
             self.reassert_device_mutes();
             self.reapply_held();
         }
+        self.follow_session();
     }
 
     /// The call's held controls too, by reading them back: not every driver tells of a write to its
@@ -836,6 +955,8 @@ fn int_key<'a>(p: &'a mut Profile, key: &[u8]) -> Option<&'a mut i32> {
     Some(match key {
         b"capture.pcm" => &mut p.capture_pcm,
         b"inject.pcm" => &mut p.inject_pcm,
+        b"voice.pcm.1" => &mut p.voice_pcm[0],
+        b"voice.pcm.2" => &mut p.voice_pcm[1],
         b"capture.rate" => &mut p.capture_rate,
         b"capture.channels" => &mut p.capture_channels,
         b"inject.rate" => &mut p.inject_rate,

@@ -39,8 +39,8 @@ line. The client must be root or the uid given with `--uid` (checked with `SO_PE
 | --- | --- |
 | `HELLO` | `OK hermessimd <version> card= call= session=` |
 | `STATUS` | `OK call= session= managed= silence= safe= <names>` |
-| `SET <key> <value>` | `OK` / `ERR bad SET`; keys `capture`, `rec_config`, `inject.1`, `inject.2`, `mute.tx`, `mute.rx`, `mute.vsid`, `mute.ramp` |
-| `CALL_START <session>` | `OK applied=<n>`; applies the profile's routes for voice session 1 or 2 |
+| `SET <key> <value>` | `OK` / `ERR bad SET`; keys `capture`, `rec_config`, `inject.1`, `inject.2`, `mute.tx`, `mute.rx`, `mute.vsid`, `mute.ramp`, `voice.pcm.1`, `voice.pcm.2` (the two voice sessions' own PCMs, -1 = not known) |
+| `CALL_START <session>` | `OK applied=<n> session=<n>`; applies the profile's routes for voice session 1 or 2. `session=` is the one in use: when the two voice PCMs are known and the phone's call audio runs on the other session, the route follows it, at the start and during the call |
 | `CALL_END` | `OK`; restores every touched control and clears both device mutes |
 | `IFSTATS <iface>` | `OK rx=<bytes> tx=<bytes>` (hotspot data counter) |
 | `NEIGH <iface>` | `OK <n> <mac>,<ip>;...` (hotspot devices from the kernel ARP table) |
@@ -50,7 +50,7 @@ line. The client must be root or the uid given with `--uid` (checked with `SO_PE
 | `FRAME 10\|20` | `OK` / `ERR bad value` (length of the packets to the audio client) |
 | `LOSS <0..100>` | `OK` / `ERR bad value` (the encoder's expected loss; kept, not applied, while a `FRAME_MAX` cap holds) |
 | `FRAME_MAX <0\|10..250>` | `OK` / `ERR bad value` (the most Opus bytes per caller packet, 0 = no cap; with a cap the bit rate is bytes x 800 and FEC is off; lifted by a new audio client and `FRAME 20`; a new call keeps it) |
-| `AUDIO?` | `OK call= session= silence= cap= voiced= sent= played= peak= txdrop= noclient= recv= plc= starved= live= capms= caperr= fec= late=` (this call's totals) |
+| `AUDIO?` | `OK call= session= asked= silence= cap= voiced= sent= played= peak= txdrop= noclient= recv= plc= starved= live= capms= caperr= fec= late=` (this call's totals) |
 | `SCREEN_OFF`, `WAKE` | `OK` / `ERR spawn failed` |
 | `POWERKEY 1\|0` | `OK <devices>` / `ERR no escape gesture on this phone` |
 | `ROLE <role> <pkg>` | `OK` / `ERR bad role or package` |

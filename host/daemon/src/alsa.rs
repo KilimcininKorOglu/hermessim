@@ -235,6 +235,53 @@ pub const PCM_HW_REFINE: c_ulong = ioc(
     size_of::<PcmHwParams>(),
 );
 
+/// `struct snd_pcm_info` of the kernel's sound/asound.h.
+#[repr(C)]
+pub struct PcmInfo {
+    pub device: u32,
+    pub subdevice: u32,
+    pub stream: i32,
+    pub card: i32,
+    pub id: [u8; 64],
+    pub name: [u8; 80],
+    pub subname: [u8; 32],
+    pub dev_class: i32,
+    pub dev_subclass: i32,
+    pub subdevices_count: u32,
+    pub subdevices_avail: u32,
+    pub sync: [u8; 16],
+    pub reserved: [u8; 64],
+}
+
+const PCM_STREAM_PLAYBACK: i32 = 0;
+pub const CTL_PCM_INFO: c_ulong =
+    ioc(IOC_READ | IOC_WRITE, b'U' as u32, 0x31, size_of::<PcmInfo>());
+
+// Measured against the NDK's sound/asound.h on both Android targets (_Static_assert on the struct's
+// size and its fields' offsets, and on SNDRV_CTL_IOCTL_PCM_INFO's value). A wrong layout makes the
+// ioctl fail with ENOTTY, which reads as "cannot tell" and so never shows up as an error.
+const _: () = assert!(size_of::<PcmInfo>() == 288);
+const _: () = assert!(std::mem::offset_of!(PcmInfo, stream) == 8);
+const _: () = assert!(std::mem::offset_of!(PcmInfo, subdevices_count) == 200);
+const _: () = assert!(std::mem::offset_of!(PcmInfo, subdevices_avail) == 204);
+const _: () = assert!(CTL_PCM_INFO == 0xc120_5531);
+
+/// Is this PCM device's playback side held open by someone: `Some(true)` / `Some(false)`, `None`
+/// when it cannot be told (no sound card, no such device, no subdevices). Read-only: the count
+/// `aplay -l` shows as subdevices in use.
+pub fn pcm_held(ctl: RawFd, device: i32) -> Option<bool> {
+    if ctl < 0 || device < 0 {
+        return None;
+    }
+    let mut info: PcmInfo = unsafe { std::mem::zeroed() };
+    info.device = device as u32;
+    info.stream = PCM_STREAM_PLAYBACK;
+    if ioctl_ptr(ctl, CTL_PCM_INFO, &mut info) != 0 || info.subdevices_count == 0 {
+        return None;
+    }
+    Some(info.subdevices_avail < info.subdevices_count)
+}
+
 pub const fn eviocgname(len: usize) -> c_ulong {
     ioc(IOC_READ, b'E' as u32, 0x06, len)
 }

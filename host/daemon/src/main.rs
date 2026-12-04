@@ -8,13 +8,16 @@
 //   HELLO | STATUS | SET <key> <value> | CALL_START <session> | CALL_END   ->   OK ... / ERR ...
 //   IFSTATS <iface>  -> OK rx=<bytes> tx=<bytes>   (hotspot data counter; sysfs needs root)
 //   NEIGH <iface>    -> OK <n> <mac>,<ip>;...      (hotspot devices from the kernel ARP table)
-//   SET keys: capture, rec_config, inject.1, inject.2, mute.tx, mute.rx, mute.vsid, mute.ramp
-//   HAS <control>  -> OK count=n [items=a|b|c] | ERR   (auto profiles: a control on this card, an enum's options)
+//   SET keys: capture, rec_config, inject.1, inject.2, mute.tx, mute.rx, mute.vsid, mute.ramp,
+//             voice.pcm.1, voice.pcm.2 (the two voice sessions' own PCMs, -1 = not known: see
+//             Mixer::follow_session)
+//   CALL_START <session> -> OK applied=<n> session=<the session in use: the phone's, when it runs on the other one>
+//   HAS<control>  -> OK count=n [items=a|b|c] | ERR   (auto profiles: a control on this card, an enum's options)
 //   INVENTORY      -> OK <n> controls in <file>
 //   TUNE [p k per] -> OK prime= keep= period=   (playout ticks, inject PCM period; live)
 //   FRAME 10|20    -> OK | ERR   (length of the packets to the audio client: Bluetooth 10 ms, internet 20 ms)
 //   LOSS <0..100>  -> OK | ERR   (the encoder's expected loss, from the phone's audio report)
-//   AUDIO?         -> OK call= session= silence= cap= voiced= sent= played= peak= txdrop= noclient= recv= plc=
+//   AUDIO?         -> OK call= session= asked= silence= cap= voiced= sent= played= peak= txdrop= noclient= recv= plc=
 //                     starved= live= capms= caperr=   (this call's totals: the call test, the app's end-of-call check)
 //   Box mode (boxmode.rs): SCREEN_OFF | WAKE | POWERKEY 1|0 | ROLE <role> <pkg> | CHARGE <target> |
 //                     CHARGE? -> OK <node> target= resume= drain= cutting= held=0|1 stuck=0|1 | ERR
@@ -64,6 +67,8 @@ mod daemon {
     const SOCK_NAME: &[u8] = b"hermessimd";
     const INVENTORY_FILE: &str = "/data/adb/hermessim/inventory.txt";
     const EXIT_UPDATE: i32 = 10;
+    /// The poll timeout while a call's voice session is looked for by the main loop.
+    const FOLLOW_POLL_MS: i64 = 250;
 
     static STOP: AtomicBool = AtomicBool::new(false);
     static KEEP_SILENCE: AtomicBool = AtomicBool::new(false);
@@ -243,9 +248,10 @@ mod daemon {
             b"INVENTORY" => cmd_inventory(mixer),
             b"HAS" => cmd_has(t, mixer),
             b"AUDIO?" => format!(
-                "OK call={} session={} silence={} {}",
+                "OK call={} session={} asked={} silence={} {}",
                 mixer.call as i32,
                 mixer.session,
+                mixer.asked,
                 mixer.perm.len(),
                 crate::audio::totals()
             )
@@ -319,7 +325,8 @@ mod daemon {
         if session != 1 && session != 2 {
             return "ERR session must be 1 or 2".into();
         }
-        format!("OK applied={}", mixer.call_start(session)).into()
+        let applied = mixer.call_start(session);
+        format!("OK applied={} session={}", applied, mixer.session).into()
     }
 
     fn cmd_ifstats(t: &mut Tokens) -> Vec<u8> {
@@ -681,8 +688,15 @@ mod daemon {
             }
             let wait_ms = (self.heartbeat - now) * 1000;
             let crumb = self.mixer.crumb.tick();
-            if crumb >= 0 && crumb + 50 < wait_ms {
+            let wait_ms = if crumb >= 0 && crumb + 50 < wait_ms {
                 crumb + 50
+            } else {
+                wait_ms
+            };
+            // A call whose voice session was not seen yet: look four times a second, for 10 s at
+            // most (see Mixer::follow_session)
+            if self.mixer.following() && wait_ms > FOLLOW_POLL_MS {
+                FOLLOW_POLL_MS
             } else {
                 wait_ms
             }
@@ -875,6 +889,10 @@ mod daemon {
             if pr < 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
                 crate::loge!("poll: {}", crate::platform::errstr());
                 break;
+            }
+            // Before the `continue` below: a poll that timed out is the very tick it is for
+            if d.mixer.following() {
+                d.mixer.follow_session();
             }
             if pr <= 0 {
                 continue;
