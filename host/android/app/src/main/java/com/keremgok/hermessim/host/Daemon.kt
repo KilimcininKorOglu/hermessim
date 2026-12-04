@@ -79,6 +79,7 @@ object Daemon {
         if (connected && connectedSince == 0L) connectedSince = android.os.SystemClock.elapsedRealtime()
         if (activeSession == session) return@execute
         activeSession = session
+        afterCall.over()                         // the daemon takes the held outputs over for this call
         CallAudioCheck.begin(hotspotState())
         halParam(true)
         callVolume(true)
@@ -116,9 +117,15 @@ object Daemon {
             .onSuccess { Log.i(TAG, "audio service told: $kv") }.onFailure { Log.w(TAG, "audio service not told $kv: $it") }
     }
 
-    /** No active call any more. Idempotent. */
-    fun callIdle() = exec.execute {
-        if (activeSession == 0) return@execute
+    /**
+     * No active call any more. Idempotent. [quiet]: no call is left on the phone, so the outputs stay silent for the
+     * tone Android plays once a call is over ([QuietAfterCall]); false where another call may need them.
+     */
+    fun callIdle(quiet: Boolean = false) = exec.execute {
+        if (activeSession == 0) {
+            if (!quiet) afterCall.end("another call is on the phone")
+            return@execute
+        }
         activeSession = 0
         val since = connectedSince
         connectedSince = 0L
@@ -127,14 +134,52 @@ object Daemon {
             val seconds = (android.os.SystemClock.elapsedRealtime() - since) / 1000
             reply?.let { sessionFollowed(it) }
             checkCallAudio(reply, seconds)
-            request("CALL_END")
+            callEnd(quiet)
             halParam(false); callVolume(false)
             // After the call's routes are given back: the look at the Bluetooth stack is a root command (three seconds at
             // most), and this executor is what the next call's start waits on
             val look = if (VoiceGate.fullVoice && CallAudioCheck.bridge().sessions > 0) RadioLook.look() else null
             reply?.let { runCatching { CallAudioCheck.check(it, seconds, look) }.onFailure { e -> Log.w(TAG, "call audio check: $e") } }
-        } else { request("CALL_END"); halParam(false); callVolume(false) }
+        } else { callEnd(quiet); halParam(false); callVolume(false) }
     }
+
+    /** CALL_END; with [quiet] the daemon keeps the host's outputs silent and says how many it holds. */
+    private fun callEnd(quiet: Boolean) {
+        val reply = request(if (quiet) "CALL_END quiet" else "CALL_END")
+        val kept = reply?.let { Regex("\\bquiet=(\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
+        if (kept > 0) afterCall.begin(kept) else afterCall.over()
+    }
+
+    private fun audio(): android.media.AudioManager? =
+        if (::appCtx.isInitialized) appCtx.getSystemService(android.media.AudioManager::class.java) else null
+
+    private fun inCallMode(): Boolean = audio()?.mode.let {
+        it == android.media.AudioManager.MODE_IN_CALL || it == android.media.AudioManager.MODE_IN_COMMUNICATION
+    }
+
+    /** The phone's audio leaving the call's mode, as a callback (Android 12 and later); null before. */
+    private fun watchMode(changed: () -> Unit): (() -> Unit)? {
+        val am = audio() ?: return null
+        return if (android.os.Build.VERSION.SDK_INT >= 31) ModeWatch.add(am, exec, changed) else null
+    }
+
+    @android.annotation.TargetApi(31)
+    private object ModeWatch {
+        fun add(am: android.media.AudioManager, executor: java.util.concurrent.Executor, changed: () -> Unit): () -> Unit {
+            val listener = android.media.AudioManager.OnModeChangedListener { changed() }
+            am.addOnModeChangedListener(executor, listener)
+            return { am.removeOnModeChangedListener(listener) }
+        }
+    }
+
+    private val afterCall = QuietAfterCall(
+        inCall = { inCallMode() },
+        watch = { changed -> watchMode(changed) },
+        later = { ms, what -> main.postDelayed({ exec.execute(what) }, ms) },
+        giveBack = { request("QUIET_END") },
+        now = { android.os.SystemClock.elapsedRealtime() },
+        log = { Log.i(TAG, it) },
+    )
 
     /** The hotspot as the call starts, for the end-of-call audio check: paused for the call, on or off. */
     private fun hotspotState(): String = when {
