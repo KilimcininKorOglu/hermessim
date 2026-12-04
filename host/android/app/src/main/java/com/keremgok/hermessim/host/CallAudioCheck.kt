@@ -93,11 +93,8 @@ object CallAudioCheck {
      */
     fun judge(seconds: Long, d: Map<String, Long>, b: Bridge, held: Boolean): String? {
         if (seconds < 10) return null
-        val toClient = (d["sent"] ?: 0) - (d["noclient"] ?: 0)
-        val lostDown = (d["txdrop"] ?: 0) + b.dropped
-        val down = (toClient >= 500 && lostDown * 100 >= toClient * 3) || shortCapture(d, held)
-        val live = d["live"] ?: 0
-        val up = !held && live >= 500 && ((d["plc"] ?: 0) + (d["starved"] ?: 0)) * 100 >= live * 5
+        val down = lostToPhone(d, b, held)
+        val up = missingFromPhone(d, held)
         return when {
             down && up -> "both"
             down -> "to_phone"
@@ -105,6 +102,19 @@ object CallAudioCheck {
             b.stalls > 0 -> "stall"
             else -> null
         }
+    }
+
+    /** Caller audio lost on its way to the phone: 3% of what was sent (from 500 frames), or a short capture. */
+    private fun lostToPhone(d: Map<String, Long>, b: Bridge, held: Boolean): Boolean {
+        val toClient = (d["sent"] ?: 0) - (d["noclient"] ?: 0)
+        val lostDown = (d["txdrop"] ?: 0) + b.dropped
+        return (toClient >= 500 && lostDown * 100 >= toClient * 3) || shortCapture(d, held)
+    }
+
+    /** The phone's audio missing in the call: concealed or starved frames are 5% of the live ones (from 500), no hold. */
+    private fun missingFromPhone(d: Map<String, Long>, held: Boolean): Boolean {
+        val live = d["live"] ?: 0
+        return !held && live >= 500 && ((d["plc"] ?: 0) + (d["starved"] ?: 0)) * 100 >= live * 5
     }
 
     /**
