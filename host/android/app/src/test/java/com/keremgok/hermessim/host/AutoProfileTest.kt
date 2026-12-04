@@ -142,6 +142,17 @@ class AutoProfileTest {
         assertEquals("Incall_Music_2 Audio Mixer MultiMedia9", build(listOf(stockPaths)).first!!.json.getJSONObject("inject").getJSONObject("route_by_session").getString("2"))
     }
 
+    @Test fun theVoiceSessionsPcmsGoToTheDaemonWhenBothAreThere() {
+        val lines = { pcms: Map<String, Int> -> build(listOf(nokiaPaths), pcmIds = listOf(1), pcms = pcms + ("MultiMedia2" to 1)).first!!.daemonSetLines() }
+        assertTrue(lines(mapOf("VoiceMMode1" to 2, "VoiceMMode2" to 15)).containsAll(listOf("SET voice.pcm.1 2", "SET voice.pcm.2 15")))
+        // One of them alone, or neither: not known (-1), so the slot's session stands; the daemon is told so every time
+        for (pcms in listOf(mapOf("VoiceMMode1" to 2), mapOf("VoiceMMode2" to 15), emptyMap())) {
+            val l = lines(pcms)
+            assertTrue("$pcms", l.contains("SET voice.pcm.1 -1") && l.contains("SET voice.pcm.2 -1"))
+        }
+        assertEquals(null, voicePcms(mapOf("CS-Voice" to 2, "Voice2" to 15)))
+    }
+
     @Test fun aDaemonThatDoesNotAnswerIsNotACardThatLacksTheControl() {
         // The daemon is being swapped for an update's new one: every question goes unanswered
         val gone = AutoProfile.answering { null }

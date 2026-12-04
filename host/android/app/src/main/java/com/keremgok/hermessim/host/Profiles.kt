@@ -38,6 +38,7 @@ data class Profile(val id: String, val json: JSONObject, val source: String = "m
         l += "SET inject.pcm ${inj.optInt("pcm", 0)}"
         l += "SET inject.rate ${inj.optInt("rate", 48000)}"
         l += "SET inject.channels ${inj.optInt("channels", 2)}"
+        l += voiceLines()
         l += "SET call.clear 1"
         json.optJSONObject("call_controls")?.let { cc ->
             for (k in cc.keys()) {
@@ -47,6 +48,12 @@ data class Profile(val id: String, val json: JSONObject, val source: String = "m
             }
         }
         return l + silenceLines()
+    }
+
+    /** The two voice sessions' PCMs, always sent (-1: not known), so a daemon that had another profile's numbers loses them. */
+    private fun voiceLines(): List<String> {
+        val voice = json.optJSONObject("voice_pcm_by_session")
+        return listOf("1", "2").map { "SET voice.pcm.$it ${voice?.optInt(it, -1) ?: -1}" }
     }
 
     /** Every mixer control this profile drives ("Voc Rec Config" is optional: older kernels lack it, the daemon skips it). */
@@ -70,6 +77,7 @@ data class Profile(val id: String, val json: JSONObject, val source: String = "m
         val why = mutableListOf<String>()
         for (k in listOf("capture", "inject")) j.optJSONObject(k)?.let { pinPcm(it, pcms) }?.let { why += it }
         controlNames().filterNot(has).takeIf { it.isNotEmpty() }?.let { why += "missing controls $it" }
+        if (j.optString("router") == "qcom-legacy") voicePcms(pcms)?.let { j.put("voice_pcm_by_session", it) }
         return (if (why.isEmpty()) Profile(id, j, source) else null) to why.joinToString("; ")
     }
 
@@ -82,7 +90,11 @@ data class Profile(val id: String, val json: JSONObject, val source: String = "m
         return null
     }
 
-    /** Voice session (1/2) for a SIM slot: the profile's map, else Qualcomm's VoiceMMode numbering (slot + 1). */
+    /**
+     * Voice session (1/2) for a SIM slot: the profile's map, else Qualcomm's VoiceMMode numbering (slot + 1). On
+     * Qualcomm this is what the daemon is asked for; it takes the other session when the phone's own audio is seen
+     * running the call there ([voicePcms]).
+     */
     fun sessionForSlot(slot: Int): Int = json.optJSONObject("session_by_slot")?.optInt(slot.toString(), slot + 1) ?: (slot + 1)
 
     /** Controls held for the daemon's lifetime so the host never makes a sound (e.g. amplifier mutes). */
@@ -297,13 +309,15 @@ object AutoProfile {
         val vendor = VendorAudio.incallRoute(mixers, false)
         val inj1 = vendor ?: VendorAudio.kernelRoute(pcmIds, has, playback())
             ?: return null to "no incall music control in the vendor paths, and none on the sound card with a playback stream"
-        val pcm = injectPcm(vendor != null, pcmIds, inj1, pcms)
+        val all = pcms()
+        val pcm = injectPcm(vendor != null, pcmIds, inj1, all)
             ?: return null to "incall music PCM ids $pcmIds, front end ${frontEnd(inj1)} not found by name"
         val inj2 = secondRoute(vendor, mixers, inj1, has)
         val names = listOf("MultiMedia1 Mixer VOC_REC_DL", inj1, inj2, "Voice Tx Device Mute", "Voice Rx Device Mute")
         val missing = names.filterNot(has)
         if (missing.isNotEmpty()) return null to "missing controls $missing"
         val profile = qcomProfile(device, pcm, inj1, inj2, "Voc Rec Config".takeIf(has).orEmpty(), vendor == null)
+        voicePcms(all)?.let { profile.json.put("voice_pcm_by_session", it) }
         val (held, ampMute) = holdHostVolumes(profile, has, mixers)
         return profile to "inject PCM $pcm, routes '$inj1' / '$inj2'" + (if (vendor == null) " (from the sound card: the vendor paths name none)" else "") +
             (if (held == 0) "" else ", $held host volume controls held at 0 in a call") +
@@ -372,8 +386,8 @@ object AutoProfile {
      * 9 of 29 legacy phones in the AndroidDumps corpus list no id (the HAL then uses its built-in default), 19 Oct.
      * A route from the card ([fromVendor] false) is always by name.
      */
-    private fun injectPcm(fromVendor: Boolean, pcmIds: List<Int>, route: String, pcms: () -> Map<String, Int>): Int? =
-        (if (fromVendor) pcmIds.singleOrNull() else null) ?: frontEnd(route)?.let { pcms()[it] }
+    private fun injectPcm(fromVendor: Boolean, pcmIds: List<Int>, route: String, pcms: Map<String, Int>): Int? =
+        (if (fromVendor) pcmIds.singleOrNull() else null) ?: frontEnd(route)?.let { pcms[it] }
 
     /**
      * The profile JSON. [recConfig]: the record channel count control (1 = mono, 2 = DL+UL): only newer msm-pcm-voice
@@ -389,6 +403,19 @@ object AutoProfile {
         if (fromCard) json.put("route_from", "sound card")
         return Profile(json.getString("id"), json, "auto")
     }
+}
+
+/**
+ * Qualcomm's two voice sessions' own PCMs on this sound card ({"1": n, "2": m}), by name; null unless both are there.
+ * The phone's audio holds a session's PCM open while a call runs on it, which is how the daemon sees a call on
+ * another session than the SIM's slot stands for (a Nokia 3.2 ran its calls on the first session with the SIM in the
+ * second slot). Older kernels name their sessions otherwise ("CS-Voice", "Voice2"): there the slot's session stands,
+ * as before. Pure (AutoProfileTest).
+ */
+internal fun voicePcms(pcms: Map<String, Int>): JSONObject? {
+    val first = pcms["VoiceMMode1"] ?: return null
+    val second = pcms["VoiceMMode2"] ?: return null
+    return JSONObject().put("1", first).put("2", second)
 }
 
 /**
