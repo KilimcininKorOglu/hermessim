@@ -444,6 +444,9 @@ def audio_cases() -> list[dict]:
 
 # The playout rule: every receiver of call audio (the host's daemon and both phone apps) plays with it.
 PRIME, KEEP, WINDOW, MAX_DEPTH, RESYNC, SLOTS, MAX_GAP = 2, 1, 200, 8, 50, 64, 4
+# Each run dry grows the prime, the keep and the cap by GROW ticks (at most MAX_PRIME for the prime); QUIET takes
+# without running dry give one tick back.
+GROW, MAX_PRIME, QUIET = 2, 12, 500
 
 
 def tick_diff(a: int, b: int) -> int:
@@ -461,10 +464,21 @@ class Playout:
         self.next = self.end = 0
         self.carry = self.late_run = 0
         self.win_min, self.win_n, self.trim = 1000, 0, 0
+        self.grown = self.quiet = 0
         self.received = self.lost = self.late = 0
 
     def depth(self) -> int:
         return tick_diff(self.end, self.next) + self.carry
+
+    def prime_now(self) -> int:
+        return PRIME + self.grown
+
+    def keep_now(self) -> int:
+        return KEEP + self.grown
+
+    def ran_dry(self) -> None:
+        self.grown = min(self.grown + GROW, max(MAX_PRIME - PRIME, 0))
+        self.quiet = 0
 
     def put(self, tick: int, ticks: int) -> None:
         if not self.started:
@@ -486,7 +500,7 @@ class Playout:
         if tick_diff((tick + ticks) & 0xFFFF, self.end) > 0:
             self.end = (tick + ticks) & 0xFFFF
         self.received += 1
-        if not self.playing and self.depth() >= PRIME:
+        if not self.playing and self.depth() >= self.prime_now():
             self.playing = True
 
     def advance(self, ticks: int) -> None:
@@ -522,6 +536,7 @@ class Playout:
             return "silence"
         if tick_diff(self.end, self.next) <= 0:
             self.playing = False
+            self.ran_dry()
             return "silence"
         if self.next in self.slots:
             tick, ticks = self.next, self.slots.pop(self.next)
@@ -535,14 +550,18 @@ class Playout:
         self.win_min = min(self.win_min, depth)
         self.win_n += 1
         if self.win_n >= WINDOW:
-            if self.win_min > KEEP:
-                self.trim = self.win_min - KEEP
+            if self.win_min > self.keep_now():
+                self.trim = self.win_min - self.keep_now()
             self.win_min, self.win_n = 1000, 0
-        if self.trim > 0 and self.depth() > KEEP:
+        if self.trim > 0 and self.depth() > self.keep_now():
             self.drop()
             self.trim -= 1
-        if self.depth() > MAX_DEPTH:
+        if self.depth() > MAX_DEPTH + self.grown:
             self.drop()
+        self.quiet += 1
+        if self.quiet >= QUIET:
+            self.quiet = 0
+            self.grown = max(self.grown - 1, 0)
 
     def take(self) -> str:
         out = self.pull()
@@ -569,8 +588,9 @@ def playout_scenarios() -> list[tuple[str, list[tuple]]]:
                                                                          ("take",), ("take",), ("take",)]),
         ("a packet after its tick was played is late", [("put", 0, 1), ("put", 1, 1), ("put", 2, 1), ("take",),
                                                         ("take",), ("put", 0, 1), ("take",)]),
-        ("running dry waits for the prime again", [("put", 0, 1), ("put", 1, 1), ("take",), ("take",), ("take",),
-                                                   ("put", 2, 1), ("take",), ("put", 3, 1), ("take",), ("take",)]),
+        ("running dry waits for a prime two ticks deeper",
+         [("put", 0, 1), ("put", 1, 1), ("take",), ("take",), ("take",), ("put", 2, 1), ("take",), ("put", 3, 1),
+          ("take",), ("put", 4, 1), ("take",), ("put", 5, 1), ("take",), ("take",)]),
         ("10 and 20 ms packets mixed, as when the path changes", [("put", 0, 1), ("put", 1, 1), ("put", 2, 2),
                                                                   ("put", 4, 2), ("put", 6, 1), ("take",), ("take",),
                                                                   ("take",), ("take",), ("take",), ("take",),
