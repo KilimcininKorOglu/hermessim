@@ -98,6 +98,24 @@ class AutoProfileTest {
         assertTrue(p.daemonSetLines().contains("SET call TAS256X PLAYBACK VOLUME LEFT=0"))
     }
 
+    @Test fun anAmplifiersOwnStayMutedSwitchIsHeldOnInACall() {
+        val card = sagit + setOf("TAS256X PLAYBACK VOLUME LEFT", "SmartPA System Mute")
+        val paths = stockPaths.replace("</mixer>", """<path name="handset"><ctl name="TAS256X PLAYBACK VOLUME LEFT" value="51" /></path></mixer>""")
+        // Without the switch on the card, nothing of it is held
+        val (plain, _) = build(listOf(paths), card = card - "SmartPA System Mute")
+        assertFalse(plain!!.json.getJSONObject("call_controls").has("SmartPA System Mute"))
+        // With it, it is held at 1 (on) next to the volumes at 0, and the summary says so
+        val (muted, said) = build(listOf(paths), card = card)
+        val cc = muted!!.json.getJSONObject("call_controls")
+        assertEquals(1, cc.getInt("SmartPA System Mute"))
+        assertEquals(0, cc.getInt("TAS256X PLAYBACK VOLUME LEFT"))
+        assertTrue(muted.daemonSetLines().contains("SET call SmartPA System Mute=1"))
+        assertTrue(said, said.endsWith(", amplifier kept muted in a call (SmartPA System Mute)"))
+        // The switch alone, with no volume to hold, still makes the call controls
+        val (alone, _) = build(listOf(stockPaths), card = sagit + "SmartPA System Mute")
+        assertEquals(1, alone!!.json.getJSONObject("call_controls").getInt("SmartPA System Mute"))
+    }
+
     @Test fun aMixerFileWithOversizedOrMissingValuesIsReadWithoutFailing() {
         // A value too long for a number reads as no level; a file with no path at all gives nothing
         val paths = """<mixer><path name="speaker"><ctl name="SPK Volume" value="99999999999999999999999" /><ctl name="AMP Volume" value="7" /></path></mixer>"""

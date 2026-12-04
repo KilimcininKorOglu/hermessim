@@ -298,17 +298,30 @@ object AutoProfile {
         val missing = names.filterNot(has)
         if (missing.isNotEmpty()) return null to "missing controls $missing"
         val profile = qcomProfile(device, pcm, inj1, inj2, "Voc Rec Config".takeIf(has).orEmpty(), vendor == null)
-        val held = holdHostVolumes(profile, has, mixers)
+        val (held, ampMute) = holdHostVolumes(profile, has, mixers)
         return profile to "inject PCM $pcm, routes '$inj1' / '$inj2'" + (if (vendor == null) " (from the sound card: the vendor paths name none)" else "") +
-            if (held == 0) "" else ", $held host volume controls held at 0 in a call"
+            (if (held == 0) "" else ", $held host volume controls held at 0 in a call") +
+            if (ampMute.isEmpty()) "" else ", amplifier kept muted in a call (${ampMute.joinToString()})"
     }
 
-    /** Puts [hostVolumes] into [profile] as controls held at 0 for the call; how many there are. */
-    private fun holdHostVolumes(profile: Profile, has: (String) -> Boolean, mixers: List<String>): Int {
+    /**
+     * Puts [hostVolumes] into [profile] as controls held at 0 for the call, and the amplifier's own "stay muted"
+     * switches held at 1 where the card has them; how many volumes and which switches. Texas Instruments' TAS256x (a
+     * Poco X3 NFC's earpiece and speakers) loses a volume written to it whenever it is reset or powered up anew and its
+     * driver does not write it again, so the zero held for the volumes could be gone by the time Android's ringing tone
+     * played (host 0.12.45, 28 Nov 2026: still heard). With the switch on, the driver turns every power-up of the
+     * amplifier into a muted one (its source: mb_mute in tas256x_set_power_state); it only sets a flag, so there is
+     * nothing to undo on the chip when the call ends and it is switched back.
+     */
+    private fun holdHostVolumes(profile: Profile, has: (String) -> Boolean, mixers: List<String>): Pair<Int, List<String>> {
         val quiet = hostVolumes(has, mixers)
-        if (quiet.isNotEmpty()) profile.json.put("call_controls", JSONObject().apply { quiet.forEach { put(it, 0) } })
-        return quiet.size
+        val ampMute = AMP_MUTES.filter(has)
+        if (quiet.isNotEmpty() || ampMute.isNotEmpty())
+            profile.json.put("call_controls", JSONObject().apply { quiet.forEach { put(it, 0) }; ampMute.forEach { put(it, 1) } })
+        return quiet.size to ampMute
     }
+
+    private val AMP_MUTES = listOf("SmartPA System Mute")
 
     /**
      * The volumes on the way to the host's own earpiece, headphones and speaker, to hold at nothing while the phone's
