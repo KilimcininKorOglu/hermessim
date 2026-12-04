@@ -29,6 +29,10 @@ object CallCore {
     /** The phase a Telecom call state (android.telecom.Call.STATE_*) stands for. An unknown state counts as dialling. */
     fun phase(telecomState: Int): CallPhase = phases[telecomState] ?: CallPhase.CALL_PHASE_DIALING
 
+    /** Every call is over or being hung up: only Android's own tone for the call's end is still to come. Pure. */
+    fun noCallLeft(states: Collection<Int>): Boolean =
+        states.none { it != Call.STATE_DISCONNECTED && it != Call.STATE_DISCONNECTING }
+
     private val phases = mapOf(
         Call.STATE_RINGING to CallPhase.CALL_PHASE_RINGING, Call.STATE_ACTIVE to CallPhase.CALL_PHASE_ACTIVE,
         Call.STATE_HOLDING to CallPhase.CALL_PHASE_HELD,
@@ -170,7 +174,7 @@ object CallRegistry {
      * for the call's end, which the host keeps silent ([Daemon.callIdle]). Another call (one that rings, the owner's
      * own) needs the phone's outputs as they are.
      */
-    private fun noCallLeft() = byId.values.none { it.stateCompat != Call.STATE_DISCONNECTED && it.stateCompat != Call.STATE_DISCONNECTING }
+    private fun noCallLeft() = CallCore.noCallLeft(byId.values.map { it.stateCompat })
 
     /** Any call not yet over (a held one counts: the hotspot stays paused through a hold). */
     private fun liveCalls() = byId.values.any { it.stateCompat != Call.STATE_DISCONNECTED }

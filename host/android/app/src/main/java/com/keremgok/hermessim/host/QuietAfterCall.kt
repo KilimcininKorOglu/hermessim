@@ -32,6 +32,14 @@ internal class QuietAfterCall(
     companion object {
         const val MAX_MS = 15_000L
         const val ASK_MS = 200L
+
+        private val KEPT = Regex("""^OK\b.*\bquiet=(\d+)\b""")
+
+        /**
+         * How many controls the daemon kept held, from its CALL_END reply ("OK quiet=<n>"). Zero for no reply, an
+         * error, a reply without the count, or a count that is no whole number the host can hold: nothing is waited on.
+         */
+        fun kept(reply: String?): Int = reply?.let { KEPT.find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
     }
 
     /** Which wait this is; 0: nothing is held after a call. A late callback of an earlier wait finds another number. */

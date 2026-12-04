@@ -146,7 +146,7 @@ object Daemon {
     /** CALL_END; with [quiet] the daemon keeps the host's outputs silent and says how many it holds. */
     private fun callEnd(quiet: Boolean) {
         val reply = request(if (quiet) "CALL_END quiet" else "CALL_END")
-        val kept = reply?.let { Regex("\\bquiet=(\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
+        val kept = QuietAfterCall.kept(reply)
         if (kept > 0) afterCall.begin(kept) else afterCall.over()
     }
 
