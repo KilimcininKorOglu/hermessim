@@ -55,18 +55,8 @@ object Diag {
               kind: String = "event", force: Boolean = false, onceFor: String? = null) = exec.execute {
         if (!enabled) return@execute
         val key = "$name:${detail.optString("what")}"
-        val p = prefs()
         val now = System.currentTimeMillis()
-        if (onceFor != null && p.getString("once_$key", null) == onceFor) return@execute
-        if (!force && kind == "event" && now - p.getLong("last_$key", 0) < REPEAT_MS) return@execute   // force: the user asked
-        val day = now / 86_400_000L
-        val sentToday = if (p.getLong("day", -1) == day) p.getInt("today", 0) else 0
-        // An inventory's parts belong together: a cap reached half-way would leave a dump that never decodes (audit,
-        // 20 Oct 2026). They come once per firmware, so they don't count.
-        val dump = kind == "dump"
-        if (!dump && sentToday >= PER_DAY) return@execute
-        p.edit().putLong("last_$key", now).putLong("day", day).putInt("today", sentToday + if (dump) 0 else 1)
-            .also { e -> if (onceFor != null) e.putString("once_$key", onceFor) }.apply()
+        if (!admit(key, kind, force, onceFor, now)) return@execute
         val body = facts(kind).put("payload", JSONObject()
             .put("event", name).put("detail", detail)
             .put("android", Build.VERSION.RELEASE).put("root", Compat.rootKind(app).id)
@@ -74,6 +64,28 @@ object Diag {
         passed?.let { body.put("passed", it) }
         File(dir(), "q-$now-${name.take(30)}.json").writeText(body.toString())
         flush()
+    }
+
+    /** Whether the report under [key] was already sent for [onceFor], or an event of it went within [REPEAT_MS] (not when [force]: the user asked). */
+    private fun repeated(key: String, kind: String, force: Boolean, onceFor: String?, now: Long): Boolean {
+        val p = prefs()
+        if (onceFor != null && p.getString("once_$key", null) == onceFor) return true
+        return !force && kind == "event" && now - p.getLong("last_$key", 0) < REPEAT_MS
+    }
+
+    /** Whether the report under [key] may go now (not a repeat, not past the day's cap); when it may, it is counted. */
+    private fun admit(key: String, kind: String, force: Boolean, onceFor: String?, now: Long): Boolean {
+        val p = prefs()
+        if (repeated(key, kind, force, onceFor, now)) return false
+        val day = now / 86_400_000L
+        val sentToday = if (p.getLong("day", -1) == day) p.getInt("today", 0) else 0
+        // An inventory's parts belong together: a cap reached half-way would leave a dump that never decodes (audit,
+        // 20 Oct 2026). They come once per firmware, so they don't count.
+        val dump = kind == "dump"
+        if (!dump && sentToday >= PER_DAY) return false
+        p.edit().putLong("last_$key", now).putLong("day", day).putInt("today", sentToday + if (dump) 0 else 1)
+            .also { e -> if (onceFor != null) e.putString("once_$key", onceFor) }.apply()
+        return true
     }
 
     /** This app's version: a once-per-version report's key ([event] onceFor). */
