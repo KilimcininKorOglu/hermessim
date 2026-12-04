@@ -239,6 +239,12 @@ object VendorAudio {
     }
 }
 
+/**
+ * The daemon gave no answer to a question: it is going away (being swapped for an update's new one). Its own type, so a
+ * failure that has nothing to do with the daemon (an unreadable audio file) is never taken for it.
+ */
+class DaemonGoneException(message: String) : java.io.IOException(message)
+
 object AutoProfile {
     private const val TAG = "HermesSimHost"
 
@@ -258,7 +264,7 @@ object AutoProfile {
      * HAS), never "the card lacks this control". Pure (AutoProfileTest).
      */
     fun answering(asking: (String) -> String?): (String) -> String =
-        { n -> asking(n) ?: throw java.io.IOException("no answer from the daemon") }
+        { n -> asking(n) ?: throw DaemonGoneException("no answer from the daemon") }
 
     /** [asking]: hermessimd's reply to "HAS <control>" (null when the daemon didn't answer). */
     fun build(asking: (String) -> String?): Profile? = runCatching {
@@ -278,7 +284,7 @@ object AutoProfile {
         why = found
         Log.i(TAG, "auto profile${if (p != null) " built" else ""}: $found")
         p
-    }.onFailure { daemonGone = it is java.io.IOException; Log.w(TAG, "auto profile: $it") }.getOrNull()
+    }.onFailure { daemonGone = it is DaemonGoneException; Log.w(TAG, "auto profile: $it") }.getOrNull()
 
     /**
      * Qualcomm's legacy voice path: the profile, or null, and what to say about it. The in-call music route comes

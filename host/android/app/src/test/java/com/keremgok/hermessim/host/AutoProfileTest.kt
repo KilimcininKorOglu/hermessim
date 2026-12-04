@@ -126,12 +126,14 @@ class AutoProfileTest {
     @Test fun aDaemonThatDoesNotAnswerIsNotACardThatLacksTheControl() {
         // The daemon is being swapped for an update's new one: every question goes unanswered
         val gone = AutoProfile.answering { null }
-        assertTrue(runCatching { gone("Voice Tx Device Mute") }.exceptionOrNull() is java.io.IOException)
+        assertTrue(runCatching { gone("Voice Tx Device Mute") }.exceptionOrNull() is DaemonGoneException)
         // The same through the profile's own check: an error, not a "missing controls" verdict that ends the try
         val built = runCatching {
             AutoProfile.qcom("sagit", listOf(stockPaths), emptyList(), { gone(it).startsWith("OK") }, { sagitPcms }, { sagitPcms })
         }
-        assertTrue(built.exceptionOrNull() is java.io.IOException)
+        assertTrue(built.exceptionOrNull() is DaemonGoneException)
+        // An unreadable file is an IOException too, but not the daemon going away: it must not read as one
+        assertFalse(java.io.IOException("audio_device.xml: read failed") is DaemonGoneException)
         // An answer, even a refusal, is the daemon speaking
         val answers = AutoProfile.answering { if (it in sagit) "OK 1" else "ERR" }
         assertTrue(answers("Voice Tx Device Mute").startsWith("OK"))
