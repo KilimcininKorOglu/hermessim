@@ -909,13 +909,20 @@ class SetupActivity : Activity() {
         addView(diagSwitch(), lp(top = S))
         addView(text(getString(R.string.diag_note), CAPTION_SP, c.secondary).apply { setPadding(0, dp(XS), 0, 0) })
         // What really happened: sending, sent, queued (offline) or refused; it said "sent" while nothing left the phone
-        val r = Diag.report
+        addView(reportButton(Diag.report), lp(top = M))
+        reportNote(Diag.report)?.let { addView(it) }
+    }
+
+    /** What really happened: sending, sent, queued (offline) or refused; it said "sent" while nothing left the phone. */
+    private fun reportButton(r: Diag.Report): Button {
         val label = when (r) { Diag.Report.SENDING -> R.string.btn_sending; Diag.Report.SENT -> R.string.report_sent; else -> R.string.btn_send_report }
         val can = r == Diag.Report.IDLE || r == Diag.Report.REFUSED
-        addView(button(Btn(getString(label), null, can), primary = false).apply { if (can) setOnClickListener { sendReport() } }, lp(top = M))
-        when (r) { Diag.Report.QUEUED -> R.string.report_failed; Diag.Report.REFUSED -> R.string.report_refused; else -> null }?.let {
-            addView(text(getString(it), CAPTION_SP, c.secondary).apply { setPadding(0, dp(S), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
-        }
+        return button(Btn(getString(label), null, can), primary = false).apply { if (can) setOnClickListener { sendReport() } }
+    }
+
+    private fun reportNote(r: Diag.Report): TextView? {
+        val id = when (r) { Diag.Report.QUEUED -> R.string.report_failed; Diag.Report.REFUSED -> R.string.report_refused; else -> null } ?: return null
+        return text(getString(id), CAPTION_SP, c.secondary).apply { setPadding(0, dp(S), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
     }
 
     private fun diagSwitch() = Switch(this).apply {
