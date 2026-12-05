@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Pre-push: checks the files a push changes, before the push leaves this machine.
+#   Kotlin: detekt with the shared config (cyclomatic complexity 10).
+#   Rust:   cargo fmt --check on the daemon.
+# A missing tool or config fails the hook. Enable it once with `make hooks`.
+set -euo pipefail
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+ZERO=0000000000000000000000000000000000000000
+DETEKT_CONFIG="$ROOT/../client-android/config/detekt/detekt.yml"
+
+need() {
+  command -v "$1" >/dev/null || { echo "pre-push: $1 is not installed" >&2; exit 1; }
+}
+
+# stdin: one "<local ref> <local sha> <remote ref> <remote sha>" line per pushed ref.
+changed=""
+while read -r local_ref local_sha _remote_ref remote_sha; do
+  case "$local_ref" in refs/heads/*) ;; *) continue ;; esac     # tags carry no new files
+  [ "$local_sha" = "$ZERO" ] && continue                         # a deletion pushes nothing
+  if [ "$remote_sha" = "$ZERO" ]; then
+    base=$(git merge-base "$local_sha" origin/main 2>/dev/null || git hash-object -t tree /dev/null)
+  else
+    base=$remote_sha
+  fi
+  changed+=$'\n'"$(git diff --name-only --diff-filter=ACMR "$base" "$local_sha")"
+done
+
+files=$(printf '%s\n' "$changed" | sort -u | sed '/^$/d')
+[ -n "$files" ] || exit 0
+
+kotlin=$(printf '%s\n' "$files" | rg '\.kt$' || true)
+if [ -n "$kotlin" ]; then
+  need detekt
+  [ -f "$DETEKT_CONFIG" ] || { echo "pre-push: missing $DETEKT_CONFIG" >&2; exit 1; }
+  # detekt takes absolute paths; it reports a finding only above complexity 10.
+  input=$(printf '%s\n' "$kotlin" | sed "s|^|$ROOT/|" | paste -sd, -)
+  report=$(detekt --config "$DETEKT_CONFIG" --input "$input" 2>&1) || {
+    printf '%s\n' "$report"
+    echo "pre-push: detekt found problems in the changed Kotlin files" >&2
+    exit 1
+  }
+fi
+
+if printf '%s\n' "$files" | rg -q '^host/daemon/.*\.rs$'; then
+  need cargo
+  (cd host/daemon && cargo fmt --check)
+fi
