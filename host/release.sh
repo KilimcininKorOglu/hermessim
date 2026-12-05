@@ -60,6 +60,9 @@ e = next(x for x in json.load(open(log, encoding="utf-8")) if x["version"] == ve
 assert e["en"].strip() and e["tr"].strip()
 json.dump({"en": e["en"], "tr": e["tr"]}, open(out, "w", encoding="utf-8"), ensure_ascii=False)
 PY
+# The tests come before anything is built or published: a red commit must not reach hosts over the air.
+(cd "$HERE/android" && ./gradlew -q testDebugUnitTest)
+(cd "$HERE/daemon" && cargo test --color never)
 "$HERE/daemon/build.sh"
 "$HERE/magisk/pack-embed.sh"
 (cd "$HERE/android" && ./gradlew -q assembleRelease)
