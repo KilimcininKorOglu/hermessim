@@ -346,11 +346,31 @@ pub struct CutNode {
 /// whole USB input, so the cable reads offline and USB data (adb) drops with the charge. MediaTek's battery command
 /// "0 1" stops the charge and leaves the USB input on.
 pub const CUT_NODES: [CutNode; 5] = [
-    CutNode { path: "/sys/class/power_supply/battery/batt_slate_mode", stop: "1", run: "0" },
-    CutNode { path: "/sys/class/power_supply/battery/charging_enabled", stop: "0", run: "1" },
-    CutNode { path: "/sys/class/power_supply/battery/battery_charging_enabled", stop: "0", run: "1" },
-    CutNode { path: "/sys/class/power_supply/battery/charge_disable", stop: "1", run: "0" },
-    CutNode { path: "/proc/mtk_battery_cmd/current_cmd", stop: "0 1", run: "0 0" },
+    CutNode {
+        path: "/sys/class/power_supply/battery/batt_slate_mode",
+        stop: "1",
+        run: "0",
+    },
+    CutNode {
+        path: "/sys/class/power_supply/battery/charging_enabled",
+        stop: "0",
+        run: "1",
+    },
+    CutNode {
+        path: "/sys/class/power_supply/battery/battery_charging_enabled",
+        stop: "0",
+        run: "1",
+    },
+    CutNode {
+        path: "/sys/class/power_supply/battery/charge_disable",
+        stop: "1",
+        run: "0",
+    },
+    CutNode {
+        path: "/proc/mtk_battery_cmd/current_cmd",
+        stop: "0 1",
+        run: "0 0",
+    },
 ];
 
 /// Input suspend nodes an earlier daemon wrote 1 to as its cut; each is set back to 0 at start.
@@ -704,17 +724,40 @@ mod tests {
     fn the_kernel_is_asked_for_its_own_value_of_gains_only() {
         assert!(asks_own_value_first(&gain()));
         // A gain known by its dB scale, not by its name
-        assert!(asks_own_value_first(&OwnValueFacts { db_scale: true, volume_name: false, ..gain() }));
+        assert!(asks_own_value_first(&OwnValueFacts {
+            db_scale: true,
+            volume_name: false,
+            ..gain()
+        }));
         // A number that is no gain
-        assert!(!asks_own_value_first(&OwnValueFacts { db_scale: false, volume_name: false, ..gain() }));
+        assert!(!asks_own_value_first(&OwnValueFacts {
+            db_scale: false,
+            volume_name: false,
+            ..gain()
+        }));
         // A switch or an enum has no range
-        assert!(!asks_own_value_first(&OwnValueFacts { integer: false, ..gain() }));
+        assert!(!asks_own_value_first(&OwnValueFacts {
+            integer: false,
+            ..gain()
+        }));
         // Already at our value: one write is enough
-        assert!(!asks_own_value_first(&OwnValueFacts { already_ours: true, ..gain() }));
+        assert!(!asks_own_value_first(&OwnValueFacts {
+            already_ours: true,
+            ..gain()
+        }));
         // Nothing to give back when no original was read, and nothing is written in safe mode or to a write-only control
-        assert!(!asks_own_value_first(&OwnValueFacts { have_orig: false, ..gain() }));
-        assert!(!asks_own_value_first(&OwnValueFacts { safe: true, ..gain() }));
-        assert!(!asks_own_value_first(&OwnValueFacts { write_only: true, ..gain() }));
+        assert!(!asks_own_value_first(&OwnValueFacts {
+            have_orig: false,
+            ..gain()
+        }));
+        assert!(!asks_own_value_first(&OwnValueFacts {
+            safe: true,
+            ..gain()
+        }));
+        assert!(!asks_own_value_first(&OwnValueFacts {
+            write_only: true,
+            ..gain()
+        }));
     }
 
     /// The driver's refusal of a value is EINVAL; any other failure (a busy device, a vanished
@@ -757,7 +800,10 @@ mod tests {
         // Reads as written: our value, whatever the second read says
         assert_eq!(learned_held(&[0], Some(&[0]), Some(&[256])), vec![0]);
         // Every value of a multi-value control
-        assert_eq!(learned_held(&[0, 3], Some(&[1, 3]), Some(&[1, 3])), vec![1, 3]);
+        assert_eq!(
+            learned_held(&[0, 3], Some(&[1, 3]), Some(&[1, 3])),
+            vec![1, 3]
+        );
     }
 
     /// A daemon that found no sound card looks every 3 s for the first two minutes, then every 30 s.
@@ -772,14 +818,18 @@ mod tests {
     /// Battery care must never stop charging by suspending the input: that takes the USB data link down too.
     #[test]
     fn no_cut_node_suspends_the_usb_input() {
-        assert!(CUT_NODES.iter().all(|node| !node.path.contains("input_suspend")));
+        assert!(CUT_NODES
+            .iter()
+            .all(|node| !node.path.contains("input_suspend")));
     }
 
     /// A MediaTek phone (Redmi Note 8 Pro) has no other node: its battery command stops the charge with "0 1" and
     /// lets it run with "0 0", keeping the USB input on.
     #[test]
     fn mediatek_battery_command_holds_the_charge() {
-        let mtk = CUT_NODES.iter().find(|node| node.path == "/proc/mtk_battery_cmd/current_cmd");
+        let mtk = CUT_NODES
+            .iter()
+            .find(|node| node.path == "/proc/mtk_battery_cmd/current_cmd");
         let mtk = mtk.map(|node| (node.stop, node.run));
         assert_eq!(mtk, Some(("0 1", "0 0")));
     }
@@ -1010,8 +1060,14 @@ mod tests {
 
     #[test]
     fn frame_and_loss_take_only_their_values() {
-        assert_eq!([10, 20, 15, 0].map(frame_ticks), [Some(1), Some(2), None, None]);
-        assert_eq!([0, 30, 101, -1].map(loss_percent), [Some(0), Some(30), None, None]);
+        assert_eq!(
+            [10, 20, 15, 0].map(frame_ticks),
+            [Some(1), Some(2), None, None]
+        );
+        assert_eq!(
+            [0, 30, 101, -1].map(loss_percent),
+            [Some(0), Some(30), None, None]
+        );
     }
 
     #[test]
@@ -1097,7 +1153,15 @@ mod tests {
     fn only_the_word_quiet_keeps_the_outputs_silent_after_a_call() {
         assert!(call_end_keeps_quiet(Some(b"quiet")));
         assert!(!call_end_keeps_quiet(None));
-        for other in [&b""[..], b"QUIET", b"Quiet", b"quiet2", b"quiet ", b"loud", b"1"] {
+        for other in [
+            &b""[..],
+            b"QUIET",
+            b"Quiet",
+            b"quiet2",
+            b"quiet ",
+            b"loud",
+            b"1",
+        ] {
             assert!(!call_end_keeps_quiet(Some(other)), "{:?}", other);
         }
     }

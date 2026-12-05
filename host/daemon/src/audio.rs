@@ -908,7 +908,11 @@ impl Capture {
         let start = self.have * n;
         self.gathered[start..start + n].copy_from_slice(&self.pcmbuf[..n]);
         self.have += 1;
-        let want = if FRAME_TICKS.load(Ordering::Relaxed) == 2 { 2 } else { 1 };
+        let want = if FRAME_TICKS.load(Ordering::Relaxed) == 2 {
+            2
+        } else {
+            1
+        };
         if self.have < want {
             return;
         }
@@ -1305,11 +1309,17 @@ impl Playback {
         let (got, want) = match take {
             Take::Play { len, ticks, .. } => {
                 let all = self.held.len() as i32;
-                (self.dec.decode(Some(&self.pkt[..len]), &mut self.held, all, false), d * ticks)
+                (
+                    self.dec
+                        .decode(Some(&self.pkt[..len]), &mut self.held, all, false),
+                    d * ticks,
+                )
             }
-            Take::Fec { len, gap, .. } => {
-                (self.dec.decode(Some(&self.pkt[..len]), &mut self.held, d * gap, true), d * gap)
-            }
+            Take::Fec { len, gap, .. } => (
+                self.dec
+                    .decode(Some(&self.pkt[..len]), &mut self.held, d * gap, true),
+                d * gap,
+            ),
             Take::Plc => (self.dec.decode(None, &mut self.held, d, false), d),
             Take::Carry { index } => {
                 let at = index as usize * n;

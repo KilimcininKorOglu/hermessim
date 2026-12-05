@@ -257,8 +257,12 @@ pub struct PcmInfo {
 }
 
 const PCM_STREAM_PLAYBACK: i32 = 0;
-pub const CTL_PCM_INFO: c_ulong =
-    ioc(IOC_READ | IOC_WRITE, b'U' as u32, 0x31, size_of::<PcmInfo>());
+pub const CTL_PCM_INFO: c_ulong = ioc(
+    IOC_READ | IOC_WRITE,
+    b'U' as u32,
+    0x31,
+    size_of::<PcmInfo>(),
+);
 
 // Measured against the NDK's sound/asound.h on both Android targets (_Static_assert on the struct's
 // size and its fields' offsets, and on SNDRV_CTL_IOCTL_PCM_INFO's value). A wrong layout makes the

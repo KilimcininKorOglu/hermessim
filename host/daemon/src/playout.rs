@@ -48,10 +48,20 @@ pub enum Put {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Take {
     Silence,
-    Play { tick: u16, ticks: i32, len: usize },
+    Play {
+        tick: u16,
+        ticks: i32,
+        len: usize,
+    },
     /// Which tick of the last decode to play.
-    Carry { index: i32 },
-    Fec { tick: u16, gap: i32, len: usize },
+    Carry {
+        index: i32,
+    },
+    Fec {
+        tick: u16,
+        gap: i32,
+        len: usize,
+    },
     Plc,
 }
 
@@ -445,7 +455,14 @@ mod tests {
         let mut p = Playout::new();
         let mut buf = [0u8; MAX_PACKET];
         p.put(0, 2, &[0x78, 1]);
-        assert_eq!(p.take(&mut buf), Take::Play { tick: 0, ticks: 2, len: 2 });
+        assert_eq!(
+            p.take(&mut buf),
+            Take::Play {
+                tick: 0,
+                ticks: 2,
+                len: 2
+            }
+        );
         assert_eq!(buf[..2], [0x78, 1]);
         assert_eq!(p.take(&mut buf), Take::Carry { index: 1 });
     }

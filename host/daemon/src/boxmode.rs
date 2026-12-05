@@ -7,8 +7,8 @@ use std::os::unix::io::RawFd;
 use libc::{c_int, c_void, pid_t};
 
 use crate::protocol::{
-    c_atoi, charge_band, charge_status_line, CUT_NODES, SUSPEND_NODES, net_cycle_script, netblock_script, valid_pkg,
-    valid_role, EscapeGesture,
+    c_atoi, charge_band, charge_status_line, net_cycle_script, netblock_script, valid_pkg,
+    valid_role, EscapeGesture, CUT_NODES, SUSPEND_NODES,
 };
 
 pub const BOX_MAX_KEYDEVS: usize = 32;

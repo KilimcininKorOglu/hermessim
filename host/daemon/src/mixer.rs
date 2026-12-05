@@ -909,7 +909,13 @@ impl Mixer {
             .map(|m| m.numid)
             .collect();
         for numid in ids {
-            reapply_in(self.ctl, self.safe, &mut self.crumb, &mut self.managed, numid);
+            reapply_in(
+                self.ctl,
+                self.safe,
+                &mut self.crumb,
+                &mut self.managed,
+                numid,
+            );
         }
     }
 
