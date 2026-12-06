@@ -204,6 +204,46 @@ pub fn learned_held(want: &[i64], first: Option<&[i64]>, second: Option<&[i64]>)
     }
 }
 
+/// "SET watch <ms>": how often a call's held controls are read back, for a driver that tells of no change to its
+/// controls. 0 or less: never (control events only); under 50 ms is 50, so the main loop never spins on it.
+pub fn watch_ms(ms: i32) -> i32 {
+    if ms <= 0 {
+        0
+    } else {
+        ms.max(50)
+    }
+}
+
+/// What a managed control gets when the daemon lets go of it.
+#[derive(Debug, PartialEq)]
+pub enum GiveBack {
+    /// Its own value from before the call.
+    Original,
+    /// The value someone else last put there while we held it.
+    Seen,
+    /// Nothing: it stays at our value.
+    Stays,
+}
+
+/// A rest control (`SET call.rest`: an amplifier's switch, whose value at rest is the one we hold) is given back only
+/// to a call that still runs, the phone's own call PCM being open (`voice_held` 1; 0 closed, -1 cannot be told). What
+/// it read when the call took it may be the phone's own "on" for that very call: put back once the phone's audio
+/// software has switched its path off and believes the amplifier off, it would stay on until the next call. Given
+/// back, it takes the value someone else last put there, which is the phone's own word for the call now.
+pub fn give_back(rest: bool, voice_held: i32, have_seen: bool) -> GiveBack {
+    if !rest {
+        return GiveBack::Original;
+    }
+    if voice_held != 1 {
+        return GiveBack::Stays;
+    }
+    if have_seen {
+        GiveBack::Seen
+    } else {
+        GiveBack::Original
+    }
+}
+
 /// "v1[,v2...]": up to MAX_VALUES complete base-0 numbers; an empty list and one trailing comma
 /// are accepted, an empty value between commas is not.
 pub fn parse_call_values<S: AsRef<[u8]> + ?Sized>(s: &S) -> Result<Vec<i64>, CallValuesError> {
@@ -714,6 +754,33 @@ mod tests {
             db_scale: false,
             volume_name: true,
             already_ours: false,
+        }
+    }
+
+    /// SET watch: 0 or a negative value is never, any positive value is at least 50 ms.
+    #[test]
+    fn a_watch_interval_is_never_or_at_least_fifty_ms() {
+        assert_eq!(watch_ms(0), 0);
+        assert_eq!(watch_ms(-5), 0);
+        assert_eq!(watch_ms(1), 50);
+        assert_eq!(watch_ms(49), 50);
+        assert_eq!(watch_ms(50), 50);
+        assert_eq!(watch_ms(100), 100);
+    }
+
+    /// An amplifier's switch held off for the call (a rest control) is never switched back on after the phone's own
+    /// call audio has ended, even if it was on when the call took it; to a call that still runs (the app gone in
+    /// mid-call) it is given back as the phone's audio software last set it. Any other control gets its original.
+    #[test]
+    fn a_rest_control_is_given_back_only_to_a_call_that_still_runs() {
+        assert_eq!(give_back(true, 0, true), GiveBack::Stays);
+        assert_eq!(give_back(true, 0, false), GiveBack::Stays);
+        assert_eq!(give_back(true, -1, true), GiveBack::Stays);
+        assert_eq!(give_back(true, 1, true), GiveBack::Seen);
+        assert_eq!(give_back(true, 1, false), GiveBack::Original);
+        for held in [-1, 0, 1] {
+            assert_eq!(give_back(false, held, true), GiveBack::Original);
+            assert_eq!(give_back(false, held, false), GiveBack::Original);
         }
     }
 

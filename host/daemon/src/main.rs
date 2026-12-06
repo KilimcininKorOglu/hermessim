@@ -671,6 +671,11 @@ mod daemon {
         }
     }
 
+    /// The monotonic clock in milliseconds.
+    fn now_ms() -> i64 {
+        crate::platform::now_ns(libc::CLOCK_MONOTONIC) / 1_000_000
+    }
+
     fn pollfd(fd: libc::c_int, events: libc::c_short) -> libc::pollfd {
         libc::pollfd {
             fd,
@@ -741,12 +746,21 @@ mod daemon {
             } else {
                 wait_ms
             };
-            // A call whose voice session was not seen yet: look four times a second, for 10 s at
-            // most (see Mixer::follow_session)
-            if self.mixer.following() && wait_ms > FOLLOW_POLL_MS {
+            self.call_wait_ms(wait_ms)
+        }
+
+        /// The poll timeout cut short for the call's own looks: a voice session not seen yet (four
+        /// times a second, for 10 s at most, see Mixer::follow_session) and the held controls of a
+        /// profile that has them read back (see Mixer::watch_tick).
+        fn call_wait_ms(&self, wait_ms: i64) -> i64 {
+            let wait_ms = if self.mixer.following() && wait_ms > FOLLOW_POLL_MS {
                 FOLLOW_POLL_MS
             } else {
                 wait_ms
+            };
+            match self.mixer.watch_wait_ms(now_ms()) {
+                Some(due) if due < wait_ms => due,
+                _ => wait_ms,
             }
         }
 
@@ -969,6 +983,7 @@ mod daemon {
             if d.mixer.following() {
                 d.mixer.follow_session();
             }
+            d.mixer.watch_tick(now_ms());
             if pr <= 0 {
                 continue;
             }

@@ -10,9 +10,9 @@ use libc::{c_char, c_int, c_long};
 use crate::alsa::*;
 use crate::platform::{self, kernel_name};
 use crate::protocol::{
-    asks_own_value_first, c_atoi, c_strtoll_prefix, held_needs_recheck, learned_held, parse_c_int,
-    parse_call_orig_line, remember_refusal, session_of, shown, start_session, voice_pcms_usable,
-    CallValuesError, OwnValueFacts, MAX_VALUES, NAME_LEN,
+    asks_own_value_first, c_atoi, c_strtoll_prefix, give_back, held_needs_recheck, learned_held,
+    parse_c_int, parse_call_orig_line, remember_refusal, session_of, shown, start_session,
+    voice_pcms_usable, watch_ms, CallValuesError, GiveBack, OwnValueFacts, MAX_VALUES, NAME_LEN,
 };
 
 pub const MAX_MANAGED: usize = 64;
@@ -43,6 +43,9 @@ pub struct Profile {
     pub loopback: bool,
     /// The two voice sessions' own PCMs (-1: not known), see `Mixer::follow_session`.
     pub voice_pcm: [i32; 2],
+    /// The call's held controls are read back this often (ms, 0 = at control events only): for a driver that tells
+    /// of no change to its controls (`SET watch`).
+    pub watch_ms: i32,
 }
 
 impl Default for Profile {
@@ -64,6 +67,7 @@ impl Default for Profile {
             inject_channels: 2,
             loopback: false,
             voice_pcm: [-1, -1],
+            watch_ms: 0,
         }
     }
 }
@@ -82,6 +86,11 @@ pub struct Managed {
     pub write_only: bool,
     /// The host's own output silence: held past the call's end, until QUIET_END.
     pub linger: bool,
+    /// Our value is the control's value at rest (`SET call.rest`): given back only to a call that still runs.
+    pub rest: bool,
+    /// The value someone else last put there while we held it (rest controls).
+    pub seen: [i64; MAX_VALUES],
+    pub have_seen: bool,
     pub enumerated: bool,
     pub last_write_ns: i64,
     pub info: ElemInfo,
@@ -103,6 +112,9 @@ impl Managed {
             have_orig: false,
             write_only: false,
             linger: false,
+            rest: false,
+            seen: [0; MAX_VALUES],
+            have_seen: false,
             enumerated: info.type_ == ELEM_TYPE_ENUMERATED,
             last_write_ns: 0,
             info,
@@ -120,6 +132,8 @@ pub struct CallControl {
     /// Keeps the host's own output silent: held past the call's end when the client asks for it
     /// (CALL_END quiet).
     pub quiet: bool,
+    /// Its value at rest is the one we hold (`SET call.rest`), see [Managed::rest].
+    pub rest: bool,
 }
 
 pub struct Crumb {
@@ -290,6 +304,8 @@ pub struct Mixer {
     /// Controls whose kernel refused to take their own value back: left alone from then on, so a
     /// later call does not ask again.
     refused: Vec<u32>,
+    /// The next look at the held controls (monotonic ms, see [Mixer::watch_tick]).
+    watch_at_ms: i64,
 }
 
 impl Mixer {
@@ -310,6 +326,7 @@ impl Mixer {
             safe: false,
             crumb: Crumb::new(),
             refused: Vec::new(),
+            watch_at_ms: 0,
         }
     }
 
@@ -440,10 +457,50 @@ impl Mixer {
         if self.managed[i].write_only {
             let off = [0i64, self.profile.vsid, self.profile.ramp];
             ctl_write(ctl, safe, crumb, &mut self.managed[i], &off, 3);
+            crate::logi!("restored '{}' ({})", shown(&name), why);
         } else {
-            ctl_restore(ctl, safe, crumb, &mut self.managed[i]);
+            self.give_back(i, why);
         }
-        crate::logi!("restored '{}' ({})", shown(&name), why);
+    }
+
+    /// A managed control's own value again; a rest control only for a call that still runs, and then with the value
+    /// the phone's audio software last put there (see [crate::protocol::give_back]).
+    fn give_back(&mut self, i: usize, why: &str) {
+        // Only a rest control asks the kernel: every other one gets its original as before
+        let held = if self.managed[i].rest {
+            self.voice_held(self.profile.voice_pcm[0])
+        } else {
+            0
+        };
+        let (ctl, safe) = (self.ctl, self.safe);
+        let m = &mut self.managed[i];
+        let name = m.name.clone();
+        match give_back(m.rest, held, m.have_seen) {
+            GiveBack::Stays => {
+                crate::logi!(
+                    "'{}' stays at our value: the phone's call audio is over ({})",
+                    shown(&name),
+                    why
+                );
+                return;
+            }
+            GiveBack::Seen => {
+                let (seen, n) = (m.seen, m.nwant);
+                ctl_write(ctl, safe, &mut self.crumb, m, &seen, n);
+            }
+            GiveBack::Original => {
+                ctl_restore(ctl, safe, &mut self.crumb, m);
+            }
+        }
+        if m.rest {
+            crate::logi!(
+                "restored '{}' for the call that still runs ({})",
+                shown(&name),
+                why
+            );
+        } else {
+            crate::logi!("restored '{}' ({})", shown(&name), why);
+        }
     }
 
     pub fn restore_perm(&mut self) {
@@ -485,11 +542,11 @@ impl Mixer {
         let Some(i) = self.managed.iter().position(|m| m.name == name) else {
             return;
         };
-        if !self.managed[i].write_only {
-            let (ctl, safe) = (self.ctl, self.safe);
-            ctl_restore(ctl, safe, &mut self.crumb, &mut self.managed[i]);
+        if self.managed[i].write_only {
+            crate::logi!("restored '{}' ({})", shown(name), why);
+        } else {
+            self.give_back(i, why);
         }
-        crate::logi!("restored '{}' ({})", shown(name), why);
         self.managed.remove(i);
     }
 
@@ -579,6 +636,7 @@ impl Mixer {
         self.quiet = false;
         self.session = session;
         self.remutes = 0;
+        self.watch_at_ms = platform::now_ns(libc::CLOCK_MONOTONIC) / 1_000_000;
         self.arm_follow(live);
         crate::audio::call_begin(self.audio_cfg());
         self.call_orig_save();
@@ -599,18 +657,14 @@ impl Mixer {
     /// The profile's call controls; the first `kept` managed ones are still held from the call
     /// before (see [Mixer::quiet]) and stay as they are. Returns how many are in force.
     fn apply_call_controls(&mut self, kept: usize) -> i32 {
-        let controls: Vec<(Vec<u8>, Vec<i64>, bool)> = self
-            .call_controls
-            .iter()
-            .map(|c| (c.name.clone(), c.values.clone(), c.quiet))
-            .collect();
+        let controls = self.call_controls.clone();
         let mut applied = 0;
-        for (name, values, quiet) in controls {
-            if self.managed[..kept].iter().any(|m| m.name == name) {
+        for c in controls {
+            if self.managed[..kept].iter().any(|m| m.name == c.name) {
                 applied += 1;
                 continue;
             }
-            if !self.manage_managed(&name, &values, values.len(), false) {
+            if !self.manage_managed(&c.name, &c.values, c.values.len(), false) {
                 continue;
             }
             applied += 1;
@@ -620,7 +674,8 @@ impl Mixer {
                 continue;
             };
             let twice = before.iter().any(|m| m.numid == last.numid);
-            last.linger = quiet && !twice;
+            last.linger = c.quiet && !twice;
+            last.rest = c.rest && !twice;
         }
         applied
     }
@@ -669,6 +724,7 @@ impl Mixer {
             name: spec[..eq].to_vec(),
             values,
             quiet: false,
+            rest: false,
         });
         true
     }
@@ -676,13 +732,23 @@ impl Mixer {
     /// "SET call.quiet <control name>": that call control keeps the host's own output silent (a
     /// volume at nothing, an amplifier's mute); sent after the control's "SET call" line.
     pub fn call_control_quiet(&mut self, name: &[u8]) -> bool {
-        match self.call_controls.iter_mut().find(|c| c.name == name) {
-            Some(c) => {
-                c.quiet = true;
-                true
-            }
-            None => false,
-        }
+        self.mark_call_control(name, |c| c.quiet = true)
+    }
+
+    /// "SET call.rest <control name>": that call control's value at rest is the one we hold (an amplifier's switch,
+    /// off), so it is given back only to a call that still runs (see [crate::protocol::give_back]); sent after the
+    /// control's "SET call" line.
+    pub fn call_control_rest(&mut self, name: &[u8]) -> bool {
+        self.mark_call_control(name, |c| c.rest = true)
+    }
+
+    /// Marks the call control of this name; false when there is none.
+    fn mark_call_control(&mut self, name: &[u8], mark: impl FnOnce(&mut CallControl)) -> bool {
+        self.call_controls
+            .iter_mut()
+            .find(|c| c.name == name)
+            .map(mark)
+            .is_some()
     }
 
     pub fn silence_add(&mut self, spec: &[u8]) -> bool {
@@ -719,6 +785,11 @@ impl Mixer {
         match key {
             b"call" => self.call_control_add(val),
             b"call.quiet" => self.call_control_quiet(val),
+            b"call.rest" => self.call_control_rest(val),
+            b"watch" => {
+                self.profile.watch_ms = watch_ms(c_atoi(val));
+                true
+            }
             b"call.clear" => {
                 self.call_controls.clear();
                 true
@@ -780,7 +851,12 @@ impl Mixer {
         };
         let mut out = format!("{}\n", self.crumb.boot_line()).into_bytes();
         let mut n = 0usize;
-        for m in self.managed.iter().filter(|m| !m.write_only && m.have_orig) {
+        // A rest control stays at our value after a crash too (see `give_back`)
+        for m in self
+            .managed
+            .iter()
+            .filter(|m| !m.write_only && m.have_orig && !m.rest)
+        {
             out.extend_from_slice(&call_orig_line(m));
             n += 1;
         }
@@ -917,6 +993,28 @@ impl Mixer {
                 numid,
             );
         }
+    }
+
+    /// A profile that asks for it (`SET watch`) has the held controls read back every `watch_ms`, during a call and
+    /// while its quiet controls are held: its driver tells of no change (MediaTek's older one answers every write
+    /// with "nothing changed", so the phone's own audio software switching an amplifier on comes with no control
+    /// event).
+    fn watching(&self) -> bool {
+        (self.call || self.quiet) && self.profile.watch_ms > 0 && self.ctl >= 0
+    }
+
+    /// Milliseconds until the next look at the held controls, None when nothing is watched.
+    pub fn watch_wait_ms(&self, now_ms: i64) -> Option<i64> {
+        self.watching().then(|| (self.watch_at_ms - now_ms).max(0))
+    }
+
+    /// The look at the held controls, when it is due (the budget of any re-apply).
+    pub fn watch_tick(&mut self, now_ms: i64) {
+        if !self.watching() || now_ms < self.watch_at_ms {
+            return;
+        }
+        self.reapply_held();
+        self.watch_at_ms = now_ms + i64::from(self.profile.watch_ms);
     }
 
     pub fn inventory(&self, path: &str) -> Result<i32, i32> {
@@ -1333,8 +1431,9 @@ fn reapply_in(ctl: RawFd, safe: bool, crumb: &mut Crumb, list: &mut [Managed], n
 }
 
 /// The control changed under us: a write-only control after our own write's grace period (it
-/// cannot be read back), a readable one when it no longer holds our values or cannot be read.
-fn lost_value(ctl: RawFd, m: &Managed) -> bool {
+/// cannot be read back), a readable one when it no longer holds our values or cannot be read. A
+/// rest control keeps what someone else put there (see `Mixer::give_back`).
+fn lost_value(ctl: RawFd, m: &mut Managed) -> bool {
     if m.write_only {
         return platform::now_ns(libc::CLOCK_MONOTONIC) - m.last_write_ns >= OWN_WRITE_GRACE_NS;
     }
@@ -1343,7 +1442,14 @@ fn lost_value(ctl: RawFd, m: &Managed) -> bool {
     let Some(read) = read_values(ctl, m) else {
         return true;
     };
-    read[..] != m.held[..m.nwant]
+    if read[..] == m.held[..m.nwant] {
+        return false;
+    }
+    if m.rest {
+        m.seen[..read.len()].copy_from_slice(&read);
+        m.have_seen = true;
+    }
+    true
 }
 
 /// At most 5 re-applies in one second; a 6th leaves the control alone for 10 s.
