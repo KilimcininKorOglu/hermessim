@@ -3,6 +3,7 @@ package com.keremgok.hermessim.host
 
 import android.os.Build
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -80,12 +81,93 @@ object MtkAutoProfile {
 
 }
 
+/**
+ * MediaTek's older audio driver ("common_int": MT6765, 6761, 6762, 6771, 6739, 6763; a Redmi 9A, a Galaxy A12, a Doov
+ * R70) on a phone without a profile. Its audio_device.xml names no modem path and its kernel has no control for a
+ * single link of the call: the phone's own call stream wires microphone and earpiece to the modem inside the kernel.
+ * The same kernel carries MediaTek's "USB phone call" stream, one PCM with both directions (the modem's downlink to
+ * read, the modem's uplink to write) and a selector that takes the phone's microphone off the uplink once that stream's
+ * capture runs. hermessimd opens it in steps, at the rate of the phone's own call stream ("a stepped route",
+ * stepped.rs); what the profile gives it is the stream, the call stream to wait for, the selector, and the amplifier
+ * switches to hold off: the caller's voice still reaches the phone's DAC in this driver, so the host is silent by its
+ * amplifiers being off. The driver tells of no change to a control, so the daemon reads the held ones back ten times
+ * a second ("watch_ms"); an amplifier switch is given back only to a call that still runs ("rest_controls"). The
+ * rate of the phone's call stream is the kernel's to tell; where it doesn't (Android 11 and later), the codec's own
+ * two rate controls stand in ("voice_rate_controls": playback, recording).
+ * Built from the kernel's source and a Doov R70's inventory, with no such phone at hand: the call test decides.
+ * Pure (MtkUsbCallAutoProfileTest).
+ */
+object MtkUsbCallAutoProfile {
+    private const val STREAM = "Voice_USB_PLayback"
+    private const val CALL_STREAM = "Voice_MD1_PLayback"
+    private const val SELECT = "USB_Voice_UL_Select"
+    private const val MODEM = "USB_Modem_Select"
+    private const val SAID = "MediaTek's USB-call stream"
+    private val RATES = listOf("Codec_DAC_SampleRate", "Codec_ADC_SampleRate")
+
+    /** Earpiece, speaker (the codec's and an external one), headset. */
+    private val AMPS = listOf("Voice_Amp_Switch", "Speaker_Amp_Switch", "Ext_Speaker_Amp_Switch", "Headset_Speaker_Amp_Switch",
+        "Audio_Amp_L_Switch", "Audio_Amp_R_Switch")
+
+    /**
+     * [ask]: hermessimd's answer to "HAS <control>" ("OK count=1 items=primary|usb", "ERR ..."); [pcmLines]: the lines
+     * of /proc/asound/pcm. The profile, or null, and what to say about it; "" when this is not such a phone at all.
+     */
+    fun build(device: String, ask: (String) -> String, pcmLines: List<String>): Pair<Profile?, String> {
+        val stream = pcmLine(pcmLines, STREAM) ?: return null to ""
+        if ("playback" !in stream[4] || "capture" !in stream[4]) return null to "$SAID: PCM $STREAM has not both directions"
+        val call = pcmLine(pcmLines, CALL_STREAM) ?: return null to "$SAID: no PCM $CALL_STREAM"
+        controlProblem(ask)?.let { return null to "$SAID: $it" }
+        val amps = AMPS.filter { items(ask, it)?.firstOrNull()?.lowercase() == "off" }
+        if (amps.isEmpty()) return null to "$SAID: none of the amplifier switches"
+        val pcm = stream[2].toInt()
+        val callPcm = call[2].toInt()
+        val json = profileJson(device, stream[1].toInt(), pcm to callPcm, amps, ask)
+        return Profile(json.getString("id"), json, "auto") to
+            "$SAID: PCM $pcm both ways at the rate of the phone's call stream (PCM $callPcm), ${amps.size} amplifier switches held off in a call"
+    }
+
+    /** The card, device, name and the rest of the /proc/asound/pcm line of the PCM called [name]. */
+    private fun pcmLine(lines: List<String>, name: String): List<String>? =
+        lines.firstNotNullOfOrNull { l -> Regex("^(\\d+)-(\\d+): (\\S+)(.*)").find(l)?.groupValues?.takeIf { it[3] == name } }
+
+    /** An enumerated control's items, null when the card lacks it. */
+    private fun items(ask: (String) -> String, control: String): List<String>? = ask(control).takeIf { it.startsWith("OK") }
+        ?.let { Regex("items=(.*)$").find(it)?.groupValues?.get(1)?.split('|') }
+
+    /** What the selector and the modem select lack, null when both are as the steps need them. */
+    private fun controlProblem(ask: (String) -> String): String? = when {
+        // The daemon writes the selector by its items' numbers: 0 = the phone's microphone, 1 = our stream
+        items(ask, SELECT)?.map { it.lowercase() } != listOf("primary", "usb") -> "no $SELECT with primary|usb (${ask(SELECT)})"
+        items(ask, MODEM)?.firstOrNull()?.lowercase() != "md1" -> "no $MODEM starting at md1"
+        else -> null
+    }
+
+    /** [pcms]: our stream's PCM and the phone's own call stream's. */
+    private fun profileJson(device: String, card: Int, pcms: Pair<Int, Int>, amps: List<String>, ask: (String) -> String): JSONObject {
+        val controls = JSONObject().put(MODEM, 0).apply { amps.forEach { put(it, 0) } }
+        fun side() = JSONObject().put("pcm", pcms.first).put("pcm_name", STREAM).put("rate", 16000).put("channels", 2)
+        return JSONObject().put("id", "auto/$device").put("router", "mtk-usbcall").put("card", card)
+            .put("capture", side().put("route", "-").put("rec_config", "-"))
+            .put("inject", side().put("route_by_session", JSONObject()))
+            .put("session_by_slot", JSONObject().put("0", 1).put("1", 1))
+            .put("voice_pcm_by_session", JSONObject().put("1", pcms.second))
+            .put("uplink_select", SELECT).put("watch_ms", 100)
+            .put("voice_rate_controls", JSONArray(RATES.map { if (ask(it).startsWith("OK")) it else "" }))
+            .put("call_controls", controls)
+            .put("quiet_controls", JSONArray(amps)).put("rest_controls", JSONArray(amps))
+    }
+}
+
 /** The sound card's PCM devices by name, from /proc/asound/pcm (needs root: apps can't read /proc/asound). Profiles
  *  name PCMs where the number varies per board (MediaTek "Capture_Mono_1", Qualcomm "MultiMedia9"). */
 object AsoundPcm {
     /** [byName] for the PCMs that have a playback stream ("00-01: MultiMedia2 (*) :  : playback 1 : capture 1"). */
     fun playbackByName(): Map<String, Int> = Root.sh("cat /proc/asound/pcm", 10_000).out.lines().filter { "playback" in it }
         .mapNotNull { Regex("^(\\d+)-(\\d+): (\\S+)").find(it)?.groupValues }.associate { it[3] to it[2].toInt() }
+
+    /** The file's lines as they are (which directions a PCM has is in them). */
+    fun lines(): List<String> = Root.sh("cat /proc/asound/pcm", 10_000).out.lines()
 
     fun byName(): Map<String, Int> = Root.sh("cat /proc/asound/pcm", 10_000).out.lines().mapNotNull { Regex("^(\\d+)-(\\d+): (\\S+)").find(it)?.groupValues }
         .associate { it[3] to it[2].toInt() }
