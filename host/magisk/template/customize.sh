@@ -51,7 +51,7 @@ case "$ARCH" in
   *) abort "! unsupported processor: $ARCH (HermesSIM needs an ARM phone)" ;;
 esac
 mv -f "$MODPATH/bin/$ABI/hermessimd" "$MODPATH/hermessimd" || abort "! the module has no daemon for $ABI"
-rm -rf "$MODPATH/bin"
+rm -rf "${MODPATH:?}/bin"
 set_perm "$MODPATH/hermessimd" 0 0 0755
 # Installed from inside the app (one APK for everyone): the module carries no APK, so take the installed one.
 PRIV="$MODPATH/system/priv-app/HermesSimHost"
