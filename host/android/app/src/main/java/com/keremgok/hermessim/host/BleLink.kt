@@ -158,6 +158,7 @@ class BleLink(
             when (i.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1)) {
                 android.bluetooth.BluetoothAdapter.STATE_TURNING_OFF -> main.post {
                     Log.i(TAG, "Bluetooth turning off: GATT server down")
+                    PairWatch.bluetoothWentDown()
                     runCatching { gatt?.close() }; gatt = null; serviceHandle = 0
                     // Every link ends with the radio, and with the server closed nobody tells us: the phone stayed
                     // "served" here, so when it came back silent the host took none of a silent link's steps.

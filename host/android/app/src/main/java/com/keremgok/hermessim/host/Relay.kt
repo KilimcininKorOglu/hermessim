@@ -344,6 +344,9 @@ object Relay {
     /** [start] ran in this process (Retire can run from a host whose service never came up). */
     fun started(): Boolean = ::app.isInitialized
 
+    /** The last step taken for [mac]'s link without a Hello ("drop", "Bluetooth reset", ...), "" when none. */
+    fun silentStepOf(mac: String): String = silentSteps[mac]?.first?.wire ?: ""
+
     /** The paired phone's Bluetooth address as it was when it paired, null when none is paired. */
     fun clientMac(): String? = if (pinned() != null) prefs().getString("client_mac", null) else null
 
@@ -1082,13 +1085,21 @@ object Relay {
         // hears nothing for minutes (19 Oct, after a self-update: 170 s+, reproduced). Switching our Bluetooth off and
         // on is a real disconnect, which its system always delivers: Hello within 3 s. Never in a call.
         WakeAlarm.set(app, "hello-reset", 3000) {
-            if (!serving(d) && ble.connectedDevices().any { it.address == d.address } && !CallRegistry.live()) {
-                Log.i(TAG, "link ${d.address} still up without a Hello: resetting Bluetooth so the phone reconnects")
-                silentSteps[d.address] = SilentLinkCore.Step.BLUETOOTH_RESET to (linkNo[d.address] ?: 0)
-                // Detached: if this app dies in those 2 s, Bluetooth must still come back on
-                Root.background("setsid sh -c 'svc bluetooth disable; sleep 2; svc bluetooth enable' </dev/null >/dev/null 2>&1 &")
-            }
+            if (!serving(d) && ble.connectedDevices().any { it.address == d.address } && !CallRegistry.live()) resetForSilent(d)
         }
+    }
+
+    /** The silent link's last step: a Bluetooth reset, except where a restart drops the pairing ([PairWatch.restartDropsBond]). */
+    private fun resetForSilent(d: BluetoothDevice) {
+        val step = SilentLinkCore.resetStep(PairWatch.restartDropsBond())
+        silentSteps[d.address] = step to (linkNo[d.address] ?: 0)
+        if (step == SilentLinkCore.Step.NO_RESET) {
+            Log.i(TAG, "link ${d.address} still up without a Hello: no Bluetooth reset (a restart would drop this phone's pairing)")
+            return
+        }
+        Log.i(TAG, "link ${d.address} still up without a Hello: resetting Bluetooth so the phone reconnects")
+        // Detached: if this app dies in those 2 s, Bluetooth must still come back on
+        Root.background("setsid sh -c 'svc bluetooth disable; sleep 2; svc bluetooth enable' </dev/null >/dev/null 2>&1 &")
     }
 
     // ------------------------------------------------------------- the minute's tick

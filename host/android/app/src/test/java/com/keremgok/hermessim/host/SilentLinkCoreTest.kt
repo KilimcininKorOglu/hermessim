@@ -32,6 +32,18 @@ class SilentLinkCoreTest {
     }
 
     @Test
+    fun `the last step resets Bluetooth except where a restart drops the pairing`() {
+        assertEquals(Step.BLUETOOTH_RESET, SilentLinkCore.resetStep(restartDropsBond = false))
+        assertEquals(Step.NO_RESET, SilentLinkCore.resetStep(restartDropsBond = true))
+    }
+
+    @Test
+    fun `a reset that was left out brings no Hello`() {
+        assertNull(SilentLinkCore.recoveredBy(Step.NO_RESET, stepLink = 3, helloLink = 3))
+        assertNull(SilentLinkCore.recoveredBy(Step.NO_RESET, stepLink = 3, helloLink = 4))
+    }
+
+    @Test
     fun `the place note names the old place only when the service moved`() {
         assertEquals(" at place 40", SilentLinkCore.placeNote(40, 0))
         assertEquals(" at place 40", SilentLinkCore.placeNote(40, 40))

@@ -14,7 +14,14 @@ object SilentLinkCore {
         SERVICES_CHANGED_REFUSED("services changed (refused)"),
         DROP("drop"),
         BLUETOOTH_RESET("Bluetooth reset"),
+        NO_RESET("no reset (it would drop the pairing)"),
     }
+
+    /**
+     * The last step: a Bluetooth reset, except on a phone where a restart of Bluetooth drops the paired phone's bond
+     * ([restartDropsBond], PairWatch): there the cure would be the end of the pairing.
+     */
+    fun resetStep(restartDropsBond: Boolean): Step = if (restartDropsBond) Step.NO_RESET else Step.BLUETOOTH_RESET
 
     /**
      * The steps run only for a phone that Android holds pairing keys for, and never with the pairing window open: a
@@ -30,6 +37,7 @@ object SilentLinkCore {
         null -> null
         Step.SERVICES_CHANGED, Step.SERVICES_CHANGED_REFUSED -> step.takeIf { stepLink == helloLink }
         Step.DROP, Step.BLUETOOTH_RESET -> step.takeIf { stepLink + 1 == helloLink }
+        Step.NO_RESET -> null                                   // nothing was done: a Hello after it came by itself
     }
 
     /** The log note for the place of our service: where it is now and where it was at the phone's last Hello. */
