@@ -13,7 +13,10 @@
 //   NEIGH <iface>    -> OK <n> <mac>,<ip>;...      (hotspot devices from the kernel ARP table)
 //   SET keys: capture, rec_config, inject.1, inject.2, mute.tx, mute.rx, mute.vsid, mute.ramp,
 //             voice.pcm.1, voice.pcm.2 (the two voice sessions' own PCMs, -1 = not known: see
-//             Mixer::follow_session)
+//             Mixer::follow_session), call.rest <control> (given back only to a call that still
+//             runs), watch <ms> (held controls read back this often), uplink.select <control> (a
+//             stepped route's selector, see stepped.rs), voice.rate.play / voice.rate.rec <control>
+//             (the codec's last rates); "-" clears the last three
 //   CALL_START <session> -> OK applied=<n> session=<the session in use: the phone's, when it runs on the other one>
 //   HAS<control>  -> OK count=n [items=a|b|c] | ERR   (auto profiles: a control on this card, an enum's options)
 //   INVENTORY      -> OK <n> controls in <file>

@@ -39,7 +39,7 @@ line. The client must be root or the uid given with `--uid` (checked with `SO_PE
 | --- | --- |
 | `HELLO` | `OK hermessimd <version> card= call= session=` |
 | `STATUS` | `OK call= session= managed= silence= safe= <names>` |
-| `SET <key> <value>` | `OK` / `ERR bad SET`; keys `capture`, `rec_config`, `inject.1`, `inject.2`, `mute.tx`, `mute.rx`, `mute.vsid`, `mute.ramp`, `voice.pcm.1`, `voice.pcm.2` (the two voice sessions' own PCMs, -1 = not known) |
+| `SET <key> <value>` | `OK` / `ERR bad SET`; keys `capture`, `rec_config`, `inject.1`, `inject.2`, `mute.tx`, `mute.rx`, `mute.vsid`, `mute.ramp`, `voice.pcm.1`, `voice.pcm.2` (the two voice sessions' own PCMs, -1 = not known), `call.rest <control>` (a call control whose value at rest is ours, an amplifier's switch off: given back only to a call that still runs; sent after its `SET call` line), `watch <ms>` (the call's held controls are read back this often, for a driver that tells of no change; 0 = never, at least 50), `uplink.select <control>` (a stepped route's uplink selector: the call's PCM is opened in steps around it, see `src/stepped.rs`; needs `voice.pcm.1`), `voice.rate.play`, `voice.rate.rec` (the codec's last playback and recording rate controls: a stepped route's rate on a kernel that tells no stream's). `-` clears the last three |
 | `CALL_START <session>` | `OK applied=<n> session=<n>`; applies the profile's routes for voice session 1 or 2. `session=` is the one in use: when the two voice PCMs are known and the phone's call audio runs on the other session, the route follows it, at the start and during the call |
 | `CALL_END [quiet]` | `OK` (with `quiet`: `OK quiet=<n>`); restores every touched control and clears both device mutes. With `quiet`, the `<n>` controls marked `SET call.quiet <name>` (the host's own output silence) stay held, because Android plays a tone into the earpiece after a call; a new call takes them over |
 | `QUIET_END` | `OK`; gives back the controls `CALL_END quiet` kept (sent when the phone's audio has left the call mode, when another call needs the outputs, or after 15 s) |
@@ -51,7 +51,7 @@ line. The client must be root or the uid given with `--uid` (checked with `SO_PE
 | `FRAME 10\|20` | `OK` / `ERR bad value` (length of the packets to the audio client) |
 | `LOSS <0..100>` | `OK` / `ERR bad value` (the encoder's expected loss; kept, not applied, while a `FRAME_MAX` cap holds) |
 | `FRAME_MAX <0\|10..250>` | `OK` / `ERR bad value` (the most Opus bytes per caller packet, 0 = no cap; with a cap the bit rate is bytes x 800 and FEC is off; lifted by a new audio client and `FRAME 20`; a new call keeps it) |
-| `AUDIO?` | `OK call= session= asked= silence= cap= voiced= sent= played= peak= txdrop= noclient= recv= plc= starved= live= capms= caperr= fec= late=` (this call's totals) |
+| `AUDIO?` | `OK call= session= asked= silence= cap= voiced= sent= played= peak= txdrop= noclient= recv= plc= starved= live= capms= caperr= fec= late=` (this call's totals; a stepped route adds `steps=` (its set-ups this call) and `vrate=` (the call stream's rate)) |
 | `SCREEN_OFF`, `WAKE` | `OK` / `ERR spawn failed` |
 | `POWERKEY 1\|0` | `OK <devices>` / `ERR no escape gesture on this phone` |
 | `ROLE <role> <pkg>` | `OK` / `ERR bad role or package` |
