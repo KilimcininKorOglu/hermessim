@@ -98,6 +98,16 @@ object HostWifi {
         if (!::app.isInitialized) return
         val now = SystemClock.elapsedRealtime()
         val isNear = clientOverride ?: near()
+        val away = trackAway(isNear, now)
+        val (want, r) = WifiRuleCore.decide(paired(), inCall(), hotspotOn(), now < setupUntil, away, useWhenAway)
+        applyRule(want, r, why)
+        // Bluetooth just went: look again when "away" begins.
+        if (!isNear && !away) WakeAlarm.set(app, AWAY_ALARM, lastNear + AWAY_MS - now + 500) { evaluate("client away") }
+        else WakeAlarm.cancel(app, AWAY_ALARM)
+    }
+
+    /** Whether the client counts as away now; the moment "away" begins is "you just left" ([leftHost]). */
+    private fun trackAway(isNear: Boolean, now: Long): Boolean {
         // Near until this moment: "away" counts from when that ended. Stamped only on checks while near, it counted from
         // the last keep-alive before (minutes apart while the host sleeps): Wi-Fi came on the instant Bluetooth went,
         // 19 of 29 times, and was switched back off seconds later (audit, 1 Nov 2026).
@@ -106,16 +116,17 @@ object HostWifi {
         val away = clientOverride == false || now - lastNear >= AWAY_MS
         if (away && !wasAway && paired()) leftHost()
         wasAway = away
-        val (want, r) = WifiRuleCore.decide(paired(), inCall(), hotspotOn(), now < setupUntil, away, useWhenAway)
+        return away
+    }
+
+    /** The rule's answer put into effect: the reason the client shows, the radio, and the join tries. */
+    private fun applyRule(want: Boolean?, r: WifiRule, why: String) {
         if (r != reason) { reason = r; changed() }
         if (want != null && want != wifiOn()) {
             Log.i(TAG, "host Wi-Fi -> ${if (want) "on" else "off"} ($r, $why)")
             setRadio(want)
         }
         if (want == true && WifiRuleCore.joins(r)) kickJoin() else { WakeAlarm.cancel(app, JOIN_ALARM); kicks = 0 }
-        // Bluetooth just went: look again when "away" begins.
-        if (!isNear && !away) WakeAlarm.set(app, AWAY_ALARM, lastNear + AWAY_MS - now + 500) { evaluate("client away") }
-        else WakeAlarm.cancel(app, AWAY_ALARM)
     }
 
     /**
@@ -233,18 +244,23 @@ object HostWifi {
     private fun join(ssid: String, passphrase: String): Code {
         if (!awaitRadio()) return Code.CODE_WIFI_JOIN_FAILED
         val seen = inScan(ssid)
-        // Not in the scan: still try (a stuck scanner was seen on the Redmi, 18 Oct; or a hidden network).
-        val sec = when {
-            seen == null -> if (passphrase.isEmpty()) "open" else "wpa2"
-            !seen.secure -> "open"
-            seen.sae && !seen.psk -> "wpa3"
-            else -> "wpa2"
-        }
+        val sec = security(seen, passphrase)
         if (sec != "open" && passphrase.isEmpty()) return Code.CODE_BAD_VALUE
         root("cmd wifi connect-network ${Root.q(ssid)} $sec" + if (sec == "open") "" else " ${Root.q(passphrase)}")
         if (awaitJoined(ssid)) return Code.CODE_OK
         listSaved().filter { it.name == ssid }.forEach { root("cmd wifi forget-network ${it.id}") }
         return if (seen == null) Code.CODE_WIFI_NOT_FOUND else Code.CODE_WIFI_JOIN_FAILED
+    }
+
+    /**
+     * The `cmd wifi connect-network` security type for a network as the scanner saw it. Not in the scan: still tried,
+     * by the passphrase (a stuck scanner was seen on the Redmi, 18 Oct; or a hidden network).
+     */
+    private fun security(seen: Seen?, passphrase: String): String = when {
+        seen == null -> if (passphrase.isEmpty()) "open" else "wpa2"
+        !seen.secure -> "open"
+        seen.sae && !seen.psk -> "wpa3"
+        else -> "wpa2"
     }
 
     /** [ssid] as the scanner sees it; scans once more (up to 5 s) when it is not in the last results. */
