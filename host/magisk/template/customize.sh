@@ -58,7 +58,7 @@ PRIV="$MODPATH/system/priv-app/HermesSimHost"
 if [ ! -f "$PRIV/HermesSimHost.apk" ]; then
   APK=$(pm path com.keremgok.hermessim.host 2>/dev/null | head -1 | sed 's/^package://')
   [ -f "$APK" ] || abort "! Install the HermesSIM Host app first, then install this module from inside it"
-  mkdir -p "$PRIV" && cp "$APK" "$PRIV/HermesSimHost.apk" || abort "! could not copy the app"
+  if ! { mkdir -p "$PRIV" && cp "$APK" "$PRIV/HermesSimHost.apk"; }; then abort "! could not copy the app"; fi
   set_perm_recursive "$PRIV" 0 0 0755 0644
   ui_print "- using the installed HermesSIM Host app ($APK)"
 fi
