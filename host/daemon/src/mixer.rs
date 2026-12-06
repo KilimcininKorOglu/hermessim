@@ -46,6 +46,12 @@ pub struct Profile {
     /// The call's held controls are read back this often (ms, 0 = at control events only): for a driver that tells
     /// of no change to its controls (`SET watch`).
     pub watch_ms: i32,
+    /// A stepped route's uplink selector (empty: the route is not a stepped one, see stepped.rs).
+    pub uplink_select: Vec<u8>,
+    /// The codec's own word on the rate it was last set up for, playback and recording: a stepped route's rate on a
+    /// kernel that tells no stream's (empty: none).
+    pub rate_play: Vec<u8>,
+    pub rate_rec: Vec<u8>,
 }
 
 impl Default for Profile {
@@ -68,6 +74,9 @@ impl Default for Profile {
             loopback: false,
             voice_pcm: [-1, -1],
             watch_ms: 0,
+            uplink_select: Vec::new(),
+            rate_play: Vec::new(),
+            rate_rec: Vec::new(),
         }
     }
 }
@@ -306,6 +315,8 @@ pub struct Mixer {
     refused: Vec<u32>,
     /// The next look at the held controls (monotonic ms, see [Mixer::watch_tick]).
     watch_at_ms: i64,
+    /// This call's route is a stepped one (stepped.rs): its selector is ours to put back.
+    stepped: bool,
 }
 
 impl Mixer {
@@ -327,6 +338,7 @@ impl Mixer {
             crumb: Crumb::new(),
             refused: Vec::new(),
             watch_at_ms: 0,
+            stepped: false,
         }
     }
 
@@ -340,6 +352,58 @@ impl Mixer {
             inject_rate: self.profile.inject_rate,
             inject_channels: self.profile.inject_channels,
             loopback: self.profile.loopback,
+            voice_pcm: self.profile.voice_pcm[0],
+            stepped: self.stepped,
+            ctl: self.ctl,
+            rate_play: self.integer_numid(&self.profile.rate_play),
+            rate_rec: self.integer_numid(&self.profile.rate_rec),
+        }
+    }
+
+    /// The numid of an integer control of this name, 0 when there is none.
+    fn integer_numid(&self, name: &[u8]) -> u32 {
+        if name.is_empty() {
+            return 0;
+        }
+        ctl_info(self.ctl, name)
+            .filter(|info| info.type_ == crate::alsa::ELEM_TYPE_INTEGER)
+            .map_or(0, |info| info.id.numid)
+    }
+
+    /// A stepped route's uplink selector at this item; true when written.
+    fn select_write(&mut self, item: u8) -> bool {
+        let name = self.profile.uplink_select.clone();
+        if name.is_empty() {
+            return false;
+        }
+        let Some(info) = ctl_info(self.ctl, &name) else {
+            return false;
+        };
+        let mut tmp = Managed::empty(&name, info.id.numid, info);
+        let (ctl, safe) = (self.ctl, self.safe);
+        ctl_write(ctl, safe, &mut self.crumb, &mut tmp, &[i64::from(item)], 1)
+    }
+
+    /// A stepped route's capture side asks for its selector (stepped.rs). After the second step the phone's own call
+    /// path is up: its outputs were switched on around now, so the held controls are looked at right away.
+    pub fn on_step(&mut self) {
+        let Some(item) = crate::audio::step_take() else {
+            return;
+        };
+        let ok = self.call && self.stepped && self.select_write(item);
+        crate::audio::step_done(ok);
+        crate::logi!(
+            "uplink selector '{}' -> {}: {}",
+            shown(&self.profile.uplink_select),
+            if item == crate::stepped::AT_OUR_STREAM {
+                "our stream"
+            } else {
+                "the phone's microphone"
+            },
+            if ok { "ok" } else { "NOT written" }
+        );
+        if ok && item == crate::stepped::AT_OUR_STREAM {
+            self.reapply_held();
         }
     }
 
@@ -414,6 +478,12 @@ impl Mixer {
     /// keep the host's own outputs silent stay held and managed (see [Mixer::quiet]).
     pub fn restore_calls(&mut self, why: &str, keep_quiet: bool) {
         crate::audio::call_end();
+        if self.stepped {
+            // Our streams are closed: the selector back at the phone's own microphone, for a USB headset's call some
+            // day (the kernel acts on this control only while that capture stream is prepared)
+            self.select_write(crate::stepped::AT_MICROPHONE);
+            self.stepped = false;
+        }
         let mut kept = 0usize;
         for i in (0..self.managed.len()).rev() {
             if keep_quiet && self.managed[i].linger {
@@ -638,7 +708,7 @@ impl Mixer {
         self.remutes = 0;
         self.watch_at_ms = platform::now_ns(libc::CLOCK_MONOTONIC) / 1_000_000;
         self.arm_follow(live);
-        crate::audio::call_begin(self.audio_cfg());
+        self.begin_audio();
         self.call_orig_save();
         let other = if session != asked {
             " (asked for the other)"
@@ -652,6 +722,26 @@ impl Mixer {
             applied
         );
         applied
+    }
+
+    /// The call's audio pump. A stepped route (stepped.rs) needs the phone's own call PCM: its selector starts at the
+    /// phone's microphone and the pump asks for the rest; without that PCM there is no call audio.
+    fn begin_audio(&mut self) {
+        let has_select = !self.profile.uplink_select.is_empty();
+        self.stepped = has_select && self.profile.voice_pcm[0] >= 0;
+        if has_select && !self.stepped {
+            crate::loge!(
+                "a stepped route without the phone's call PCM (voice.pcm.1): no call audio"
+            );
+            return;
+        }
+        if self.stepped && !self.select_write(crate::stepped::AT_MICROPHONE) {
+            crate::logw!(
+                "uplink selector '{}' not written",
+                shown(&self.profile.uplink_select)
+            );
+        }
+        crate::audio::call_begin(self.audio_cfg());
     }
 
     /// The profile's call controls; the first `kept` managed ones are still held from the call
@@ -778,6 +868,14 @@ impl Mixer {
     }
 
     pub fn set_key(&mut self, key: &[u8], val: &[u8]) -> bool {
+        // A stepped route's controls: a name too long for a control is refused, not cut
+        let stepped_key = matches!(
+            key,
+            b"uplink.select" | b"voice.rate.play" | b"voice.rate.rec"
+        );
+        if stepped_key && val.len() >= NAME_LEN {
+            return false;
+        }
         if let Some(dst) = self.name_key(key) {
             set_name(dst, val);
             return true;
@@ -809,6 +907,9 @@ impl Mixer {
             b"inject.2" => &mut p.inject2,
             b"mute.tx" => &mut p.mute_tx,
             b"mute.rx" => &mut p.mute_rx,
+            b"uplink.select" => &mut p.uplink_select,
+            b"voice.rate.play" => &mut p.rate_play,
+            b"voice.rate.rec" => &mut p.rate_rec,
             _ => return None,
         })
     }

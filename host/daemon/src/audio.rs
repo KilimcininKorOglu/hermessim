@@ -11,6 +11,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use crate::alsa;
 use crate::opus;
 use crate::playout::{self, Playout, Put, Take};
+use crate::protocol::opus_rate_ok;
+use crate::stepped::{self, Level, PlayPort, StepPort, StepShared, VoiceTracker};
 
 const SOCK_NAME: &[u8] = b"hermessimd-audio";
 const CAP_RATE: i32 = 16000;
@@ -32,10 +34,6 @@ const VOICED_PEAK: i32 = 1000;
 const LIVE_CAP: usize = 0;
 const LIVE_PLAY: usize = 1;
 
-pub fn opus_rate_ok(rate: i32) -> bool {
-    matches!(rate, 8000 | 12000 | 16000 | 24000 | 48000)
-}
-
 #[derive(Clone, Copy)]
 pub struct AudioCfg {
     pub card: i32,
@@ -46,24 +44,18 @@ pub struct AudioCfg {
     pub inject_rate: i32,
     pub inject_channels: i32,
     pub loopback: bool,
+    /// The phone's own call PCM, -1 = not known (a stepped route waits for it and takes its rate).
+    pub voice_pcm: i32,
+    /// Both streams are one PCM that is opened in steps (see stepped.rs).
+    pub stepped: bool,
+    /// A stepped route's view of the mixer, read from the pump's threads (reads only): the control fd and the numids
+    /// of the codec's playback and recording rate controls (0 = none).
+    pub ctl: RawFd,
+    pub rate_play: u32,
+    pub rate_rec: u32,
 }
 
-impl Default for AudioCfg {
-    fn default() -> Self {
-        Self {
-            card: 0,
-            capture_pcm: 0,
-            capture_rate: 16000,
-            capture_channels: 1,
-            inject_pcm: 0,
-            inject_rate: 48000,
-            inject_channels: 2,
-            loopback: false,
-        }
-    }
-}
-
-static CFG: Mutex<AudioCfg> = Mutex::new(AudioCfg {
+const CFG_DEFAULT: AudioCfg = AudioCfg {
     card: 0,
     capture_pcm: 0,
     capture_rate: 16000,
@@ -72,7 +64,23 @@ static CFG: Mutex<AudioCfg> = Mutex::new(AudioCfg {
     inject_rate: 48000,
     inject_channels: 2,
     loopback: false,
-});
+    voice_pcm: -1,
+    stepped: false,
+    ctl: -1,
+    rate_play: 0,
+    rate_rec: 0,
+};
+
+impl Default for AudioCfg {
+    fn default() -> Self {
+        CFG_DEFAULT
+    }
+}
+
+static CFG: Mutex<AudioCfg> = Mutex::new(CFG_DEFAULT);
+
+/// A stepped route's hand-over between the capture thread, the playback thread and the main loop.
+static STEP: StepShared = StepShared::new();
 
 /// Take a lock even when a thread panicked while holding it: the guarded values are plain counters
 /// and handles that stay valid, and one failed call must not stop the audio of every later call.
@@ -763,49 +771,140 @@ fn set_realtime(who: &str) {
 
 fn capture_main() {
     set_realtime("capture");
-    let cfg = cfg();
-    let (rate, ch) = capture_format(&cfg);
-    let Some(enc) = capture_encoder(rate) else {
+    let Some(mut cap) = Capture::start(cfg()) else {
         return;
-    };
-    let pcm = pcm_hold(
-        LIVE_CAP,
-        open_pcm(cfg.capture_pcm, false, rate, ch, rate / 100),
-    );
-    if pcm.is_none() {
-        return;
-    }
-    let Some(ta) = ta() else {
-        pcm_release(LIVE_CAP, pcm);
-        return;
-    };
-    let mut cap = Capture {
-        cfg,
-        rate,
-        ch,
-        frame: rate / 100,
-        enc,
-        ta,
-        pcm,
-        pcmbuf: [0i16; 480 * 2],
-        gathered: [0i16; 480 * 2],
-        have: 0,
-        loss: LOSS_DEFAULT,
-        capped: 0,
-        pkt: [0u8; HDR + MAX_OPUS],
-        tick: 0,
-        t0: crate::platform::now_ns(libc::CLOCK_MONOTONIC),
-        frames: 0,
-        err_log: 0,
-        consecutive_err: 0,
-        clock: crate::protocol::CapClock::default(),
     };
     while CALL_RUNNING.load(Ordering::Relaxed) {
         if !cap.step() {
             break;
         }
     }
-    pcm_release(LIVE_CAP, cap.pcm);
+    release_capture(cap.steps.is_some(), cap.pcm.take());
+}
+
+/// Closes the capture PCM; a stepped route's playback side closes before it (its memory is on the modem's uplink).
+fn release_capture(stepped: bool, pcm: Option<PcmPtr>) {
+    if stepped {
+        STEP.down();
+    }
+    pcm_release(LIVE_CAP, pcm);
+}
+
+/// The real kernel and main loop behind a stepped route's capture side (see stepped.rs). The capture PCM it opens stays
+/// here until the set-up is done.
+struct Kernel {
+    cfg: AudioCfg,
+    ta: Ta,
+    pcm: Option<PcmPtr>,
+}
+
+impl StepPort for Kernel {
+    fn running(&self) -> bool {
+        CALL_RUNNING.load(Ordering::Relaxed)
+    }
+
+    fn pcms(&self) -> (i32, i32) {
+        (self.cfg.voice_pcm, self.cfg.capture_pcm)
+    }
+
+    fn read_proc(&mut self, file: &str) -> Option<String> {
+        let path = format!(
+            "/proc/asound/card{}/pcm{}p/sub0/{}",
+            self.cfg.card, self.cfg.voice_pcm, file
+        );
+        std::fs::read_to_string(path).ok()
+    }
+
+    fn attach(&mut self) -> Option<(bool, i64)> {
+        alsa::pcm_attach(self.cfg.card, self.cfg.voice_pcm)
+    }
+
+    fn mixer_look(&mut self) -> (i32, i32) {
+        let ctl = self.cfg.ctl;
+        let held = alsa::pcm_held(ctl, self.cfg.voice_pcm).map_or(-1, i32::from);
+        let rate = |numid: u32| -> i64 {
+            if numid == 0 {
+                return 0;
+            }
+            alsa::ctl_read(ctl, numid).map_or(0, |v| alsa::elem_integer(&v, 0) as i64)
+        };
+        let codec = stepped::codec_rate(rate(self.cfg.rate_play), rate(self.cfg.rate_rec));
+        (held, codec)
+    }
+
+    fn select(&mut self, item: u8) -> bool {
+        STEP.ask(item, std::time::Duration::from_secs(1))
+    }
+
+    fn open_capture(&mut self, rate: i32) -> bool {
+        self.pcm = open_pcm(self.cfg.capture_pcm, false, rate, 2, rate / 100);
+        self.pcm.is_some()
+    }
+
+    fn prepare_capture(&mut self) -> bool {
+        self.pcm
+            .is_some_and(|p| unsafe { (self.ta.prepare)(p.0) } == 0)
+    }
+
+    fn close_capture(&mut self) {
+        pcm_release(LIVE_CAP, self.pcm.take());
+    }
+
+    fn sleep_ms(&mut self, ms: u64) {
+        crate::platform::sleep_ns(ms as i64 * 1_000_000);
+    }
+
+    fn now_sec(&self) -> i64 {
+        crate::platform::now_sec()
+    }
+
+    fn log(&mut self, level: Level, line: &str) {
+        match level {
+            Level::Info => crate::logi!("{}", line),
+            Level::Warn => crate::logw!("{}", line),
+            Level::Error => crate::loge!("{}", line),
+        }
+    }
+}
+
+/// A stepped route's capture side: the kernel as stepped.rs sees it, and the phone's call stream as last looked at.
+struct SteppedCap {
+    kernel: Kernel,
+    voice: VoiceTracker,
+    /// The start of the phone's call stream ours was set up on.
+    vstart: i64,
+    /// Reads since the last look at the phone's call stream.
+    vlook: u32,
+}
+
+impl SteppedCap {
+    fn new(cfg: AudioCfg, ta: Ta) -> Self {
+        Self {
+            kernel: Kernel { cfg, ta, pcm: None },
+            voice: VoiceTracker::default(),
+            vstart: 0,
+            vlook: 0,
+        }
+    }
+
+    /// Steps 1 to 3 (see stepped::set_up): the capture's rate, its PCM held for the capture. None ends the capture.
+    fn set_up(&mut self) -> Option<(i32, Option<PcmPtr>)> {
+        let (prate, started) = stepped::set_up(&mut self.kernel, &mut self.voice, &STEP)?;
+        self.vstart = started;
+        self.vlook = 0;
+        Some((prate, pcm_hold(LIVE_CAP, self.kernel.pcm.take())))
+    }
+
+    /// Twice a second (every 50th read): why our streams close, if they do (see stepped::redo).
+    fn look(&mut self, prate: i32) -> Option<&'static str> {
+        self.vlook += 1;
+        if self.vlook < 50 {
+            return None;
+        }
+        self.vlook = 0;
+        let look = self.voice.up(&mut self.kernel);
+        stepped::redo(look, self.voice.by_proc(), prate, &mut self.vstart)
+    }
 }
 
 /// The capture rate and channel count: the profile's (an Opus rate, mono or stereo), refined by
@@ -842,9 +941,16 @@ fn capture_encoder(rate: i32) -> Option<opus::Encoder> {
 /// The capture thread's state for one call.
 struct Capture {
     cfg: AudioCfg,
+    /// The encoder's rate and its 10 ms.
     rate: i32,
     ch: i32,
     frame: i32,
+    /// The PCM's own rate: the encoder's, or twice it (a stepped route at 32 kHz, see stepped::opus_rate_for).
+    prate: i32,
+    /// 32 kHz: the sample before this read's first (stepped::halve_rate).
+    half_last: i32,
+    /// A stepped route: its steps and its look at the phone's call stream.
+    steps: Option<SteppedCap>,
     enc: opus::Encoder,
     ta: Ta,
     pcm: Option<PcmPtr>,
@@ -866,10 +972,68 @@ struct Capture {
 }
 
 impl Capture {
+    /// The capture for one call, its PCM open; None when it can't run (a stepped route: the call ended before the
+    /// route came up, or no set-up worked).
+    fn start(cfg: AudioCfg) -> Option<Self> {
+        let ta = ta()?;
+        let (steps, prate, ch, pcm) = if cfg.stepped {
+            let mut s = SteppedCap::new(cfg, ta);
+            let (prate, pcm) = s.set_up()?;
+            (Some(s), prate, 2, pcm)
+        } else {
+            let (rate, ch) = capture_format(&cfg);
+            (None, rate, ch, None)
+        };
+        let rate = stepped::opus_rate_for(prate);
+        let Some(enc) = capture_encoder(rate) else {
+            release_capture(steps.is_some(), pcm);
+            return None;
+        };
+        let mut cap = Self::new(cfg, ta, enc, (rate, prate, ch));
+        cap.steps = steps;
+        cap.pcm = if cap.steps.is_some() { pcm } else { cap.open() };
+        cap.pcm.is_some().then_some(cap)
+    }
+
+    /// `rates` is the encoder's rate, the PCM's rate and its channels.
+    fn new(cfg: AudioCfg, ta: Ta, enc: opus::Encoder, rates: (i32, i32, i32)) -> Self {
+        let (rate, prate, ch) = rates;
+        Self {
+            cfg,
+            rate,
+            ch,
+            frame: rate / 100,
+            prate,
+            half_last: 0,
+            steps: None,
+            enc,
+            ta,
+            pcm: None,
+            pcmbuf: [0i16; 480 * 2],
+            gathered: [0i16; 480 * 2],
+            have: 0,
+            loss: LOSS_DEFAULT,
+            capped: 0,
+            pkt: [0u8; HDR + MAX_OPUS],
+            tick: 0,
+            t0: crate::platform::now_ns(libc::CLOCK_MONOTONIC),
+            frames: 0,
+            err_log: 0,
+            consecutive_err: 0,
+            clock: crate::protocol::CapClock::default(),
+        }
+    }
+
     fn open(&self) -> Option<PcmPtr> {
         pcm_hold(
             LIVE_CAP,
-            open_pcm(self.cfg.capture_pcm, false, self.rate, self.ch, self.frame),
+            open_pcm(
+                self.cfg.capture_pcm,
+                false,
+                self.prate,
+                self.ch,
+                self.prate / 100,
+            ),
         )
     }
 
@@ -885,7 +1049,7 @@ impl Capture {
             (self.ta.read)(
                 p.0,
                 self.pcmbuf.as_mut_ptr() as *mut c_void,
-                (self.frame * self.ch * 2) as u32,
+                (self.prate / 100 * self.ch * 2) as u32,
             )
         };
         if rc != 0 {
@@ -896,10 +1060,52 @@ impl Capture {
             .clock
             .read(crate::platform::now_ns(libc::CLOCK_MONOTONIC));
         st_umax(|s| &mut s.tot_capms, capms);
+        if self.route_gone() {
+            return true; // set up again at the top of the next step
+        }
+        self.make_mono();
         self.count_level();
         self.gather();
         self.window_log();
         true
+    }
+
+    /// A stepped route, twice a second: the phone's call stream gone, at another rate, or started anew closes our
+    /// streams (the playback side first); the next step takes all the steps again.
+    fn route_gone(&mut self) -> bool {
+        let Some(why) = self.steps.as_mut().and_then(|s| s.look(self.prate)) else {
+            return false;
+        };
+        crate::logw!(
+            "stepped route: the phone's call stream {}: our streams close",
+            why
+        );
+        self.drop_partial();
+        release_capture(true, self.pcm.take());
+        true
+    }
+
+    /// What was gathered for the next packet is lost; the tick goes on so the receiver conceals it.
+    fn drop_partial(&mut self) {
+        self.tick = self.tick.wrapping_add(self.have as u16);
+        self.have = 0;
+    }
+
+    /// The read as mono at the encoder's rate, in place: a stepped route's left channel (both carry the modem's one
+    /// downlink channel), any other stereo mixed down; 32 kHz halved.
+    fn make_mono(&mut self) {
+        let pframe = (self.prate / 100) as usize;
+        if self.steps.is_some() {
+            stepped::take_left(&mut self.pcmbuf, pframe);
+        } else if self.ch == 2 {
+            for i in 0..pframe {
+                self.pcmbuf[i] =
+                    ((self.pcmbuf[2 * i] as i32 + self.pcmbuf[2 * i + 1] as i32) / 2) as i16;
+            }
+        }
+        if pframe == 2 * self.frame as usize {
+            stepped::halve_rate(&mut self.pcmbuf, self.frame as usize, &mut self.half_last);
+        }
     }
 
     /// Keeps the read for its packet; a whole packet (10 or 20 ms, FRAME) is encoded and sent.
@@ -956,8 +1162,12 @@ impl Capture {
         }
     }
 
-    /// The PCM was closed after an error: open it again, giving up after CAP_MAX_ERRORS tries.
+    /// The PCM was closed after an error: open it again, giving up after CAP_MAX_ERRORS tries. A stepped route takes
+    /// all its steps again instead.
     fn reopen(&mut self) -> bool {
+        if self.steps.is_some() {
+            return self.set_up_again();
+        }
         self.pcm = self.open();
         if self.pcm.is_some() {
             return true;
@@ -992,28 +1202,48 @@ impl Capture {
             crate::platform::sleep_ns(100_000_000);
         }
         // That 10 ms (and what was gathered for its packet) is lost; the tick goes on so the receiver conceals it.
-        self.tick = self
-            .tick
-            .wrapping_add((self.have as u32 + CAP_FRAMES_PER_READ) as u16);
-        self.have = 0;
+        self.tick = self.tick.wrapping_add(CAP_FRAMES_PER_READ as u16);
+        self.drop_partial();
         if self.consecutive_err == 1 {
             return true;
         }
-        pcm_release(LIVE_CAP, self.pcm);
+        // A stepped route takes all its steps again, at the top of the next step
+        release_capture(self.steps.is_some(), self.pcm.take());
         crate::platform::sleep_ns(10_000_000);
-        self.pcm = self.open();
+        if self.steps.is_none() {
+            self.pcm = self.open();
+        }
         true
     }
 
-    /// Down-mix stereo to mono in place, then count the read's peak and voiced frames.
+    /// A stepped route set up anew (steps 1 to 3); at another rate, another encoder. False ends the capture.
+    fn set_up_again(&mut self) -> bool {
+        let Some((prate, pcm)) = self.steps.as_mut().and_then(SteppedCap::set_up) else {
+            return false;
+        };
+        let rate = stepped::opus_rate_for(prate);
+        if rate != self.rate {
+            let Some(enc) = capture_encoder(rate) else {
+                release_capture(true, pcm);
+                return false;
+            };
+            self.enc = enc;
+            self.rate = rate;
+            self.frame = rate / 100;
+            self.capped = 0; // follow_cap and follow_loss set the new encoder up again
+            self.loss = LOSS_DEFAULT;
+        }
+        self.prate = prate;
+        self.pcm = pcm;
+        self.consecutive_err = 0;
+        self.half_last = 0;
+        self.clock = crate::protocol::CapClock::default();
+        true
+    }
+
+    /// Count the read's peak and voiced frames (the read is mono by now).
     fn count_level(&mut self) {
         let n = self.frame as usize;
-        if self.ch == 2 {
-            for i in 0..n {
-                self.pcmbuf[i] =
-                    ((self.pcmbuf[2 * i] as i32 + self.pcmbuf[2 * i + 1] as i32) / 2) as i16;
-            }
-        }
         let rpeak = self.pcmbuf[..n]
             .iter()
             .map(|&s| (s as i32).abs())
@@ -1077,52 +1307,24 @@ impl Capture {
 
 fn playback_main() {
     set_realtime("playback");
-    let cfg = cfg();
-    let want = if opus_rate_ok(cfg.inject_rate) {
-        cfg.inject_rate
-    } else {
-        DEC_RATE
-    };
-    if want != cfg.inject_rate {
-        crate::logw!(
-            "inject rate {} isn't an Opus rate: playing at {}",
-            cfg.inject_rate,
-            want
-        );
-    }
-    let (drate, ich) = inject_format(&cfg, want);
-    let Some(dec) = opus::Decoder::new(drate, 1) else {
+    play_call(cfg());
+    STEP.set_play_open(false); // whatever ended the playback, the capture side need not wait for it
+}
+
+fn play_call(cfg: AudioCfg) {
+    let Some(ta) = ta() else {
         return;
     };
     let base = PLAY_PERIOD.load(Ordering::Relaxed);
-    let mut pb = Playback {
-        cfg,
-        want,
-        drate,
-        ich,
-        dframe: drate / 100,
-        dec,
-        base,
-        period: base * drate / 48000,
-        periods: 2,
-        pcm: None,
-        mono: [0i16; 480],
-        held: [0i16; 480 * playout::MAX_TICKS as usize],
-        out: [0i16; 480 * 2],
-        pkt: [0u8; MAX_PACKET],
-        win_frames: 0,
-        slow_windows: 0,
-        win_t0: 0,
-        werr_log: 0,
+    let started = if cfg.stepped {
+        Playback::start_stepped(cfg, base)
+    } else {
+        Playback::start_plain(cfg, base)
     };
-    if !pb.first_open() {
+    let Some(mut pb) = started else {
         return;
-    }
+    };
     jb_reset();
-    let Some(ta) = ta() else {
-        pcm_release(LIVE_PLAY, pb.pcm);
-        return;
-    };
     pb.win_t0 = crate::platform::now_ns(libc::CLOCK_MONOTONIC);
     while CALL_RUNNING.load(Ordering::Relaxed) {
         if !pb.step(&ta) {
@@ -1130,6 +1332,53 @@ fn playback_main() {
         }
     }
     pcm_release(LIVE_PLAY, pb.pcm);
+}
+
+/// A stepped route's playback side as stepped::play_open sees it: our stream's playback PCM at the route's rate.
+struct Speaker {
+    device: i32,
+    base: i32,
+    periods: u32,
+    pcm: Option<PcmPtr>,
+}
+
+impl PlayPort for Speaker {
+    fn running(&self) -> bool {
+        CALL_RUNNING.load(Ordering::Relaxed)
+    }
+
+    fn open_playback(&mut self, rate: i32) -> bool {
+        self.pcm = open_pcm_n(
+            self.device,
+            true,
+            rate,
+            2,
+            self.base * rate / 48000,
+            self.periods,
+        );
+        self.pcm.is_some()
+    }
+
+    fn close_playback(&mut self) {
+        pcm_release(LIVE_PLAY, self.pcm.take());
+    }
+
+    fn sleep_ms(&mut self, ms: u64) {
+        crate::platform::sleep_ns(ms as i64 * 1_000_000);
+    }
+}
+
+/// Step 4: the playback PCM once the capture side has the route up: its rate, its set-up and the PCM (held for the
+/// playback); None when the call ended.
+fn speaker_open(device: i32, base: i32, periods: u32) -> Option<(i32, u32, Option<PcmPtr>)> {
+    let mut sp = Speaker {
+        device,
+        base,
+        periods,
+        pcm: None,
+    };
+    let (prate, gen) = stepped::play_open(&mut sp, &STEP)?;
+    Some((prate, gen, pcm_hold(LIVE_PLAY, sp.pcm.take())))
 }
 
 /// The inject rate and channel count: `want`, refined by what the PCM accepts now, then forced
@@ -1182,16 +1431,111 @@ struct Playback {
     slow_windows: u32,
     win_t0: i64,
     werr_log: i64,
+    /// The PCM's own rate: the decoder's, or twice it (a stepped route at 32 kHz, see stepped::opus_rate_for).
+    prate: i32,
+    /// A stepped route: the set-up the PCM was opened for.
+    stepped: Option<u32>,
+    /// 32 kHz: the sample before this frame's first (stepped::double_rate).
+    up_prev: i16,
 }
 
 impl Playback {
+    /// `rates` is the decoder's rate, the PCM's rate and its channels.
+    fn new(cfg: AudioCfg, base: i32, rates: (i32, i32, i32)) -> Option<Self> {
+        let (drate, prate, ich) = rates;
+        let dec = opus::Decoder::new(drate, 1)?;
+        Some(Self {
+            cfg,
+            want: drate,
+            drate,
+            ich,
+            dframe: drate / 100,
+            dec,
+            base,
+            period: base * prate / 48000,
+            periods: 2,
+            pcm: None,
+            mono: [0i16; 480],
+            held: [0i16; 480 * playout::MAX_TICKS as usize],
+            out: [0i16; 480 * 2],
+            pkt: [0u8; MAX_PACKET],
+            win_frames: 0,
+            slow_windows: 0,
+            win_t0: 0,
+            werr_log: 0,
+            prate,
+            stepped: None,
+            up_prev: 0,
+        })
+    }
+
+    /// The profile's inject PCM, at the rate it accepts.
+    fn start_plain(cfg: AudioCfg, base: i32) -> Option<Self> {
+        let want = if opus_rate_ok(cfg.inject_rate) {
+            cfg.inject_rate
+        } else {
+            DEC_RATE
+        };
+        if want != cfg.inject_rate {
+            crate::logw!(
+                "inject rate {} isn't an Opus rate: playing at {}",
+                cfg.inject_rate,
+                want
+            );
+        }
+        let (drate, ich) = inject_format(&cfg, want);
+        let mut pb = Self::new(cfg, base, (drate, drate, ich))?;
+        pb.want = want;
+        pb.first_open().then_some(pb)
+    }
+
+    /// A stepped route's playback side, once the capture side has the route up.
+    fn start_stepped(cfg: AudioCfg, base: i32) -> Option<Self> {
+        let (prate, gen, pcm) = speaker_open(cfg.inject_pcm, base, 2)?;
+        let Some(mut pb) = Self::new(cfg, base, (stepped::opus_rate_for(prate), prate, 2)) else {
+            pcm_release(LIVE_PLAY, pcm);
+            return None;
+        };
+        pb.pcm = pcm;
+        pb.stepped = Some(gen);
+        Some(pb)
+    }
+
+    /// A stepped route the capture side took down or set up anew: this side closes first and comes back with the next
+    /// set-up, at its rate. False when the call ended.
+    fn follow_route(&mut self) -> bool {
+        pcm_release(LIVE_PLAY, self.pcm.take());
+        STEP.set_play_open(false);
+        let Some((prate, gen, pcm)) = speaker_open(self.cfg.inject_pcm, self.base, self.periods)
+        else {
+            return false;
+        };
+        let drate = stepped::opus_rate_for(prate);
+        if drate != self.drate {
+            let Some(dec) = opus::Decoder::new(drate, 1) else {
+                pcm_release(LIVE_PLAY, pcm);
+                return false;
+            };
+            self.dec = dec;
+            self.drate = drate;
+            self.dframe = drate / 100;
+        }
+        self.pcm = pcm;
+        self.prate = prate;
+        self.stepped = Some(gen);
+        self.period = self.base * prate / 48000;
+        self.up_prev = 0;
+        jb_reset(); // what was queued meanwhile is stale
+        true
+    }
+
     fn open(&self, period: i32, periods: u32) -> Option<PcmPtr> {
         pcm_hold(
             LIVE_PLAY,
             open_pcm_n(
                 self.cfg.inject_pcm,
                 true,
-                self.drate,
+                self.prate,
                 self.ich,
                 period,
                 periods,
@@ -1204,7 +1548,7 @@ impl Playback {
     fn first_open(&mut self) -> bool {
         self.pcm = pcm_hold(
             LIVE_PLAY,
-            open_pcm(self.cfg.inject_pcm, true, self.drate, self.ich, self.period),
+            open_pcm(self.cfg.inject_pcm, true, self.prate, self.ich, self.period),
         );
         let mut tries: u32 = 1;
         while self.pcm.is_none() && CALL_RUNNING.load(Ordering::Relaxed) {
@@ -1237,6 +1581,7 @@ impl Playback {
         if let Some(d2) = opus::Decoder::new(r2, 1) {
             self.dec = d2;
             self.drate = r2;
+            self.prate = r2;
             self.ich = c2;
             self.dframe = r2 / 100;
             self.period = self.base * r2 / 48000;
@@ -1245,6 +1590,10 @@ impl Playback {
 
     /// One 10 ms frame. False ends the playback for this call.
     fn step(&mut self, ta: &Ta) -> bool {
+        let gone = self.stepped.is_some_and(|gen| !STEP.current(gen));
+        if gone && !self.follow_route() {
+            return false;
+        }
         if !self.retune() {
             return false;
         }
@@ -1273,7 +1622,7 @@ impl Playback {
         }
         pcm_release(LIVE_PLAY, self.pcm);
         self.base = tuned;
-        self.period = tuned * self.drate / 48000;
+        self.period = tuned * self.prate / 48000;
         self.pcm = self.open(self.period, self.periods);
         crate::logi!(
             "inject PCM reopened with {}-frame periods: {}",
@@ -1285,10 +1634,10 @@ impl Playback {
         }
         PLAY_PERIOD.store(480, Ordering::Relaxed);
         self.base = 480;
-        self.period = self.dframe;
+        self.period = self.prate / 100;
         self.pcm = pcm_hold(
             LIVE_PLAY,
-            open_pcm(self.cfg.inject_pcm, true, self.drate, self.ich, self.dframe),
+            open_pcm(self.cfg.inject_pcm, true, self.prate, self.ich, self.period),
         );
         self.pcm.is_some()
     }
@@ -1339,10 +1688,14 @@ impl Playback {
         d
     }
 
-    /// Write `samples` of `mono` (duplicated for a stereo PCM); a failed write re-prepares it.
+    /// Write `samples` of `mono` (duplicated for a stereo PCM, doubled for a PCM at twice the decoder's rate); a failed
+    /// write re-prepares it.
     fn write(&mut self, ta: &Ta, p: PcmPtr, samples: i32) {
         let n = samples as usize;
-        let rc = if self.ich == 2 {
+        let rc = if self.prate == 2 * self.drate {
+            stepped::double_rate(&self.mono[..n], &mut self.out[..4 * n], &mut self.up_prev);
+            unsafe { (ta.write)(p.0, self.out.as_ptr() as *const c_void, (n * 4 * 2) as u32) }
+        } else if self.ich == 2 {
             for i in 0..n {
                 self.out[2 * i] = self.mono[i];
                 self.out[2 * i + 1] = self.mono[i];
@@ -1418,6 +1771,14 @@ static PLAY_HANDLE: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None
 
 pub fn init(allowed_uid: i32) {
     ALLOWED_UID.store(allowed_uid, Ordering::Relaxed);
+    let fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
+    if fd < 0 {
+        crate::loge!(
+            "eventfd: {} (no stepped routes)",
+            std::io::Error::last_os_error()
+        );
+    }
+    STEP.set_fds(fd, fd);
     match std::thread::Builder::new()
         .name("audio-io".into())
         .spawn(io_main)
@@ -1517,7 +1878,27 @@ pub fn totals() -> String {
         caperr: s.tot_caperr,
         fec: s.tot_fec,
         late: s.tot_late,
+        stepped: lock(&CFG).stepped.then(|| STEP.totals()),
     })
+}
+
+/// The fd the main loop polls for a stepped route's steps (-1: none).
+pub fn step_fd() -> RawFd {
+    STEP.poll_fd()
+}
+
+/// Main loop: the selector item the capture thread asks for, if any; a step fd that could not be read is logged.
+pub fn step_take() -> Option<u8> {
+    let (want, drained) = STEP.take();
+    if let Err(e) = drained {
+        crate::loge!("step fd: {}", e);
+    }
+    want
+}
+
+/// Main loop: the answer to the step asked.
+pub fn step_done(ok: bool) {
+    STEP.done(ok);
 }
 
 pub fn call_begin(cfg: AudioCfg) {
@@ -1545,6 +1926,7 @@ pub fn call_begin(cfg: AudioCfg) {
     *lock(&CFG) = cfg;
     LOSS.store(LOSS_DEFAULT, Ordering::Relaxed); // a new call starts without the phone's report
     jb_reset();
+    STEP.begin();
     CALL_RUNNING.store(true, Ordering::Relaxed);
     let cap = std::thread::Builder::new()
         .name("audio-cap".into())
@@ -1568,6 +1950,7 @@ pub fn call_end() {
         return;
     }
     CALL_RUNNING.store(false, Ordering::Relaxed);
+    STEP.end(); // a thread waiting for a step, or for the route to come up, returns now
     pcm_wake_all();
     let cap = lock(&CAP_HANDLE).take();
     if let Some(h) = cap {

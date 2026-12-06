@@ -7,7 +7,7 @@
 use std::mem::size_of;
 use std::os::unix::io::RawFd;
 
-use libc::{c_long, c_ulong};
+use libc::{c_int, c_long, c_ulong};
 
 pub const ELEM_ID_NAME_MAXLEN: usize = 44;
 pub const ELEM_IFACE_MIXER: u32 = 2;
@@ -287,6 +287,79 @@ pub fn pcm_held(ctl: RawFd, device: i32) -> Option<bool> {
         return None;
     }
     Some(info.subdevices_avail < info.subdevices_count)
+}
+
+/// `struct snd_pcm_status` of the kernel's sound/asound.h.
+#[repr(C)]
+pub struct PcmStatus {
+    pub state: c_int,
+    pub trigger_tstamp: libc::timespec,
+    pub tstamp: libc::timespec,
+    pub appl_ptr: libc::c_ulong,
+    pub hw_ptr: libc::c_ulong,
+    pub delay: libc::c_long,
+    pub avail: libc::c_ulong,
+    pub avail_max: libc::c_ulong,
+    pub overrange: libc::c_ulong,
+    pub suspended_state: c_int,
+    pub audio_tstamp_data: u32,
+    pub audio_tstamp: libc::timespec,
+    pub driver_tstamp: libc::timespec,
+    pub audio_tstamp_accuracy: u32,
+    pub reserved: [u8; 52 - 2 * size_of::<libc::timespec>()],
+}
+
+pub const PCM_STATUS: c_ulong = ioc(IOC_READ, b'A' as u32, 0x20, size_of::<PcmStatus>());
+const PCM_STATE_PREPARED: c_int = 2;
+const PCM_STATE_RUNNING: c_int = 3;
+const PCM_STATE_PAUSED: c_int = 6;
+
+// Measured against the NDK's sound/asound.h on both Android targets (_Static_assert on sizeof, the offset of
+// trigger_tstamp and SNDRV_PCM_IOCTL_STATUS). A wrong size changes the ioctl's number: ENOTTY, which reads as "cannot
+// be asked" and so never shows up as an error.
+const _: () = {
+    if size_of::<usize>() == 8 {
+        assert!(size_of::<PcmStatus>() == 152);
+        assert!(std::mem::offset_of!(PcmStatus, trigger_tstamp) == 8);
+        assert!(PCM_STATUS == 0x8098_4120);
+    } else {
+        assert!(size_of::<PcmStatus>() == 108);
+        assert!(std::mem::offset_of!(PcmStatus, trigger_tstamp) == 4);
+        assert!(PCM_STATUS == 0x806c_4120);
+    }
+};
+
+/// A PCM's playback side that someone else has open, asked through itself: ALSA lets a second opener join an open
+/// stream (O_APPEND: no driver call is made for it, at the open or at the close) and ask for its status. Whether it is
+/// set up (prepared, running, xrun, draining or paused) and, while it runs, the time of its start in ns (else 0);
+/// `Some((false, 0))` when nobody has it open (EBADFD), None when it can't be asked this way.
+pub fn pcm_attach(card: i32, device: i32) -> Option<(bool, i64)> {
+    let path = std::ffi::CString::new(format!("/dev/snd/pcmC{}D{}p", card, device)).ok()?;
+    let fd = unsafe {
+        libc::open(
+            path.as_ptr(),
+            libc::O_RDWR | libc::O_APPEND | libc::O_NONBLOCK | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        let errno = std::io::Error::last_os_error().raw_os_error();
+        return (errno == Some(libc::EBADFD)).then_some((false, 0));
+    }
+    let mut st: PcmStatus = unsafe { std::mem::zeroed() };
+    let r = ioctl_ptr(fd, PCM_STATUS, &mut st);
+    unsafe { libc::close(fd) };
+    if r < 0 {
+        return None;
+    }
+    let started = if st.state == PCM_STATE_RUNNING {
+        st.trigger_tstamp.tv_sec as i64 * 1_000_000_000 + st.trigger_tstamp.tv_nsec as i64
+    } else {
+        0
+    };
+    Some((
+        (PCM_STATE_PREPARED..=PCM_STATE_PAUSED).contains(&st.state),
+        started,
+    ))
 }
 
 pub const fn eviocgname(len: usize) -> c_ulong {

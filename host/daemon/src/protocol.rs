@@ -204,6 +204,11 @@ pub fn learned_held(want: &[i64], first: Option<&[i64]>, second: Option<&[i64]>)
     }
 }
 
+/// The rates Opus runs at.
+pub fn opus_rate_ok(rate: i32) -> bool {
+    matches!(rate, 8000 | 12000 | 16000 | 24000 | 48000)
+}
+
 /// "SET watch <ms>": how often a call's held controls are read back, for a driver that tells of no change to its
 /// controls. 0 or less: never (control events only); under 50 ms is 50, so the main loop never spins on it.
 pub fn watch_ms(ms: i32) -> i32 {
@@ -562,14 +567,21 @@ pub struct CallTotals {
     pub fec: u32,
     /// Client packets that came after their tick was played.
     pub late: u32,
+    /// A stepped route: its set-ups this call (0: the phone's own call stream never came up, or no set-up worked) and
+    /// the rate of the last one. None for every other route.
+    pub stepped: Option<(u32, i32)>,
 }
 
 pub fn call_totals_line(t: &CallTotals) -> String {
-    format!(
+    let line = format!(
         "cap={} voiced={} sent={} played={} peak={} txdrop={} noclient={} recv={} plc={} starved={} live={} capms={} caperr={} fec={} late={}",
         t.cap, t.voiced, t.sent, t.played, t.peak, t.txdrop, t.noclient, t.recv, t.plc, t.starved, t.live, t.capms,
         t.caperr, t.fec, t.late
-    )
+    );
+    match t.stepped {
+        Some((steps, vrate)) => format!("{line} steps={steps} vrate={vrate}"),
+        None => line,
+    }
 }
 
 /// The capture against the clock. A voice path that hands over less than real time loses caller audio before
@@ -1170,11 +1182,28 @@ mod tests {
             caperr: 2,
             fec: 9,
             late: 4,
+            stepped: None,
         };
         assert_eq!(
             call_totals_line(&t),
             "cap=1200 voiced=800 sent=1190 played=1195 peak=21000 txdrop=3 noclient=7 recv=1180 plc=12 starved=5 live=1150 capms=14100 caperr=2 fec=9 late=4"
         );
+    }
+
+    /// A stepped route adds its set-ups and the call stream's rate at the end; a call whose stream never came up
+    /// says 0 set-ups.
+    #[test]
+    fn a_stepped_routes_totals_end_with_its_set_ups_and_rate() {
+        let t = CallTotals {
+            stepped: Some((2, 32000)),
+            ..CallTotals::default()
+        };
+        assert!(call_totals_line(&t).ends_with(" late=0 steps=2 vrate=32000"));
+        let t = CallTotals {
+            stepped: Some((0, 0)),
+            ..CallTotals::default()
+        };
+        assert!(call_totals_line(&t).ends_with(" late=0 steps=0 vrate=0"));
     }
 
     #[test]

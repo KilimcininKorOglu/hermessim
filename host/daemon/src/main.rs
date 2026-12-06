@@ -45,6 +45,7 @@ mod mixer;
 mod opus;
 mod playout;
 mod protocol;
+mod stepped;
 
 #[cfg(not(target_os = "android"))]
 fn main() {
@@ -685,7 +686,9 @@ mod daemon {
     }
 
     const GONE: libc::c_short = libc::POLLERR | libc::POLLHUP | libc::POLLNVAL;
-    type PollSet = [libc::pollfd; 5 + BOX_MAX_KEYDEVS];
+    /// The main loop's own descriptors, ahead of the key devices.
+    const FIXED_FDS: usize = 6;
+    type PollSet = [libc::pollfd; FIXED_FDS + BOX_MAX_KEYDEVS];
 
     /// The daemon's main-loop state.
     struct Daemon {
@@ -704,9 +707,9 @@ mod daemon {
     }
 
     impl Daemon {
-        /// Listener, mixer, conns and key devices, in the main loop's fixed slots.
+        /// Listener, mixer, conns, a stepped route's steps and key devices, in the main loop's fixed slots.
         fn poll_set(&self) -> (PollSet, usize) {
-            let mut fds = [pollfd(-1, 0); 5 + BOX_MAX_KEYDEVS];
+            let mut fds = [pollfd(-1, 0); FIXED_FDS + BOX_MAX_KEYDEVS];
             let conn_events =
                 |c: &Conn| libc::POLLIN | if c.out_used > 0 { libc::POLLOUT } else { 0 };
             fds[0] = pollfd(self.ls, libc::POLLIN);
@@ -714,8 +717,9 @@ mod daemon {
             fds[2] = pollfd(self.conns[0].fd, conn_events(&self.conns[0]));
             fds[3] = pollfd(self.uev, libc::POLLIN);
             fds[4] = pollfd(self.conns[1].fd, conn_events(&self.conns[1]));
+            fds[5] = pollfd(crate::audio::step_fd(), libc::POLLIN);
             let nk = self.boxm.key_count() as usize;
-            for (k, slot) in fds[5..5 + nk].iter_mut().enumerate() {
+            for (k, slot) in fds[FIXED_FDS..FIXED_FDS + nk].iter_mut().enumerate() {
                 *slot = pollfd(self.boxm.key_fd(k), libc::POLLIN);
             }
             (fds, nk)
@@ -792,14 +796,19 @@ mod daemon {
         fn dispatch(&mut self, fds: &PollSet, nk: usize) -> Option<i32> {
             if fds[1].revents & GONE != 0 {
                 crate::loge!("sound card gone: restarting");
+                // The call's audio threads read the mixer (a stepped route's looks): they end before it closes
+                crate::audio::call_end();
                 unsafe { libc::close(self.mixer.ctl) };
                 self.mixer.ctl = -1;
                 return Some(3);
             }
             for k in 0..nk {
-                if fds[5 + k].revents & GONE != 0 {
+                if fds[FIXED_FDS + k].revents & GONE != 0 {
                     self.boxm.key_drop(k);
                 }
+            }
+            if fds[5].revents & libc::POLLIN != 0 {
+                self.mixer.on_step(); // first: the capture thread waits for this answer
             }
             if fds[1].revents & libc::POLLIN != 0 {
                 self.mixer.drain_ctl_events();
@@ -819,7 +828,8 @@ mod daemon {
         fn key_events(&mut self, fds: &PollSet, nk: usize) {
             for k in 0..nk {
                 let kfd = self.boxm.key_fd(k);
-                if fds[5 + k].revents & libc::POLLIN != 0 && kfd >= 0 && kfd == fds[5 + k].fd {
+                let slot = &fds[FIXED_FDS + k];
+                if slot.revents & libc::POLLIN != 0 && kfd >= 0 && kfd == slot.fd {
                     self.boxm.key_event(kfd);
                 }
             }
@@ -973,8 +983,14 @@ mod daemon {
                 tv_sec: (wait_ms / 1000) as libc::time_t,
                 tv_nsec: ((wait_ms % 1000) * 1_000_000) as libc::c_long,
             };
-            let pr =
-                unsafe { libc::ppoll(fds.as_mut_ptr(), (5 + nk) as libc::nfds_t, &to, waitmask) };
+            let pr = unsafe {
+                libc::ppoll(
+                    fds.as_mut_ptr(),
+                    (FIXED_FDS + nk) as libc::nfds_t,
+                    &to,
+                    waitmask,
+                )
+            };
             if pr < 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
                 crate::loge!("poll: {}", crate::platform::errstr());
                 break;
