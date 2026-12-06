@@ -87,6 +87,7 @@ object PairWatch {
                         val text = "bond ${bondName(before)} -> ${bondName(now)}${if (why.isEmpty()) "" else " ($why)"}"
                         note(mac, text)
                         Log.i(TAG, "pairing: ${who(mac)} $text")
+                        if (Relay.started() && droppedByAndroid(before, now, mac, Relay.clientMac())) bondLost(why)
                     }
                     BluetoothDevice.ACTION_ACL_CONNECTED -> note(mac, "radio link up${transportName(i).ifEmpty { d?.let { " (${typeName(it)})" }.orEmpty() }}")
                     BluetoothDevice.ACTION_ACL_DISCONNECTED -> note(mac, "radio link down${transportName(i)}")
@@ -182,6 +183,41 @@ object PairWatch {
     /** Whether a report may go at [now] (elapsed ms) when the last one went at [last] (0 = none yet). Pure. */
     internal fun gapPassed(last: Long, now: Long): Boolean = last == 0L || now - last >= REPORT_GAP_MS
     private const val REPORT_GAP_MS = 10 * 60_000L
+
+    @Volatile private var lostSent = 0L                // when the last dropped bond was reported (elapsed ms), 0 = none yet
+
+    /**
+     * Whether a bond change from [before] to [now] of the phone at [mac] is Android dropping the paired phone's bond
+     * by itself. [clientMac]: the paired phone's address, null when none is paired. An Unpair or a retirement clears
+     * that address before it removes the bond, so a bond that goes while the address is still ours went by the
+     * phone's own Bluetooth software. Pure (PairWatchBondLostTest).
+     */
+    internal fun droppedByAndroid(before: Int, now: Int, mac: String?, clientMac: String?): Boolean =
+        before == BluetoothDevice.BOND_BONDED && now == BluetoothDevice.BOND_NONE && mac != null && mac == clientMac
+
+    /**
+     * Android dropped the paired phone's bond ([droppedByAndroid]): the phone can't use the link again until its owner
+     * pairs anew, and nothing told us why. A Doov R70 lost its iPhone's bond at the host's update and again when the
+     * iPhone was restarted, and the reports held the host's side only from minutes later. Reported at once, at most one
+     * in ten minutes, with the last ten minutes' steps and what the Bluetooth software logged around it.
+     */
+    private fun bondLost(why: String) {
+        Log.w(TAG, "pairing: the paired phone's bond was dropped by Android${if (why.isEmpty()) "" else " ($why)"}")
+        Thread {
+            if (!lostDue()) return@Thread
+            Thread.sleep(1500)                                   // what follows the drop belongs in the record too
+            val detail = JSONObject().put("what", "by android").put("why", why)
+            fill(detail)
+            Diag.event("bond_lost", detail, force = true)
+        }.apply { isDaemon = true; name = "bond-lost" }.start()
+    }
+
+    @Synchronized private fun lostDue(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (!gapPassed(lostSent, now)) return false
+        lostSent = now
+        return true
+    }
 
     /** The steps and the chip's record into [detail]. Blocks for the Bluetooth dump (a few seconds); not in a call. */
     private fun fill(detail: JSONObject) {

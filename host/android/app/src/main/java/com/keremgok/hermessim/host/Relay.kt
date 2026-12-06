@@ -344,6 +344,9 @@ object Relay {
     /** [start] ran in this process (Retire can run from a host whose service never came up). */
     fun started(): Boolean = ::app.isInitialized
 
+    /** The paired phone's Bluetooth address as it was when it paired, null when none is paired. */
+    fun clientMac(): String? = if (pinned() != null) prefs().getString("client_mac", null) else null
+
     /** The internet link went up or down: the phone's Host tab shows it. */
     fun remoteChanged() { if (started()) touch(StateBook.REMOTE) }
 
@@ -990,7 +993,9 @@ object Relay {
             .put("bond", bond).put("subscribed", subscribed).put("dropped_once", d.address in droppedOnce)
             // Whether our service moved in the table since this phone last used it, and what was tried
             .put("place", ble.serviceHandle).put("place_at_hello", ble.handleAtHello)
-            .put("tried", silentSteps[d.address]?.first?.wire ?: "nothing"))
+            .put("tried", silentSteps[d.address]?.first?.wire ?: "nothing")
+            // What Android said of this phone's links and bond in the last ten minutes
+            .put("steps", org.json.JSONArray(PairWatch.steps())))
     }
 
     private fun serving(d: BluetoothDevice): Boolean = links[d.address]?.channel?.serving == true
