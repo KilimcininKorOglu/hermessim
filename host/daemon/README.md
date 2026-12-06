@@ -73,20 +73,20 @@ and prints each reply.
 | `src/mixer.rs` | managed controls, call routing, safe mode, call originals, inventory |
 | `src/audio.rs` | Opus pump, capture/playback, audio client socket |
 | `src/playout.rs` | the playout rule, with host-side tests against `vectors/playout.txt` (a copy of the protocol's vector) |
+| `src/stepped.rs` | the stepped call route (MediaTek's older audio driver): its decisions, steps and thread hand-over, with host-side tests against a model of that driver |
 | `src/boxmode.rs` | box mode, battery care, netblock, keys, uevent, log capture |
 | `src/protocol.rs` | pure helpers with host-side tests: C number parsing, reply and log line formats, scripts, validation |
 | `src/opus.rs` | libopus FFI |
 | `src/platform.rs` | Android logging and small libc helpers |
-| `vendor/opus` | vendored libopus 1.5.2 (BSD), built by `build.rs` |
+| `vendor/opus` | vendored libopus (BSD), built by `build.rs` |
 
 ## Build
 
-Requirements: Rust, the Android NDK (27.x used by the host module), CMake and a C compiler
-from the NDK.
+Requirements: Rust, the Android NDK, CMake and a C compiler from the NDK.
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi
-export ANDROID_NDK_HOME=/opt/homebrew/share/android-commandlinetools/ndk/27.1.12297006
+export ANDROID_NDK_HOME="$(ls -d /opt/homebrew/share/android-commandlinetools/ndk/* | tail -1)"
 export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin:$PATH"
 
 cargo build --release --target aarch64-linux-android
