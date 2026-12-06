@@ -63,6 +63,7 @@ PY
 # The tests come before anything is built or published: a red commit must not reach hosts over the air.
 (cd "$HERE/android" && ./gradlew -q testDebugUnitTest)
 (cd "$HERE/daemon" && cargo test --color never)
+sh "$HERE/magisk/test-customize.sh"
 "$HERE/daemon/build.sh"
 "$HERE/magisk/pack-embed.sh"
 (cd "$HERE/android" && ./gradlew -q assembleRelease)
