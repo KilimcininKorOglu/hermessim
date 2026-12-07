@@ -268,12 +268,17 @@ object HciRing {
         val t0 = maxOf(recs.first().t, t1 - WINDOW_US)
         if (t1 <= t0) return null
         val w = Window(h, t0, t1, ahead(recs, h))
+        fill(w, recs, h)
+        return w.result()
+    }
+
+    /** Gives [w] link [h]'s sent reports and data packets. */
+    private fun fill(w: Window, recs: List<Rec>, h: Int) {
         for (r in recs) {
             // In the record's own order: a packet and its report can carry the same time
             reported(r, h).let { if (it > 0) w.report(r.t, it) }
             if (r.kind == 2 && r.d.size >= 4 && r.handle == h) w.data(r)
         }
-        return w.result()
     }
 
     /**
