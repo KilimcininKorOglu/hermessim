@@ -9,14 +9,18 @@ import org.junit.Test
 
 /** Which support table row is this phone (Compat.modelRow), and how the chip is named (Compat.socName). */
 class CompatTest {
-    private fun row(name: String, models: List<String>, devices: List<String>) =
-        JSONObject().put("name", name).put("models", JSONArray(models)).put("devices", JSONArray(devices))
+    private fun row(
+        name: String,
+        models: List<String>,
+        devices: List<String>,
+    ) = JSONObject().put("name", name).put("models", JSONArray(models)).put("devices", JSONArray(devices))
 
-    private val table = listOf(
-        row("Redmi Note 9 Pro", listOf("Redmi Note 9 Pro"), listOf("joyeuse")),
-        row("Redmi Note 9S / Note 9 Pro (India)", listOf("Redmi Note 9S", "Redmi Note 9 Pro"), listOf("curtana")),
-        row("Redmi Note 9 Pro 5G", listOf("Redmi Note 9 Pro"), listOf("gauguin")),
-    )
+    private val table =
+        listOf(
+            row("Redmi Note 9 Pro", listOf("Redmi Note 9 Pro"), listOf("joyeuse")),
+            row("Redmi Note 9S / Note 9 Pro (India)", listOf("Redmi Note 9S", "Redmi Note 9 Pro"), listOf("curtana")),
+            row("Redmi Note 9 Pro 5G", listOf("Redmi Note 9 Pro"), listOf("gauguin")),
+        )
 
     @Test fun aSharedModelNameIsToldApartByTheCodename() {
         assertEquals("Redmi Note 9S / Note 9 Pro (India)", Compat.modelRow(table, "Redmi Note 9 Pro", "curtana")?.optString("name"))
@@ -30,20 +34,38 @@ class CompatTest {
         assertNull(Compat.modelRow(table, "Pixel 8", "shiba"))
     }
 
-    private fun phone(name: String, tier: String, models: List<String>, devices: List<String>, note: String? = null) =
-        row(name, models, devices).put("tier", tier).also { if (note != null) it.put("note", note) }
+    private fun phone(
+        name: String,
+        tier: String,
+        models: List<String>,
+        devices: List<String>,
+        note: String? = null,
+    ) = row(name, models, devices).put("tier", tier).also { if (note != null) it.put("note", note) }
 
-    private fun makerRule(vararg makers: String, reason: String) =
-        JSONObject().put("manufacturers", JSONArray(makers.toList())).put("tier", "unsupported").put("reason", reason)
+    private fun makerRule(
+        vararg makers: String,
+        reason: String,
+    ) = JSONObject().put("manufacturers", JSONArray(makers.toList())).put("tier", "unsupported").put("reason", reason)
 
-    private fun table(rules: List<JSONObject> = emptyList(), phones: List<JSONObject> = emptyList()) =
-        JSONObject().put("rules", JSONArray(rules)).put("phones", JSONArray(phones))
+    private fun table(
+        rules: List<JSONObject> = emptyList(),
+        phones: List<JSONObject> = emptyList(),
+    ) = JSONObject().put("rules", JSONArray(rules)).put("phones", JSONArray(phones))
 
-    private fun me(maker: String, model: String, device: String = "dev", sdk: Int = 34, platforms: Set<String> = emptySet()) =
-        Compat.Me(maker, model, device, sdk, platforms)
+    private fun me(
+        maker: String,
+        model: String,
+        device: String = "dev",
+        sdk: Int = 34,
+        platforms: Set<String> = emptySet(),
+    ) = Compat.Me(maker, model, device, sdk, platforms)
 
     @Test fun aMakerRuleDecidesBeforeAnyPhoneRow() {
-        val t = table(listOf(makerRule("hmd global", "hmd", "nokia", reason = "No unlock")), listOf(phone("Nokia 6.1", "verified", listOf("TA-1043"), listOf("PL2"))))
+        val t =
+            table(
+                listOf(makerRule("hmd global", "hmd", "nokia", reason = "No unlock")),
+                listOf(phone("Nokia 6.1", "verified", listOf("TA-1043"), listOf("PL2"))),
+            )
         val v = Compat.evaluate(t, me("HMD Global", "TA-1043", "PL2"))
         assertEquals(Compat.Tier.UNSUPPORTED, v.tier)
         assertEquals("No unlock", v.note)
@@ -63,7 +85,13 @@ class CompatTest {
     }
 
     @Test fun aModelRegexRuleHitsOnlyTheModelsItNamesAndOnlyForItsMakers() {
-        val us = JSONObject().put("manufacturers", JSONArray(listOf("samsung"))).put("model_regex", "^SM-[A-Z][0-9]{3,4}[A-Z]?(U|U1|W)$").put("reason", "US model")
+        val us =
+            JSONObject()
+                .put(
+                    "manufacturers",
+                    JSONArray(listOf("samsung")),
+                ).put("model_regex", "^SM-[A-Z][0-9]{3,4}[A-Z]?(U|U1|W)$")
+                .put("reason", "US model")
         val t = table(listOf(us))
         assertEquals(Compat.Tier.UNSUPPORTED, Compat.evaluate(t, me("samsung", "SM-G781U")).tier)
         assertEquals(Compat.Tier.UNKNOWN, Compat.evaluate(t, me("samsung", "SM-G781B")).tier)
@@ -82,7 +110,14 @@ class CompatTest {
     }
 
     @Test fun theExactModelRowBeatsTheSharedCodename() {
-        val t = table(phones = listOf(phone("S20 FE", "verified", listOf("SM-G780F"), listOf("r8q")), phone("S20 FE 5G", "experimental", listOf("SM-G781B"), listOf("r8q"))))
+        val t =
+            table(
+                phones =
+                    listOf(
+                        phone("S20 FE", "verified", listOf("SM-G780F"), listOf("r8q")),
+                        phone("S20 FE 5G", "experimental", listOf("SM-G781B"), listOf("r8q")),
+                    ),
+            )
         val v = Compat.evaluate(t, me("samsung", "SM-G781B", "r8q"))
         assertEquals("S20 FE 5G", v.name)
         assertEquals(Compat.Tier.EXPERIMENTAL, v.tier)
@@ -96,18 +131,35 @@ class CompatTest {
     }
 
     @Test fun anUnsupportedRowWithoutANoteTellsTheMakerRulesReason() {
-        val t = table(listOf(makerRule("lg", reason = "LG locks it")), listOf(phone("G8", "unsupported", listOf("LM-G820"), listOf("alpha"))))
+        val t =
+            table(listOf(makerRule("lg", reason = "LG locks it")), listOf(phone("G8", "unsupported", listOf("LM-G820"), listOf("alpha"))))
         val v = Compat.evaluate(t, me("other", "LM-G820", "alpha"))
         assertEquals(Compat.Tier.UNSUPPORTED, v.tier)
         assertEquals("", v.note)
-        val own = table(listOf(makerRule("lg", reason = "LG locks it")), listOf(phone("G8", "unsupported", listOf("LM-G820"), listOf("alpha"), note = "Own note")))
+        val own =
+            table(
+                listOf(makerRule("lg", reason = "LG locks it")),
+                listOf(phone("G8", "unsupported", listOf("LM-G820"), listOf("alpha"), note = "Own note")),
+            )
         assertEquals("Own note", Compat.evaluate(own, me("other", "LM-G820", "alpha")).note)
         assertEquals("LG locks it", Compat.evaluate(t, me("lg", "LM-G820", "alpha")).note)
     }
 
     @Test fun anUnlistedPhoneTakesItsChipFamilysTier() {
-        val t = table().put("platforms", JSONObject().put("sm8350", "fam-a").put("mt6768", "fam-b")).put("platform_tiers", JSONObject().put("sm8350", "expected"))
-            .put("families", JSONObject().put("fam-a", JSONObject().put("router", true).put("about", "A")).put("fam-b", JSONObject().put("about", "B")))
+        val t =
+            table()
+                .put(
+                    "platforms",
+                    JSONObject().put("sm8350", "fam-a").put("mt6768", "fam-b"),
+                ).put("platform_tiers", JSONObject().put("sm8350", "expected"))
+                .put(
+                    "families",
+                    JSONObject()
+                        .put(
+                            "fam-a",
+                            JSONObject().put("router", true).put("about", "A"),
+                        ).put("fam-b", JSONObject().put("about", "B")),
+                )
         assertEquals(Compat.Tier.EXPECTED, Compat.evaluate(t, me("x", "m", platforms = setOf("sm8350"))).tier)
         assertEquals(Compat.Tier.NOT_YET, Compat.evaluate(t, me("x", "m", platforms = setOf("mt6768"))).tier)
         assertEquals(Compat.Tier.UNKNOWN, Compat.evaluate(t, me("x", "m", platforms = setOf("other"))).tier)

@@ -32,7 +32,10 @@ class HealthCore(
     val lockedSlots: MutableSet<Int> = lockedSlots.toMutableSet()
     val roamingSlots: MutableSet<Int> = roamingSlots.toMutableSet()
 
-    fun notices(s: HealthView, now: Long): List<Notice> {
+    fun notices(
+        s: HealthView,
+        now: Long,
+    ): List<Notice> {
         val out = mutableListOf<Notice>()
         battery(s.battery, s.charging)?.let { out += notice(it, s.battery, null, now) }
         val locked = s.lines.filter { it.asksForCode }.map { it.slot }
@@ -56,14 +59,21 @@ class HealthCore(
     fun newlyRoaming(now: Set<Int>): List<Int> = fresh(now, roamingSlots)
 
     /** The battery notice due at this level, or null. An unknown level (below 0) changes nothing. */
-    fun battery(percent: Int, charging: Boolean): NoticeKind? {
+    fun battery(
+        percent: Int,
+        charging: Boolean,
+    ): NoticeKind? {
         if (percent < 0) return null
-        if (charging || percent >= REARM_PERCENT) { batteryStep = 0; return null }
-        val step = when {
-            percent <= CRITICAL_PERCENT -> STEP_CRITICAL
-            percent <= LOW_PERCENT -> STEP_LOW
-            else -> 0
+        if (charging || percent >= REARM_PERCENT) {
+            batteryStep = 0
+            return null
         }
+        val step =
+            when {
+                percent <= CRITICAL_PERCENT -> STEP_CRITICAL
+                percent <= LOW_PERCENT -> STEP_LOW
+                else -> 0
+            }
         if (step <= batteryStep) return null
         batteryStep = step
         return if (step == STEP_CRITICAL) NoticeKind.NOTICE_KIND_BATTERY_CRITICAL else NoticeKind.NOTICE_KIND_BATTERY_LOW
@@ -73,7 +83,10 @@ class HealthCore(
     fun newlyLocked(now: Set<Int>): List<Int> = fresh(now, lockedSlots)
 
     /** The members of [now] not in [seen]; [seen] becomes [now]. */
-    private fun fresh(now: Set<Int>, seen: MutableSet<Int>): List<Int> {
+    private fun fresh(
+        now: Set<Int>,
+        seen: MutableSet<Int>,
+    ): List<Int> {
         val out = (now - seen).sorted()
         seen.clear()
         seen.addAll(now)
@@ -81,12 +94,20 @@ class HealthCore(
     }
 
     /** [slot] is the line a notice is about; null for a notice about the whole host. */
-    private fun notice(kind: NoticeKind, value: Int, slot: Int?, now: Long): Notice = Notice.newBuilder().also {
-        it.kind = kind
-        it.value = value.toLong()
-        if (slot != null) it.line = slot
-        it.atMs = now
-    }.build()
+    private fun notice(
+        kind: NoticeKind,
+        value: Int,
+        slot: Int?,
+        now: Long,
+    ): Notice =
+        Notice
+            .newBuilder()
+            .also {
+                it.kind = kind
+                it.value = value.toLong()
+                if (slot != null) it.line = slot
+                it.atMs = now
+            }.build()
 
     companion object {
         const val LOW_PERCENT = 15
@@ -115,10 +136,13 @@ object Health {
     fun notices(s: HealthView): List<Notice> {
         if (!::core.isInitialized) return emptyList()
         val out = core.notices(s, System.currentTimeMillis())
-        prefs.edit().putInt("battery_step", core.batteryStep)
+        prefs
+            .edit()
+            .putInt("battery_step", core.batteryStep)
             .putStringSet("locked", core.lockedSlots.map { it.toString() }.toSet())
             .putStringSet("roaming", core.roamingSlots.map { it.toString() }.toSet())
-            .putBoolean("charge_stuck", core.chargeStuck).apply()
+            .putBoolean("charge_stuck", core.chargeStuck)
+            .apply()
         return out
     }
 }

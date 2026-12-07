@@ -11,6 +11,7 @@ internal object SetupStyle {
     const val CARD_TITLE_SP = 20f
     const val BODY_SP = 16f
     const val CAPTION_SP = 13f
+
     /** The pairing code a phone types, larger than any text of the scale. */
     const val CODE_SP = 40f
 
@@ -26,17 +27,19 @@ internal object SetupStyle {
     /** Which colour a mark takes on its badge. */
     enum class Role { ACCENT, WARN, FAIL, SECONDARY }
 
-    fun role(mark: SetupActivity.Mark): Role = when (mark) {
-        SetupActivity.Mark.OK -> Role.ACCENT
-        SetupActivity.Mark.WARN -> Role.WARN
-        SetupActivity.Mark.FAIL -> Role.FAIL
-        SetupActivity.Mark.WAIT -> Role.SECONDARY
-    }
+    fun role(mark: SetupActivity.Mark): Role =
+        when (mark) {
+            SetupActivity.Mark.OK -> Role.ACCENT
+            SetupActivity.Mark.WARN -> Role.WARN
+            SetupActivity.Mark.FAIL -> Role.FAIL
+            SetupActivity.Mark.WAIT -> Role.SECONDARY
+        }
 
-    fun icon(mark: SetupActivity.Mark): Int = when (mark) {
-        SetupActivity.Mark.OK -> R.drawable.ic_mark_ok
-        SetupActivity.Mark.WARN -> R.drawable.ic_mark_warn
-        SetupActivity.Mark.FAIL -> R.drawable.ic_mark_fail
-        SetupActivity.Mark.WAIT -> R.drawable.ic_mark_wait
-    }
+    fun icon(mark: SetupActivity.Mark): Int =
+        when (mark) {
+            SetupActivity.Mark.OK -> R.drawable.ic_mark_ok
+            SetupActivity.Mark.WARN -> R.drawable.ic_mark_warn
+            SetupActivity.Mark.FAIL -> R.drawable.ic_mark_fail
+            SetupActivity.Mark.WAIT -> R.drawable.ic_mark_wait
+        }
 }

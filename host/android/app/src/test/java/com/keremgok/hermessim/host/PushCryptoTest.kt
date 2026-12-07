@@ -23,8 +23,13 @@ class PushCryptoTest {
         val push = Vectors.cases("push").single()
         for (case in push.list("seal")) {
             val c = RemoteCrypto(Vectors.hex(case.getString("push_key")))
-            val sealed = c.sealPush(case.getLong("counter"), case.getLong("sent_ms"), Vectors.hex(case.getString("packet")),
-                Vectors.hex(case.getString("nonce")))
+            val sealed =
+                c.sealPush(
+                    case.getLong("counter"),
+                    case.getLong("sent_ms"),
+                    Vectors.hex(case.getString("packet")),
+                    Vectors.hex(case.getString("nonce")),
+                )
             assertEquals(case.getString("sealed"), sealed.hex())
         }
     }

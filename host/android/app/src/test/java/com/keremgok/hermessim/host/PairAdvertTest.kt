@@ -13,7 +13,7 @@ class PairAdvertTest {
         assertTrue(PairAdvert.nameFits("Redmi Note 8 Pro"))
         assertTrue(PairAdvert.nameFits("a".repeat(20)))
         assertFalse(PairAdvert.nameFits("a".repeat(21)))
-        assertFalse(PairAdvert.nameFits("ş".repeat(11)))      // 22 bytes in UTF-8
+        assertFalse(PairAdvert.nameFits("ş".repeat(11))) // 22 bytes in UTF-8
         assertFalse(PairAdvert.nameFits(""))
         assertFalse(PairAdvert.nameFits(null))
     }

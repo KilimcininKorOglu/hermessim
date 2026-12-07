@@ -19,16 +19,31 @@ object Wire {
 }
 
 /** Why a link is reset; [code] is the reason a RESET frame carries. */
-enum class WireFault(val code: Int) {
-    BAD_HEADER(1), BAD_LENGTH(2), BAD_PACKET(3), LIMIT_PASSED(4), NO_SESSION(5);
+enum class WireFault(
+    val code: Int,
+) {
+    BAD_HEADER(1),
+    BAD_LENGTH(2),
+    BAD_PACKET(3),
+    LIMIT_PASSED(4),
+    NO_SESSION(5),
+    ;
 
     /** The RESET frame that tells the other side of this fault. */
     val frame: Frame get() = Frame(Wire.RESET, byteArrayOf(code.toByte()))
 }
 
-class WireException(val fault: WireFault, detail: String) : Exception("${fault.name}: $detail")
+class WireException(
+    val fault: WireFault,
+    detail: String,
+) : Exception("${fault.name}: $detail")
 
-class Frame(val type: Int, val body: ByteArray, val more: Boolean = false, val stream: Int = 0) {
+class Frame(
+    val type: Int,
+    val body: ByteArray,
+    val more: Boolean = false,
+    val stream: Int = 0,
+) {
     override fun equals(other: Any?): Boolean =
         other is Frame && type == other.type && more == other.more && stream == other.stream && body.contentEquals(other.body)
 
@@ -52,7 +67,11 @@ object Leb128 {
     }
 
     /** The value at [at] and the index after it, or null when the bytes end inside the number. */
-    fun decode(bytes: ByteArray, at: Int, end: Int = bytes.size): Pair<Long, Int>? {
+    fun decode(
+        bytes: ByteArray,
+        at: Int,
+        end: Int = bytes.size,
+    ): Pair<Long, Int>? {
         var value = 0L
         var shift = 0
         var i = at
@@ -86,7 +105,10 @@ object FrameCodec {
         return Triple(type, byte and 0x20 != 0, stream)
     }
 
-    fun credit(received: Long, limit: Long): Frame = Frame(Wire.CREDIT, Leb128.encode(received) + Leb128.encode(limit))
+    fun credit(
+        received: Long,
+        limit: Long,
+    ): Frame = Frame(Wire.CREDIT, Leb128.encode(received) + Leb128.encode(limit))
 
     /** The two numbers of a CREDIT body: messages received and the byte limit. */
     fun creditOf(frame: Frame): Pair<Long, Long> {
@@ -109,18 +131,26 @@ class FrameReader {
         append(bytes)
         val frames = ArrayList<Frame>()
         while (true) frames += next() ?: break
-        if (start == end) { start = 0; end = 0 }
+        if (start == end) {
+            start = 0
+            end = 0
+        }
         return frames
     }
 
-    fun clear() { start = 0; end = 0 }
+    fun clear() {
+        start = 0
+        end = 0
+    }
 
     private fun append(bytes: ByteArray) {
         if (end + bytes.size > buffer.size) {
             val kept = end - start
             val target = if (kept + bytes.size > buffer.size) ByteArray(maxOf(buffer.size * 2, kept + bytes.size)) else buffer
             System.arraycopy(buffer, start, target, 0, kept)
-            buffer = target; start = 0; end = kept
+            buffer = target
+            start = 0
+            end = kept
         }
         System.arraycopy(bytes, 0, buffer, end, bytes.size)
         end += bytes.size

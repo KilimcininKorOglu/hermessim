@@ -22,8 +22,8 @@ import android.util.Log
  */
 object RootSms {
     private const val TAG = "HermesSimHost"
-    private const val ASK_USER = 1                                   // SmsManager.PREMIUM_SMS_CONSENT_ASK_USER
-    private const val ALWAYS_ALLOW = 3                               // SmsManager.PREMIUM_SMS_CONSENT_ALWAYS_ALLOW
+    private const val ASK_USER = 1 // SmsManager.PREMIUM_SMS_CONSENT_ASK_USER
+    private const val ALWAYS_ALLOW = 3 // SmsManager.PREMIUM_SMS_CONSENT_ALWAYS_ALLOW
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -36,12 +36,20 @@ object RootSms {
     }
 
     /** Sets [answer] for [pkg] on every active SIM (each SIM's phone keeps its own copy); the number of SIMs set. */
-    private fun answer(pkg: String, answer: Int): Int {
+    private fun answer(
+        pkg: String,
+        answer: Int,
+    ): Int {
         val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "isms") as IBinder
-        val isms = Class.forName("com.android.internal.telephony.ISms\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+        val isms =
+            Class
+                .forName(
+                    "com.android.internal.telephony.ISms\$Stub",
+                ).getMethod("asInterface", IBinder::class.java)
+                .invoke(null, binder)
         val int = Int::class.javaPrimitiveType
         val subs = activeSubs()
-        if (subs.isEmpty()) {                                       // no SIM yet: the default phone's copy
+        if (subs.isEmpty()) { // no SIM yet: the default phone's copy
             isms.javaClass.getMethod("setPremiumSmsPermission", String::class.java, int).invoke(isms, pkg, answer)
             return 0
         }
@@ -54,15 +62,22 @@ object RootSms {
     }
 
     /** The active SIMs' subscription ids; none when they can't be read, and then the default phone's copy is set. */
-    private fun activeSubs(): List<Int> = try {
-        systemContext().getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty().map { it.subscriptionId }
-    } catch (e: SecurityException) {
-        emptyList()
-    } catch (e: ReflectiveOperationException) {                 // no system context in this process
-        emptyList()
-    } catch (e: RuntimeException) {                             // telephony not up yet
-        emptyList()
-    }
+    private fun activeSubs(): List<Int> =
+        try {
+            systemContext()
+                .getSystemService(SubscriptionManager::class.java)
+                .activeSubscriptionInfoList
+                .orEmpty()
+                .map { it.subscriptionId }
+        } catch (e: SecurityException) {
+            emptyList()
+        } catch (e: ReflectiveOperationException) {
+            // no system context in this process
+            emptyList()
+        } catch (e: RuntimeException) {
+            // telephony not up yet
+            emptyList()
+        }
 
     /** A context in this bare process (as [RootCallState]): telephony's service handles come with the mainline modules. */
     private fun systemContext(): Context {
@@ -76,10 +91,15 @@ object RootSms {
     // ------------------------------------------------------------------------------------------ in the host app
 
     /** What the last try said ("ok 1", "error ..."), for a failed text's report. */
-    @Volatile var last = ""; private set
+    @Volatile var last = ""
+        private set
 
     /** From the app, off the caller's thread ([answer]: "allow"; "ask" only from the test rig). Logs only a change. */
-    fun set(ctx: Context, answer: String, why: String) = Thread {
+    fun set(
+        ctx: Context,
+        answer: String,
+        why: String,
+    ) = Thread {
         val r = Root.appProcess(ctx.applicationContext, RootSms::class.java.name, answer, ctx.packageName, timeoutMs = 20_000).last
         if (r != last || answer != "allow") Log.i(TAG, "texts to short codes ($why): $answer -> $r")
         last = r

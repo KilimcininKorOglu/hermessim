@@ -47,30 +47,44 @@ object InternetPath {
     private val timers = Executors.newSingleThreadScheduledExecutor()
     private val gen = AtomicInteger()
     private val rng = SecureRandom()
+
     @Volatile private var path: Path? = null
 
     private class Path(
-        val socket: PathSocket, val seal: AudioSeal, val phone: List<InetSocketAddress>, val phoneRelay: InetSocketAddress?,
+        val socket: PathSocket,
+        val seal: AudioSeal,
+        val phone: List<InetSocketAddress>,
+        val phoneRelay: InetSocketAddress?,
         val phoneLan: Set<InetSocketAddress>,
     ) {
         @Volatile var turn: Turn? = null
+
         /** The way the phone's latest audio came, and the best way a probe came (direct over relayed). */
         @Volatile var audioRoute: PathSocket.Route? = null
+
         @Volatile var probeRoute: PathSocket.Route? = null
+
         @Volatile var lastSent = 0L
+
         @Volatile var rx = 0
+
         @Volatile var tx = 0
+
         @Volatile var bad = 0
         val tasks = ArrayList<ScheduledFuture<*>>()
         val binding = AtomicBoolean()
 
         fun relayed(r: PathSocket.Route) = r.viaOurRelay || r.to == phoneRelay
+
         fun rank(r: PathSocket.Route) = AudioPathCore.rank(r.to in phoneLan, relayed(r))
 
         fun close() {
             synchronized(tasks) { tasks.forEach { it.cancel(false) } }
             val t = turn
-            Thread { runCatching { t?.release() }; socket.close() }.start()
+            Thread {
+                runCatching { t?.release() }
+                socket.close()
+            }.start()
         }
     }
 
@@ -93,7 +107,12 @@ object InternetPath {
      * its key and candidates ([opened], off main), or with why not. [closed] (off main) runs when the path later ends
      * by itself (its allocation was lost).
      */
-    fun open(ctx: Context, o: OpenAudioPath, opened: (Code, AudioPath?) -> Unit, closed: () -> Unit) {
+    fun open(
+        ctx: Context,
+        o: OpenAudioPath,
+        opened: (Code, AudioPath?) -> Unit,
+        closed: () -> Unit,
+    ) {
         close("a new path")
         val my = gen.incrementAndGet()
         setup.execute {
@@ -105,7 +124,11 @@ object InternetPath {
                 val phone = o.candidatesList.map(::address)
                 val phoneRelay = o.candidatesList.firstOrNull { it.kind == CandidateKind.CANDIDATE_KIND_RELAY }?.let(::address)
                 val socket = PathSocket { b, off, len, route -> holder[0]?.let { received(it, b, off, len, route) } }
-                val phoneLan = o.candidatesList.filter { it.kind == CandidateKind.CANDIDATE_KIND_LAN }.map(::address).toSet()
+                val phoneLan =
+                    o.candidatesList
+                        .filter { it.kind == CandidateKind.CANDIDATE_KIND_LAN }
+                        .map(::address)
+                        .toSet()
                 val p = Path(socket, AudioSeal(keys.h2p, keys.p2h), phone, phoneRelay, phoneLan)
                 holder[0] = p
                 val ours = candidates(ctx, p, o.candidatesList)
@@ -116,11 +139,18 @@ object InternetPath {
                 startTimers(p, closed)
                 AudioRouter.attach(Via.INTERNET) { b, n -> send(p, b, n) }
                 Log.i(TAG, "audio path ready in ${System.currentTimeMillis() - t0} ms: ${ours.size} candidates, phone ${phone.size}")
-                opened(Code.CODE_OK, AudioPath.newBuilder().setKey(ByteString.copyFrom(X25519.publicKey(secret))).addAllCandidates(ours).build())
+                opened(
+                    Code.CODE_OK,
+                    AudioPath
+                        .newBuilder()
+                        .setKey(ByteString.copyFrom(X25519.publicKey(secret)))
+                        .addAllCandidates(ours)
+                        .build(),
+                )
             } catch (e: Exception) {
                 Log.e(TAG, "audio path failed: ${e.message ?: e}")
                 holder[0]?.close()
-                opened(Code.CODE_FAILED, null)                // every request is answered, a superseded one too
+                opened(Code.CODE_FAILED, null) // every request is answered, a superseded one too
             }
         }
     }
@@ -129,31 +159,45 @@ object InternetPath {
      * The host's candidates: its local network addresses first, then (unless the phone brought only local network
      * ones, as with internet mode off) its public addresses and its relay when the phone brought none.
      */
-    private fun candidates(ctx: Context, p: Path, phone: List<Candidate>): List<Candidate> {
+    private fun candidates(
+        ctx: Context,
+        p: Path,
+        phone: List<Candidate>,
+    ): List<Candidate> {
         val lan = if (phone.any { it.kind == CandidateKind.CANDIDATE_KIND_LAN }) lanCandidates(p) else emptyList()
         if (AudioPathCore.lanOnly(phone)) {
             check(lan.isNotEmpty()) { "no candidate: the host has no local network address" }
             return AudioPathCore.answer(phone, lan, emptyList())
         }
         // Without the TURN server the local network still carries the call; with neither the path fails.
-        val net = runCatching { internetCandidates(ctx, p, phone) }.getOrElse { e ->
-            if (lan.isEmpty()) throw e
-            Log.w(TAG, "audio path: local network only: ${e.message}")
-            emptyList()
-        }
+        val net =
+            runCatching { internetCandidates(ctx, p, phone) }.getOrElse { e ->
+                if (lan.isEmpty()) throw e
+                Log.w(TAG, "audio path: local network only: ${e.message}")
+                emptyList()
+            }
         return AudioPathCore.answer(phone, lan, net)
     }
 
     /** The host's private IPv4 addresses on its up interfaces (Wi-Fi and its own hotspot), on the path's port. */
     private fun lanCandidates(p: Path): List<Candidate> {
-        val all = runCatching {
-            java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
-                .flatMap { it.inetAddresses.toList() }.map { it.address }
-        }.getOrDefault(emptyList())
+        val all =
+            runCatching {
+                java.net.NetworkInterface
+                    .getNetworkInterfaces()
+                    .toList()
+                    .filter { it.isUp && !it.isLoopback }
+                    .flatMap { it.inetAddresses.toList() }
+                    .map { it.address }
+            }.getOrDefault(emptyList())
         return AudioPathCore.lanAddresses(all).map { AudioPathCore.candidate(CandidateKind.CANDIDATE_KIND_LAN, it, p.socket.port) }
     }
 
-    private fun internetCandidates(ctx: Context, p: Path, phone: List<Candidate>): List<Candidate> {
+    private fun internetCandidates(
+        ctx: Context,
+        p: Path,
+        phone: List<Candidate>,
+    ): List<Candidate> {
         val c = credentials(ctx)
         val server = turnServer(c)
         val addresses = InetAddress.getAllByName(server.hostString)
@@ -168,7 +212,12 @@ object InternetPath {
             p.socket.turn = turn
             turn.allocate(ipv6)?.let { relay ->
                 p.turn = turn
-                turn.permit(p.phone.map { it.address }.filter { (it is Inet6Address) == ipv6 }.distinct())
+                turn.permit(
+                    p.phone
+                        .map { it.address }
+                        .filter { (it is Inet6Address) == ipv6 }
+                        .distinct(),
+                )
                 ours += candidate(CandidateKind.CANDIDATE_KIND_RELAY, relay)
             }
         }
@@ -185,51 +234,84 @@ object InternetPath {
     }
 
     /** The socket's public address as the STUN server at [server] saw it; null without an answer. */
-    private fun reflexive(socket: PathSocket, server: InetSocketAddress): InetSocketAddress? {
+    private fun reflexive(
+        socket: PathSocket,
+        server: InetSocketAddress,
+    ): InetSocketAddress? {
         val tid = ByteArray(12).also { rng.nextBytes(it) }
         val r = socket.transact(server, Stun.encode(Stun.BINDING, tid, emptyList()), tid) ?: return null
         return if (r.kind == Stun.SUCCESS) r.address(Stun.XOR_MAPPED) else null
     }
 
-    private fun startTimers(p: Path, closed: () -> Unit) {
+    private fun startTimers(
+        p: Path,
+        closed: () -> Unit,
+    ) {
         val sent = AtomicInteger()
-        val probes = timers.scheduleWithFixedDelay({
-            if (sent.incrementAndGet() <= PROBES) p.phone.forEach { probe(p, PathSocket.Route(it, false)) }
-        }, 0, PROBE_MS, TimeUnit.MILLISECONDS)
+        val probes =
+            timers.scheduleWithFixedDelay({
+                if (sent.incrementAndGet() <= PROBES) p.phone.forEach { probe(p, PathSocket.Route(it, false)) }
+            }, 0, PROBE_MS, TimeUnit.MILLISECONDS)
         // An unused path keeps its NAT bindings and permissions alive with a probe every 5 s.
-        val idle = timers.scheduleWithFixedDelay({
-            if (System.currentTimeMillis() - p.lastSent < IDLE_MS) return@scheduleWithFixedDelay
-            val r = p.audioRoute ?: p.probeRoute
-            if (r != null) probe(p, r) else p.phone.forEach { probe(p, PathSocket.Route(it, false)) }
-        }, IDLE_MS, IDLE_MS, TimeUnit.MILLISECONDS)
-        val refresh = timers.scheduleWithFixedDelay({
-            val turn = p.turn ?: return@scheduleWithFixedDelay
-            if (path === p && !turn.refresh()) { close("its allocation was lost"); closed() }
-        }, REFRESH_S, REFRESH_S, TimeUnit.SECONDS)
+        val idle =
+            timers.scheduleWithFixedDelay({
+                if (System.currentTimeMillis() - p.lastSent < IDLE_MS) return@scheduleWithFixedDelay
+                val r = p.audioRoute ?: p.probeRoute
+                if (r != null) probe(p, r) else p.phone.forEach { probe(p, PathSocket.Route(it, false)) }
+            }, IDLE_MS, IDLE_MS, TimeUnit.MILLISECONDS)
+        val refresh =
+            timers.scheduleWithFixedDelay({
+                val turn = p.turn ?: return@scheduleWithFixedDelay
+                if (path === p && !turn.refresh()) {
+                    close("its allocation was lost")
+                    closed()
+                }
+            }, REFRESH_S, REFRESH_S, TimeUnit.SECONDS)
         synchronized(p.tasks) { p.tasks += listOf(probes, idle, refresh) }
     }
 
-    private fun probe(p: Path, route: PathSocket.Route) {
+    private fun probe(
+        p: Path,
+        route: PathSocket.Route,
+    ) {
         val d = p.seal.seal(AudioPacket.PROBE, AudioPacket.probe(AudioPacket.PROBE_ASK, rng.nextInt())) ?: return
         transmit(p, d, route)
     }
 
     /** One caller packet of the daemon's to the phone, on the way its latest audio came (or the best probe's). */
-    private fun send(p: Path, b: ByteArray, n: Int) {
+    private fun send(
+        p: Path,
+        b: ByteArray,
+        n: Int,
+    ) {
         val route = p.audioRoute ?: p.probeRoute ?: return
         val d = p.seal.seal(AudioPacket.AUDIO, b, n) ?: return
         if (transmit(p, d, route)) p.tx++ else AudioRouter.sendErrors.incrementAndGet()
     }
 
-    private fun transmit(p: Path, d: ByteArray, route: PathSocket.Route): Boolean {
+    private fun transmit(
+        p: Path,
+        d: ByteArray,
+        route: PathSocket.Route,
+    ): Boolean {
         p.lastSent = System.currentTimeMillis()
         val turn = p.turn
         return if (route.viaOurRelay && turn != null) turn.send(route.to, d, d.size) else p.socket.send(d, d.size, route.to)
     }
 
     /** A datagram from the phone, directly or through the host's relay. Reader thread. */
-    private fun received(p: Path, b: ByteArray, off: Int, len: Int, route: PathSocket.Route) {
-        val o = p.seal.open(b, off, len) ?: run { p.bad++; return }
+    private fun received(
+        p: Path,
+        b: ByteArray,
+        off: Int,
+        len: Int,
+        route: PathSocket.Route,
+    ) {
+        val o =
+            p.seal.open(b, off, len) ?: run {
+                p.bad++
+                return
+            }
         if (route.viaOurRelay) bindLater(p, route)
         if (o.type == AudioPacket.AUDIO) {
             p.rx++
@@ -241,7 +323,11 @@ object InternetPath {
     }
 
     /** A probe: the local network wins over another direct way, which wins over a relay; an ask is answered on the way it came. */
-    private fun probe(p: Path, plain: ByteArray, route: PathSocket.Route) {
+    private fun probe(
+        p: Path,
+        plain: ByteArray,
+        route: PathSocket.Route,
+    ) {
         val best = p.probeRoute
         if (best == null || p.rank(route) < p.rank(best)) p.probeRoute = route
         if (plain.size == AudioPacket.PROBE_SIZE && plain[0].toInt() == AudioPacket.PROBE_ASK) {
@@ -251,15 +337,27 @@ object InternetPath {
     }
 
     /** The peer's real address is known: bind it to a channel (off the reader thread, one bind at a time). */
-    private fun bindLater(p: Path, route: PathSocket.Route) {
+    private fun bindLater(
+        p: Path,
+        route: PathSocket.Route,
+    ) {
         val turn = p.turn ?: return
         if (turn.boundTo(route.to) || !p.binding.compareAndSet(false, true)) return
-        timers.execute { try { turn.bind(route.to) } finally { p.binding.set(false) } }
+        timers.execute {
+            try {
+                turn.bind(route.to)
+            } finally {
+                p.binding.set(false)
+            }
+        }
     }
 
     private fun address(c: Candidate) = InetSocketAddress(InetAddress.getByAddress(c.address.toByteArray()), c.port)
 
-    private fun candidate(kind: CandidateKind, a: InetSocketAddress) = AudioPathCore.candidate(kind, a.address.address, a.port)
+    private fun candidate(
+        kind: CandidateKind,
+        a: InetSocketAddress,
+    ) = AudioPathCore.candidate(kind, a.address.address, a.port)
 
     /** Ends the path, and any setup still running. */
     fun close(why: String) {

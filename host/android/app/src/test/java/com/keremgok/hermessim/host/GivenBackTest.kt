@@ -15,7 +15,7 @@ class GivenBackTest {
 
     @Test fun theScriptsMarkWaitsForTheRestart() {
         assertEquals(Retire.Mark.State.RESTART_PENDING, Retire.Mark.state("12"))
-        assertEquals(Retire.Mark.State.RESTART_PENDING, Retire.Mark.state("null"))   // a phone without a boot count
+        assertEquals(Retire.Mark.State.RESTART_PENDING, Retire.Mark.state("null")) // a phone without a boot count
     }
 
     @Test fun aRestartThatLeftTheAppStaysGivenBack() {
@@ -28,7 +28,7 @@ class GivenBackTest {
     }
 
     @Test fun anotherCallIsSilencedOnlyWhileHermesSimIsThePhoneApp() {
-        assertTrue(BasicSilence.wanted(clientsCall = false, ourPhoneApp = true))     // unchanged: a host in a drawer
-        assertFalse(BasicSilence.wanted(clientsCall = false, ourPhoneApp = false))   // a person answered it on this phone
+        assertTrue(BasicSilence.wanted(clientsCall = false, ourPhoneApp = true)) // unchanged: a host in a drawer
+        assertFalse(BasicSilence.wanted(clientsCall = false, ourPhoneApp = false)) // a person answered it on this phone
     }
 }

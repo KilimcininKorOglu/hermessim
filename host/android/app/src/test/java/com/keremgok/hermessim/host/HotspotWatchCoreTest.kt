@@ -55,10 +55,27 @@ class HotspotWatchCoreTest {
 
     @Test fun `the settings are taken only within their ranges`() {
         val d = WatchSettings.DEFAULT
-        val taken = listOf(d.toBuilder().setEveryS(60).setMisses(1).setAddress("dns.google"), d.toBuilder().setEveryS(3600).setMisses(10))
-        val refused = listOf(d.toBuilder().setEveryS(59), d.toBuilder().setEveryS(3601), d.toBuilder().setMisses(0),
-            d.toBuilder().setMisses(11), d.toBuilder().setAddress(""), d.toBuilder().setAddress("a b"),
-            d.toBuilder().setAddress(" 1.1.1.1"), d.toBuilder().setAddress("x".repeat(254)), d.toBuilder().setAddress("-bad.example"))
+        val taken =
+            listOf(
+                d
+                    .toBuilder()
+                    .setEveryS(60)
+                    .setMisses(1)
+                    .setAddress("dns.google"),
+                d.toBuilder().setEveryS(3600).setMisses(10),
+            )
+        val refused =
+            listOf(
+                d.toBuilder().setEveryS(59),
+                d.toBuilder().setEveryS(3601),
+                d.toBuilder().setMisses(0),
+                d.toBuilder().setMisses(11),
+                d.toBuilder().setAddress(""),
+                d.toBuilder().setAddress("a b"),
+                d.toBuilder().setAddress(" 1.1.1.1"),
+                d.toBuilder().setAddress("x".repeat(254)),
+                d.toBuilder().setAddress("-bad.example"),
+            )
         assertEquals(listOf(true, true), taken.map { WatchSettings.valid(it.build()) })
         assertTrue(refused.none { WatchSettings.valid(it.build()) })
     }

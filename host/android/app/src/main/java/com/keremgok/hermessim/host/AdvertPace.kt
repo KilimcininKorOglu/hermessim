@@ -11,8 +11,11 @@ object AdvertPace {
     const val SLOW_AFTER_MS = 120_000L
 
     /** [msSincePhoneDown] counts from the last phone link's end, or from the host's start when none came yet. */
-    fun slow(pairable: Boolean, phoneLinked: Boolean, msSincePhoneDown: Long): Boolean =
-        !pairable && !phoneLinked && msSincePhoneDown >= SLOW_AFTER_MS
+    fun slow(
+        pairable: Boolean,
+        phoneLinked: Boolean,
+        msSincePhoneDown: Long,
+    ): Boolean = !pairable && !phoneLinked && msSincePhoneDown >= SLOW_AFTER_MS
 
     /** How long until [slow] can turn true: 0 when it already can. */
     fun waitMs(msSincePhoneDown: Long): Long = (SLOW_AFTER_MS - msSincePhoneDown).coerceAtLeast(0)

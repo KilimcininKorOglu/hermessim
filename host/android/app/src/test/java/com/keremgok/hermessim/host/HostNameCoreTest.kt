@@ -46,8 +46,18 @@ class HostNameCoreTest {
         // 30 bytes ("a" x 30, "ş" x 15) would be a valid SSID but leave the name out of the scan response
         val names = listOf("  Kerem host ", "a".repeat(29), "a".repeat(30), "ş".repeat(15), "  ")
         assertEquals(
-            listOf(BtName.Check.Ok("Kerem host"), BtName.Check.Ok("a".repeat(29)), BtName.Check.TooLong, BtName.Check.TooLong, BtName.Check.Empty),
-            names.map { HostNameCore.requested(request { setHotspotSetup = SetHotspotSetup.newBuilder().apply { name = it }.build() }.setHotspotSetup) },
+            listOf(
+                BtName.Check.Ok("Kerem host"),
+                BtName.Check.Ok("a".repeat(29)),
+                BtName.Check.TooLong,
+                BtName.Check.TooLong,
+                BtName.Check.Empty,
+            ),
+            names.map {
+                HostNameCore.requested(
+                    request { setHotspotSetup = SetHotspotSetup.newBuilder().apply { name = it }.build() }.setHotspotSetup,
+                )
+            },
         )
         assertNull(HostNameCore.requested(SetHotspotSetup.newBuilder().setHidden(true).build()))
     }

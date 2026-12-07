@@ -13,8 +13,15 @@ import org.junit.Test
 /** Automatic updates are off unless turned on: then nothing downloads or installs without the user. */
 class UpdateCoreTest {
     private val now = 1_000_000_000_000L
-    private val due = UpdateCore.Night(auto = true, ready = true, hour = 3, nowMs = now, deferredUntilMs = 0,
-        toldAtMs = now - UpdateCore.HOUR_MS)
+    private val due =
+        UpdateCore.Night(
+            auto = true,
+            ready = true,
+            hour = 3,
+            nowMs = now,
+            deferredUntilMs = 0,
+            toldAtMs = now - UpdateCore.HOUR_MS,
+        )
 
     @Test fun withTheSettingOffANewVersionIsOnlyOffered() {
         assertEquals(Next.OFFER, UpdateCore.afterCheck(auto = false, downloaded = false))

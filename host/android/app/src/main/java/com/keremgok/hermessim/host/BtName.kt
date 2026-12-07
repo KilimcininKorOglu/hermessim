@@ -10,8 +10,12 @@ object BtName {
     const val MAX_BYTES = 29
 
     sealed interface Check {
-        data class Ok(val name: String) : Check
+        data class Ok(
+            val name: String,
+        ) : Check
+
         data object Empty : Check
+
         data object TooLong : Check
     }
 

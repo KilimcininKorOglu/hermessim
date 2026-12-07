@@ -39,19 +39,29 @@ object Updater {
     private lateinit var changed: () -> Unit
 
     @Volatile private var state = UpdatePhase.UPDATE_PHASE_IDLE
-    @Volatile private var available: JSONObject? = null     // newest release (from the API)
+
+    @Volatile private var available: JSONObject? = null
+
+        // newest release (from the API)
     @Volatile private var notes: List<UpdateNote> = emptyList()
+
     @Volatile private var fault = UpdateFault.UPDATE_FAULT_UNSPECIFIED
+
     @Volatile private var faultDetail = ""
 
     private fun prefs() = app.getSharedPreferences("updater", Context.MODE_PRIVATE)
+
     private val apkFile get() = File(app.filesDir, "update.apk")
+
     private fun auto() = prefs().getBoolean("auto_update", false)
 
-    fun start(ctx: Context, changed: () -> Unit) {
+    fun start(
+        ctx: Context,
+        changed: () -> Unit,
+    ) {
         app = ctx.applicationContext
         this.changed = changed
-        h.postDelayed({ check() }, 10_000)                  // soon: after an update the iPhone wants "up to date" quickly
+        h.postDelayed({ check() }, 10_000) // soon: after an update the iPhone wants "up to date" quickly
         h.postDelayed(nightly, 10 * 60_000)
         h.post { swapDaemonIfNeeded() }
         h.post { dropInstalledApk() }
@@ -62,15 +72,26 @@ object Updater {
         if (!apkFile.exists()) return
         @Suppress("DEPRECATION")
         val code = runCatching { app.packageManager.getPackageArchiveInfo(apkFile.path, 0)?.versionCode }.getOrNull()
-        if (code == null || code <= myCode()) { apkFile.delete(); Log.i(TAG, "installed update package removed") }
+        if (code == null || code <= myCode()) {
+            apkFile.delete()
+            Log.i(TAG, "installed update package removed")
+        }
     }
 
     fun status(): Update {
         val a = available
-        val b = Update.newBuilder()
-            .setCurrentVersion(BuildConfigInfo.version(app)).setCurrentCode(myCode())
-            .setPhase(state).addAllNotes(notes).setFault(fault).setFaultDetail(faultDetail).setAutomatic(auto())
-            .setLaterUntilMs(prefs().getLong("deferred_until", 0)).setCheckedMs(prefs().getLong("checked", 0))
+        val b =
+            Update
+                .newBuilder()
+                .setCurrentVersion(BuildConfigInfo.version(app))
+                .setCurrentCode(myCode())
+                .setPhase(state)
+                .addAllNotes(notes)
+                .setFault(fault)
+                .setFaultDetail(faultDetail)
+                .setAutomatic(auto())
+                .setLaterUntilMs(prefs().getLong("deferred_until", 0))
+                .setCheckedMs(prefs().getLong("checked", 0))
         if (a != null) b.setVersion(a.optString("version")).setCode(a.optInt("code"))
         return b.build()
     }
@@ -78,22 +99,49 @@ object Updater {
     /** A client has seen the status with a ready update: an hour later it may install at night. */
     fun informed() {
         if (state == UpdatePhase.UPDATE_PHASE_READY && !prefs().getBoolean("informed_${available?.optInt("code")}", false)) {
-            prefs().edit().putBoolean("informed_${available?.optInt("code")}", true)
-                .putLong("informed_at_${available?.optInt("code")}", System.currentTimeMillis()).apply()
+            prefs()
+                .edit()
+                .putBoolean("informed_${available?.optInt("code")}", true)
+                .putLong("informed_at_${available?.optInt("code")}", System.currentTimeMillis())
+                .apply()
             Log.i(TAG, "update ${available?.optString("version")}: the phone has been told")
         }
     }
 
     /** A peer's UpdateControl. [done] hears CODE_OK or why not; with CODE_UPDATE_FAILED the fault too. Off main. */
-    fun action(verb: UpdateVerb, done: (Code, UpdateFault) -> Unit) = h.post {
-        val code = when (verb) {
-            UpdateVerb.UPDATE_VERB_CHECK -> { check(); Code.CODE_OK }
-            UpdateVerb.UPDATE_VERB_LATER -> later()
-            UpdateVerb.UPDATE_VERB_INSTALL -> installNow()
-            UpdateVerb.UPDATE_VERB_AUTO_ON -> { setAuto(true); Code.CODE_OK }
-            UpdateVerb.UPDATE_VERB_AUTO_OFF -> { setAuto(false); Code.CODE_OK }
-            else -> Code.CODE_BAD_VALUE
-        }
+    fun action(
+        verb: UpdateVerb,
+        done: (Code, UpdateFault) -> Unit,
+    ) = h.post {
+        val code =
+            when (verb) {
+                UpdateVerb.UPDATE_VERB_CHECK -> {
+                    check()
+                    Code.CODE_OK
+                }
+
+                UpdateVerb.UPDATE_VERB_LATER -> {
+                    later()
+                }
+
+                UpdateVerb.UPDATE_VERB_INSTALL -> {
+                    installNow()
+                }
+
+                UpdateVerb.UPDATE_VERB_AUTO_ON -> {
+                    setAuto(true)
+                    Code.CODE_OK
+                }
+
+                UpdateVerb.UPDATE_VERB_AUTO_OFF -> {
+                    setAuto(false)
+                    Code.CODE_OK
+                }
+
+                else -> {
+                    Code.CODE_BAD_VALUE
+                }
+            }
         done(code, fault)
     }
 
@@ -123,16 +171,21 @@ object Updater {
     }
 
     /** No update can be installed: because the last step failed, or because there is none. */
-    private fun notReady(): Code =
-        if (fault == UpdateFault.UPDATE_FAULT_UNSPECIFIED) Code.CODE_UPDATE_NONE else Code.CODE_UPDATE_FAILED
+    private fun notReady(): Code = if (fault == UpdateFault.UPDATE_FAULT_UNSPECIFIED) Code.CODE_UPDATE_NONE else Code.CODE_UPDATE_FAILED
 
-    private fun myCode(): Int = runCatching {
-        @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0).versionCode
-    }.getOrDefault(0)
+    private fun myCode(): Int =
+        runCatching {
+            @Suppress("DEPRECATION")
+            app.packageManager.getPackageInfo(app.packageName, 0).versionCode
+        }.getOrDefault(0)
 
     /** The new phase; with a [why] the fault a peer shows its own text for, and [detail], the failed step's own text,
      *  for this host's log and under the fault on the phone. */
-    private fun set(s: UpdatePhase, why: UpdateFault = UpdateFault.UPDATE_FAULT_UNSPECIFIED, detail: String = "") {
+    private fun set(
+        s: UpdatePhase,
+        why: UpdateFault = UpdateFault.UPDATE_FAULT_UNSPECIFIED,
+        detail: String = "",
+    ) {
         if (why != UpdateFault.UPDATE_FAULT_UNSPECIFIED) Log.w(TAG, "update: $why $detail")
         state = s
         fault = why
@@ -143,21 +196,37 @@ object Updater {
     /** Keeps the CPU up for [block]: the phone suspends with its screen off even on the charger, and 30 Oct 2026 an
      *  install sat 44 s in suspend (5 s otherwise) while Play Protect's check ran. A successful install ends this
      *  process, which releases the lock. */
-    private fun <T> awake(why: String, block: () -> T): T {
-        val wl = (app.getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hermessim:update-$why").apply { setReferenceCounted(false) }
+    private fun <T> awake(
+        why: String,
+        block: () -> T,
+    ): T {
+        val wl =
+            (app.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hermessim:update-$why")
+                .apply { setReferenceCounted(false) }
         wl.acquire(4 * 60_000L)
-        try { return block() } finally { wl.release() }
+        try {
+            return block()
+        } finally {
+            wl.release()
+        }
     }
 
     private fun check() {
         if (state == UpdatePhase.UPDATE_PHASE_DOWNLOADING || state == UpdatePhase.UPDATE_PHASE_INSTALLING) return
         set(UpdatePhase.UPDATE_PHASE_CHECKING)
         // The check also tells the server which version this install runs (admin Fleet page; hashed id).
-        val r = Api.postJson("/releases/host/check", JSONObject().put("install_id", Api.installId(app))
-            .put("version", BuildConfigInfo.version(app)).put("code", myCode())
-            .put("manufacturer", android.os.Build.MANUFACTURER).put("model", android.os.Build.MODEL)
-            .put("sdk", android.os.Build.VERSION.SDK_INT))
+        val r =
+            Api.postJson(
+                "/releases/host/check",
+                JSONObject()
+                    .put("install_id", Api.installId(app))
+                    .put("version", BuildConfigInfo.version(app))
+                    .put("code", myCode())
+                    .put("manufacturer", android.os.Build.MANUFACTURER)
+                    .put("model", android.os.Build.MODEL)
+                    .put("sdk", android.os.Build.VERSION.SDK_INT),
+            )
         if (r == null) return checkFailed()
         prefs().edit().putLong("checked", System.currentTimeMillis()).apply()
         checked(r)
@@ -166,7 +235,10 @@ object Updater {
     private fun checkFailed() {
         // A failed check must not throw away an update already downloaded and verified (it would block the
         // night install and "Update now" for a day).
-        if (available != null && apkFile.exists()) { set(UpdatePhase.UPDATE_PHASE_READY); return }
+        if (available != null && apkFile.exists()) {
+            set(UpdatePhase.UPDATE_PHASE_READY)
+            return
+        }
         set(UpdatePhase.UPDATE_PHASE_FAILED, UpdateFault.UPDATE_FAULT_UNREACHABLE)
     }
 
@@ -176,7 +248,11 @@ object Updater {
         // The notes ride in the Update group: the newest 3 versions, each text capped.
         notes = (0 until minOf(list?.length() ?: 0, 3)).mapNotNull { list?.optJSONObject(it) }.map(::note)
         val latest = list?.optJSONObject(0)
-        if (latest == null || latest.optInt("code") <= myCode()) { available = null; set(UpdatePhase.UPDATE_PHASE_IDLE); return }
+        if (latest == null || latest.optInt("code") <= myCode()) {
+            available = null
+            set(UpdatePhase.UPDATE_PHASE_IDLE)
+            return
+        }
         available = latest
         when (UpdateCore.afterCheck(auto(), downloaded(latest))) {
             UpdateCore.Next.DOWNLOAD -> download(latest)
@@ -188,7 +264,11 @@ object Updater {
     private fun note(release: JSONObject): UpdateNote {
         val texts = release.optJSONObject("notes")
         val note = UpdateNote.newBuilder().setVersion(release.optString("version"))
-        for (language in texts?.keys()?.asSequence().orEmpty().sorted()) {
+        for (language in texts
+            ?.keys()
+            ?.asSequence()
+            .orEmpty()
+            .sorted()) {
             note.addTexts(UpdateText.newBuilder().setLanguage(language).setText(texts?.optString(language).orEmpty().take(600)))
         }
         return note.build()
@@ -206,14 +286,18 @@ object Updater {
         if (apkFile.exists() && sha256(apkFile) == sha) return verified()
         set(UpdatePhase.UPDATE_PHASE_DOWNLOADING)
         val tmp = File(app.filesDir, "update.part")
-        val ok = awake("download") { runCatching {
-            val c = URL(apk.getString("url")).openConnection() as HttpURLConnection
-            c.connectTimeout = 15_000; c.readTimeout = 30_000
-            check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
-            c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-            check(sha256(tmp) == sha) { "checksum mismatch" }
-            tmp.renameTo(apkFile)
-        } }
+        val ok =
+            awake("download") {
+                runCatching {
+                    val c = URL(apk.getString("url")).openConnection() as HttpURLConnection
+                    c.connectTimeout = 15_000
+                    c.readTimeout = 30_000
+                    check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
+                    c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+                    check(sha256(tmp) == sha) { "checksum mismatch" }
+                    tmp.renameTo(apkFile)
+                }
+            }
         ok.exceptionOrNull()?.let {
             tmp.delete()
             return set(UpdatePhase.UPDATE_PHASE_FAILED, UpdateFault.UPDATE_FAULT_DOWNLOAD, it.message.orEmpty())
@@ -227,8 +311,17 @@ object Updater {
         val info = pm.getPackageArchiveInfo(apkFile.path, PackageManager.GET_SIGNING_CERTIFICATES)
         val code = info?.longVersionCode ?: 0L
         val mine = pm.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        val theirs = info?.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet()
-        val ours = mine.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet()
+        val theirs =
+            info
+                ?.signingInfo
+                ?.apkContentsSigners
+                ?.map { it.toCharsString() }
+                ?.toSet()
+        val ours =
+            mine.signingInfo
+                ?.apkContentsSigners
+                ?.map { it.toCharsString() }
+                ?.toSet()
         // The APK itself must be the advertised, newer version (else it would "install" the same version nightly).
         val wrong = info?.packageName != app.packageName || code <= myCode() || code != (available?.optLong("code") ?: -1L)
         when {
@@ -236,8 +329,15 @@ object Updater {
                 apkFile.delete()
                 set(UpdatePhase.UPDATE_PHASE_FAILED, UpdateFault.UPDATE_FAULT_WRONG_PACKAGE, "${info?.packageName} code $code")
             }
-            theirs == null || theirs != ours -> set(UpdatePhase.UPDATE_PHASE_FAILED, UpdateFault.UPDATE_FAULT_WRONG_KEY)
-            else -> { Log.i(TAG, "update ${available?.optString("version")} downloaded and verified"); set(UpdatePhase.UPDATE_PHASE_READY) }
+
+            theirs == null || theirs != ours -> {
+                set(UpdatePhase.UPDATE_PHASE_FAILED, UpdateFault.UPDATE_FAULT_WRONG_KEY)
+            }
+
+            else -> {
+                Log.i(TAG, "update ${available?.optString("version")} downloaded and verified")
+                set(UpdatePhase.UPDATE_PHASE_READY)
+            }
         }
     }
 
@@ -252,7 +352,8 @@ object Updater {
         // The install replaces this process within a second or two: let "Installing" reach the phone first.
         Thread.sleep(1500)
         if (CallRegistry.live()) {
-            set(UpdatePhase.UPDATE_PHASE_READY); return Code.CODE_IN_CALL     // a call started during the pause
+            set(UpdatePhase.UPDATE_PHASE_READY)
+            return Code.CODE_IN_CALL // a call started during the pause
         }
         // A persistent system app can't be replaced with pm install: the module's APK is, and the phone restarts.
         Log.i(TAG, "update: replacing the module's app and restarting the phone")
@@ -260,37 +361,46 @@ object Updater {
         // Success restarts the phone before we get here, usually; if we're still alive, it failed.
         val refused = out.contains("Permission denied", true) || out.contains("not allowed", true)
         // Still downloaded and verified: "Update now" can retry
-        set(UpdatePhase.UPDATE_PHASE_READY, if (refused) UpdateFault.UPDATE_FAULT_ROOT_REFUSED else UpdateFault.UPDATE_FAULT_INSTALL, out.take(120))
+        set(
+            UpdatePhase.UPDATE_PHASE_READY,
+            if (refused) UpdateFault.UPDATE_FAULT_ROOT_REFUSED else UpdateFault.UPDATE_FAULT_INSTALL,
+            out.take(120),
+        )
         return Code.CODE_UPDATE_FAILED
     }
 
     /** Daily check; night window: with automatic updates on, install a ready update the client has been told about
      *  (an hour ago at least: 18 Oct it installed 4 min after telling), unless postponed, never mid-call. */
-    private val nightly = object : Runnable {
-        override fun run() {
-            h.postDelayed(this, 10 * 60_000)
-            val now = System.currentTimeMillis()
-            if (now - prefs().getLong("checked", 0) > DAY_MS) check()
-            val code = available?.optInt("code") ?: return
-            val night = UpdateCore.Night(
-                auto = auto(), ready = state == UpdatePhase.UPDATE_PHASE_READY,
-                hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY), nowMs = now,
-                deferredUntilMs = prefs().getLong("deferred_until", 0),
-                toldAtMs = if (prefs().getBoolean("informed_$code", false)) prefs().getLong("informed_at_$code", 0) else 0,
-            )
-            if (UpdateCore.nightInstall(night)) {
-                Log.i(TAG, "night window: installing the update")
-                install()
+    private val nightly =
+        object : Runnable {
+            override fun run() {
+                h.postDelayed(this, 10 * 60_000)
+                val now = System.currentTimeMillis()
+                if (now - prefs().getLong("checked", 0) > DAY_MS) check()
+                val code = available?.optInt("code") ?: return
+                val night =
+                    UpdateCore.Night(
+                        auto = auto(),
+                        ready = state == UpdatePhase.UPDATE_PHASE_READY,
+                        hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+                        nowMs = now,
+                        deferredUntilMs = prefs().getLong("deferred_until", 0),
+                        toldAtMs = if (prefs().getBoolean("informed_$code", false)) prefs().getLong("informed_at_$code", 0) else 0,
+                    )
+                if (UpdateCore.nightInstall(night)) {
+                    Log.i(TAG, "night window: installing the update")
+                    install()
+                }
             }
         }
-    }
 
     /** After an update: the embedded module's hermessimd replaces the running one if they differ (no call up). */
     private fun swapDaemonIfNeeded() {
         if (CallRegistry.live()) {
-            h.postDelayed({ swapDaemonIfNeeded() }, 60_000); return
+            h.postDelayed({ swapDaemonIfNeeded() }, 60_000)
+            return
         }
-        val abi = Onboarding.daemonAbi ?: return                     // no build for this phone: the module never installed
+        val abi = Onboarding.daemonAbi ?: return // no build for this phone: the module never installed
         runCatching { swapDaemon(abi) }.onFailure { Log.w(TAG, "hermessimd update check: $it") }
     }
 
@@ -300,21 +410,38 @@ object Updater {
         unpack(abi, zip, fresh)
         val installedSha = installedDaemonSha()
         when (UpdateCore.daemonSwap(installedSha, rolledBackSha(), sha256(fresh))) {
-            UpdateCore.DaemonSwap.UNREADABLE -> Log.w(TAG, "hermessimd: the installed build can't be read (no root?): left as it is")
-            UpdateCore.DaemonSwap.ROLLED_BACK ->
+            UpdateCore.DaemonSwap.UNREADABLE -> {
+                Log.w(TAG, "hermessimd: the installed build can't be read (no root?): left as it is")
+            }
+
+            UpdateCore.DaemonSwap.ROLLED_BACK -> {
                 Log.w(TAG, "hermessimd: this app's build was rolled back by the module after failing; keeping the running one")
-            UpdateCore.DaemonSwap.REPLACE -> replaceDaemon(fresh)
-            UpdateCore.DaemonSwap.KEEP -> Unit
+            }
+
+            UpdateCore.DaemonSwap.REPLACE -> {
+                replaceDaemon(fresh)
+            }
+
+            UpdateCore.DaemonSwap.KEEP -> {
+                Unit
+            }
         }
-        if (installedSha != null) refreshModuleFiles(zip)               // root calls too: not without root
-        fresh.delete(); zip.delete()
+        if (installedSha != null) refreshModuleFiles(zip) // root calls too: not without root
+        fresh.delete()
+        zip.delete()
     }
 
     /** Copies the embedded module to [zip] and this phone's hermessimd out of it to [fresh]. */
-    private fun unpack(abi: String, zip: File, fresh: File) {
+    private fun unpack(
+        abi: String,
+        zip: File,
+        fresh: File,
+    ) {
         app.assets.open("module/hermessim-host-module.zip").use { i -> zip.outputStream().use { o -> i.copyTo(o) } }
         // The build customize.sh kept at install (bin/<abi>/hermessimd): a 32-bit phone must never get the 64-bit one
-        ZipFile(zip).use { z -> z.getInputStream(z.getEntry("bin/$abi/hermessimd")).use { i -> fresh.outputStream().use { o -> i.copyTo(o) } } }
+        ZipFile(zip).use { z ->
+            z.getInputStream(z.getEntry("bin/$abi/hermessimd")).use { i -> fresh.outputStream().use { o -> i.copyTo(o) } }
+        }
     }
 
     /**
@@ -322,24 +449,40 @@ object Updater {
      * error text, so every app start "updated" a daemon it couldn't touch (APatch before its root switch, 4 Nov 2026).
      */
     private fun installedDaemonSha(): String? =
-        Root.sh("sha256sum /data/adb/modules/hermessim-host/hermessimd").out.substringBefore(' ').trim()
+        Root
+            .sh("sha256sum /data/adb/modules/hermessim-host/hermessimd")
+            .out
+            .substringBefore(' ')
+            .trim()
             .takeIf { it.matches(Regex("[0-9a-f]{64}")) }
 
     /**
      * The build service.sh went back from to hermessimd.prev because it kept failing to start (it wrote its sha256
      * here): installing it again would only repeat that, at every app start (audit, 20 Oct 2026).
      */
-    private fun rolledBackSha(): String = Root.sh("cat /data/adb/hermessim/daemon-rolled-back 2>/dev/null").out
-        .trim().substringBefore(' ').substringBefore('\n').lowercase()
+    private fun rolledBackSha(): String =
+        Root
+            .sh("cat /data/adb/hermessim/daemon-rolled-back 2>/dev/null")
+            .out
+            .trim()
+            .substringBefore(' ')
+            .substringBefore('\n')
+            .lowercase()
 
     private fun replaceDaemon(fresh: File) {
         val m = "/data/adb/modules/hermessim-host"
         // The running build is kept as hermessimd.prev: service.sh goes back to it if the new one won't start
-        val r = Root.sh("cp $m/hermessimd $m/hermessimd.prev; cp ${Root.q(fresh.path)} $m/hermessimd.tmp && chmod 755 $m/hermessimd.tmp && " +
-            "mv -f $m/hermessimd.tmp $m/hermessimd && kill -USR1 \$(pidof hermessimd)")
+        val r =
+            Root.sh(
+                "cp $m/hermessimd $m/hermessimd.prev; cp ${Root.q(fresh.path)} $m/hermessimd.tmp && chmod 755 $m/hermessimd.tmp && " +
+                    "mv -f $m/hermessimd.tmp $m/hermessimd && kill -USR1 \$(pidof hermessimd)",
+            )
         // USR1: the old daemon leaves the host silenced; the new one announces itself (DAEMON_UP -> reconnect)
-        if (r.ok) Log.i(TAG, "hermessimd updated from this app version (restarts in 2 s)")
-        else Log.w(TAG, "hermessimd update FAILED: ${r.out.takeLast(120).trim()}")
+        if (r.ok) {
+            Log.i(TAG, "hermessimd updated from this app version (restarts in 2 s)")
+        } else {
+            Log.w(TAG, "hermessimd update FAILED: ${r.out.takeLast(120).trim()}")
+        }
     }
 
     /**
@@ -350,7 +493,13 @@ object Updater {
      */
     private fun refreshModuleFiles(zip: File) {
         val m = "/data/adb/modules/hermessim-host"
-        val files = listOf("service.sh", "sepolicy.rule", "module.prop", "system/etc/permissions/privapp-permissions-com.keremgok.hermessim.host.xml")
+        val files =
+            listOf(
+                "service.sh",
+                "sepolicy.rule",
+                "module.prop",
+                "system/etc/permissions/privapp-permissions-com.keremgok.hermessim.host.xml",
+            )
         ZipFile(zip).use { z ->
             for (name in files) {
                 val e = z.getEntry(name) ?: continue
@@ -360,7 +509,15 @@ object Updater {
                 if (have != sha256(tmp)) {
                     val mode = if (name == "service.sh") "755" else "644"
                     val dst = "$m/$name"
-                    val ok = Root.sh("cp ${Root.q(tmp.path)} ${Root.q("$dst.tmp")} && chmod $mode ${Root.q("$dst.tmp")} && mv -f ${Root.q("$dst.tmp")} ${Root.q(dst)}").ok
+                    val ok =
+                        Root
+                            .sh(
+                                "cp ${Root.q(
+                                    tmp.path,
+                                )} ${Root.q(
+                                    "$dst.tmp",
+                                )} && chmod $mode ${Root.q("$dst.tmp")} && mv -f ${Root.q("$dst.tmp")} ${Root.q(dst)}",
+                            ).ok
                     Log.i(TAG, "module $name ${if (ok) "updated (next boot)" else "update FAILED"}")
                 }
                 tmp.delete()
@@ -368,8 +525,20 @@ object Updater {
         }
     }
 
-    private fun sha256(f: File): String = MessageDigest.getInstance("SHA-256").let { md ->
-        f.inputStream().use { i -> val buf = ByteArray(65536); while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
-        md.digest().joinToString("") { "%02x".format(it) }
-    }
+    private fun sha256(f: File): String =
+        MessageDigest.getInstance("SHA-256").let { md ->
+            f.inputStream().use { i ->
+                val buf = ByteArray(65536)
+                while (true) {
+                    val n = i.read(buf)
+                    if (n <
+                        0
+                    ) {
+                        break
+                    }
+                    md.update(buf, 0, n)
+                }
+            }
+            md.digest().joinToString("") { "%02x".format(it) }
+        }
 }

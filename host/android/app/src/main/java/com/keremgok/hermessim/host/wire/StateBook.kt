@@ -11,10 +11,15 @@ object Fields {
     private const val FIXED32 = 5
 
     /** A length-delimited field: tag, length, [payload]. */
-    fun bytes(field: Int, payload: ByteArray): ByteArray =
-        Leb128.encode(((field shl 3) or BYTES).toLong()) + Leb128.encode(payload.size.toLong()) + payload
+    fun bytes(
+        field: Int,
+        payload: ByteArray,
+    ): ByteArray = Leb128.encode(((field shl 3) or BYTES).toLong()) + Leb128.encode(payload.size.toLong()) + payload
 
-    fun varint(field: Int, value: Long): ByteArray = Leb128.encode((field shl 3).toLong()) + Leb128.encode(value)
+    fun varint(
+        field: Int,
+        value: Long,
+    ): ByteArray = Leb128.encode((field shl 3).toLong()) + Leb128.encode(value)
 
     /** The top-level fields of [message] by number, each with its tag; a repeated field's parts stay together. */
     fun split(message: ByteArray): Map<Int, ByteArray> {
@@ -30,13 +35,37 @@ object Fields {
         return out.mapValues { it.value.toByteArray() }
     }
 
-    private fun valueEnd(message: ByteArray, at: Int, wireType: Int): Int = when (wireType) {
-        VARINT -> (Leb128.decode(message, at) ?: throw WireException(WireFault.BAD_PACKET, "cut number")).second
-        FIXED64 -> at + 8
-        FIXED32 -> at + 4
-        BYTES -> (Leb128.decode(message, at) ?: throw WireException(WireFault.BAD_PACKET, "cut length")).let { it.second + it.first.toInt() }
-        else -> throw WireException(WireFault.BAD_PACKET, "wire type $wireType")
-    }
+    private fun valueEnd(
+        message: ByteArray,
+        at: Int,
+        wireType: Int,
+    ): Int =
+        when (wireType) {
+            VARINT -> {
+                (Leb128.decode(message, at) ?: throw WireException(WireFault.BAD_PACKET, "cut number")).second
+            }
+
+            FIXED64 -> {
+                at + 8
+            }
+
+            FIXED32 -> {
+                at + 4
+            }
+
+            BYTES -> {
+                (
+                    Leb128.decode(
+                        message,
+                        at,
+                    ) ?: throw WireException(WireFault.BAD_PACKET, "cut length")
+                ).let { it.second + it.first.toInt() }
+            }
+
+            else -> {
+                throw WireException(WireFault.BAD_PACKET, "wire type $wireType")
+            }
+        }
 }
 
 /**
@@ -45,9 +74,12 @@ object Fields {
  *
  * A group in [byField] is compared field by field, and only its changed fields are sent (`Power`).
  */
-class StateBook(val epoch: Int, private val byField: Set<Int> = setOf(POWER)) {
-    private val groups = HashMap<Int, Map<Int, ByteArray>>()     // group -> its fields (one entry 0 when whole)
-    private val changedAt = HashMap<Int, Int>()                  // group -> seq of the State with its last change
+class StateBook(
+    val epoch: Int,
+    private val byField: Set<Int> = setOf(POWER),
+) {
+    private val groups = HashMap<Int, Map<Int, ByteArray>>() // group -> its fields (one entry 0 when whole)
+    private val changedAt = HashMap<Int, Int>() // group -> seq of the State with its last change
     private val dirty = LinkedHashMap<Int, LinkedHashMap<Int, ByteArray>>()
 
     /** The seq of the last `State` that [next] gave; 0 before the first. */
@@ -55,7 +87,10 @@ class StateBook(val epoch: Int, private val byField: Set<Int> = setOf(POWER)) {
         private set
 
     /** Takes a group's current bytes; true when something in it changed. */
-    fun put(group: Int, bytes: ByteArray): Boolean {
+    fun put(
+        group: Int,
+        bytes: ByteArray,
+    ): Boolean {
         val fresh = if (group in byField) Fields.split(bytes) else mapOf(0 to bytes)
         val known = groups[group].orEmpty()
         val changed = fresh.filter { (field, value) -> !value.contentEquals(known[field]) }
@@ -83,7 +118,10 @@ class StateBook(val epoch: Int, private val byField: Set<Int> = setOf(POWER)) {
      * The `State` that brings one peer up to date after its Hello: every group when its mark is of another
      * epoch, else the groups that changed after the mark. It carries the current seq and is the peer's new base.
      */
-    fun since(markEpoch: Int?, markSeq: Int): ByteArray {
+    fun since(
+        markEpoch: Int?,
+        markSeq: Int,
+    ): ByteArray {
         val all = markEpoch != epoch
         return whole(groups.keys.filter { all || (changedAt[it] ?: 0) > markSeq })
     }
@@ -98,7 +136,11 @@ class StateBook(val epoch: Int, private val byField: Set<Int> = setOf(POWER)) {
     }
 
     private fun join(fields: Map<Int, ByteArray>): ByteArray =
-        fields.toSortedMap().values.fold(ByteArrayOutputStream()) { out, part -> out.apply { write(part) } }.toByteArray()
+        fields
+            .toSortedMap()
+            .values
+            .fold(ByteArrayOutputStream()) { out, part -> out.apply { write(part) } }
+            .toByteArray()
 
     companion object {
         const val SEQ = 1

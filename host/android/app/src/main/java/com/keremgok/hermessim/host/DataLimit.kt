@@ -11,23 +11,42 @@ import java.time.YearMonth
  * 80 %, and at 100 % the hotspot goes off once with a notice. Turned on again by the user, it is not cut a second time
  * that month; a new month or a new limit starts over. Pure: [DataLimit] keeps the state.
  */
-class DataLimitCore(var limitBytes: Long = 0, var month: String = "", var step: Int = 0) {
+class DataLimitCore(
+    var limitBytes: Long = 0,
+    var month: String = "",
+    var step: Int = 0,
+) {
     /** What this month's usage calls for: a notice, and whether to turn the hotspot off. */
-    data class Outcome(val notice: NoticeKind?, val percent: Int, val cutOff: Boolean)
+    data class Outcome(
+        val notice: NoticeKind?,
+        val percent: Int,
+        val cutOff: Boolean,
+    )
 
-    fun check(month: String, used: Long, hotspotOn: Boolean): Outcome {
-        if (month != this.month) { this.month = month; step = 0 }
+    fun check(
+        month: String,
+        used: Long,
+        hotspotOn: Boolean,
+    ): Outcome {
+        if (month != this.month) {
+            this.month = month
+            step = 0
+        }
         if (limitBytes <= 0) return Outcome(null, 0, false)
         val percent = (used * 100 / limitBytes).toInt()
-        val due = when {
-            percent >= 100 -> STEP_REACHED
-            percent >= NEAR_PERCENT -> STEP_NEAR
-            else -> 0
-        }
+        val due =
+            when {
+                percent >= 100 -> STEP_REACHED
+                percent >= NEAR_PERCENT -> STEP_NEAR
+                else -> 0
+            }
         if (due <= step) return Outcome(null, percent, false)
         step = due
-        return if (due == STEP_REACHED) Outcome(NoticeKind.NOTICE_KIND_DATA_LIMIT_REACHED, percent, hotspotOn)
-        else Outcome(NoticeKind.NOTICE_KIND_DATA_LIMIT_NEAR, percent, false)
+        return if (due == STEP_REACHED) {
+            Outcome(NoticeKind.NOTICE_KIND_DATA_LIMIT_REACHED, percent, hotspotOn)
+        } else {
+            Outcome(NoticeKind.NOTICE_KIND_DATA_LIMIT_NEAR, percent, false)
+        }
     }
 
     fun reached(used: Long): Boolean = limitBytes in 1..used
@@ -71,7 +90,10 @@ object DataLimit {
 
     /** Main thread, after each change of the usage: the notice this month's usage calls for, and whether to turn the
      *  hotspot off. */
-    fun check(monthUsed: Long, hotspotOn: Boolean): DataLimitCore.Outcome {
+    fun check(
+        monthUsed: Long,
+        hotspotOn: Boolean,
+    ): DataLimitCore.Outcome {
         if (!::core.isInitialized) return DataLimitCore.Outcome(null, 0, false)
         val out = core.check(YearMonth.now().toString(), monthUsed, hotspotOn)
         if (out.notice != null) save()
@@ -79,6 +101,11 @@ object DataLimit {
     }
 
     private fun save() {
-        prefs.edit().putLong("limit", core.limitBytes).putString("month", core.month).putInt("step", core.step).apply()
+        prefs
+            .edit()
+            .putLong("limit", core.limitBytes)
+            .putString("month", core.month)
+            .putInt("step", core.step)
+            .apply()
     }
 }

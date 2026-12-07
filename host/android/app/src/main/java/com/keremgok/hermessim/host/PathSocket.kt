@@ -17,32 +17,53 @@ import java.util.concurrent.atomic.AtomicLong
  * datagrams straight from the phone to [onDatagram] as they came. The socket's public address is the host's direct
  * candidate, so probes and audio leave from it too.
  */
-class PathSocket(private val onDatagram: (ByteArray, Int, Int, Route) -> Unit) {
+class PathSocket(
+    private val onDatagram: (ByteArray, Int, Int, Route) -> Unit,
+) {
     /** Where a datagram came from, and where an answer goes: [to] directly, or to [to] through the host's allocation. */
-    data class Route(val to: InetSocketAddress, val viaOurRelay: Boolean)
+    data class Route(
+        val to: InetSocketAddress,
+        val viaOurRelay: Boolean,
+    )
 
     private val sock = DatagramSocket(0)
+
     /** The UDP port the path takes datagrams on: the port of its local network candidates. */
     val port: Int get() = sock.localPort
     private val pending = ConcurrentHashMap<String, LinkedBlockingQueue<Stun.Message>>()
+
     @Volatile var turn: Turn? = null
+
     @Volatile private var open = true
+
     /** Sends the socket refused. */
     val sendErrors = AtomicLong()
 
     init {
-        Thread(::read, "audio-path-rx").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
+        Thread(::read, "audio-path-rx").apply {
+            isDaemon = true
+            priority = Thread.MAX_PRIORITY
+            start()
+        }
     }
 
     /** One datagram to [to]; false when the socket refused it (counted). */
-    fun send(bytes: ByteArray, len: Int, to: InetSocketAddress): Boolean =
-        runCatching { sock.send(DatagramPacket(bytes, len, to)) }.onFailure { sendErrors.incrementAndGet() }.isSuccess
+    fun send(
+        bytes: ByteArray,
+        len: Int,
+        to: InetSocketAddress,
+    ): Boolean = runCatching { sock.send(DatagramPacket(bytes, len, to)) }.onFailure { sendErrors.incrementAndGet() }.isSuccess
 
     /**
      * A STUN request to [to], sent up to 3 times 500 ms apart, and the first answer [accept] takes; null without one.
      * An answer [accept] refuses (its MESSAGE-INTEGRITY failed) is dropped and the wait goes on.
      */
-    fun transact(to: InetSocketAddress, bytes: ByteArray, tid: ByteArray, accept: (Stun.Message) -> Boolean = { true }): Stun.Message? {
+    fun transact(
+        to: InetSocketAddress,
+        bytes: ByteArray,
+        tid: ByteArray,
+        accept: (Stun.Message) -> Boolean = { true },
+    ): Stun.Message? {
         val q = LinkedBlockingQueue<Stun.Message>()
         val key = RemoteCrypto.hex(tid)
         pending[key] = q
@@ -77,16 +98,34 @@ class PathSocket(private val onDatagram: (ByteArray, Int, Int, Route) -> Unit) {
         }
     }
 
-    private fun dispatch(buf: ByteArray, n: Int, from: InetSocketAddress) {
+    private fun dispatch(
+        buf: ByteArray,
+        n: Int,
+        from: InetSocketAddress,
+    ) {
         val first = buf[0].toInt() and 0xff
         when {
-            first == AudioPacket.AUDIO || first == AudioPacket.PROBE -> onDatagram(buf, 0, n, Route(from, false))
-            first < FIRST_CHANNEL -> stun(buf, n, from)
-            first < LAST_CHANNEL -> turn?.channelData(buf, n, from)?.let { (peer, len) -> onDatagram(buf, CHANNEL_HEAD, len, Route(peer, true)) }
+            first == AudioPacket.AUDIO || first == AudioPacket.PROBE -> {
+                onDatagram(buf, 0, n, Route(from, false))
+            }
+
+            first < FIRST_CHANNEL -> {
+                stun(buf, n, from)
+            }
+
+            first < LAST_CHANNEL -> {
+                turn?.channelData(buf, n, from)?.let { (peer, len) ->
+                    onDatagram(buf, CHANNEL_HEAD, len, Route(peer, true))
+                }
+            }
         }
     }
 
-    private fun stun(buf: ByteArray, n: Int, from: InetSocketAddress) {
+    private fun stun(
+        buf: ByteArray,
+        n: Int,
+        from: InetSocketAddress,
+    ) {
         val m = Stun.decode(buf, 0, n) ?: return
         if (m.kind == Stun.INDICATION) {
             turn?.dataIndication(m, from)?.let { (peer, data) -> onDatagram(data, 0, data.size, Route(peer, true)) }

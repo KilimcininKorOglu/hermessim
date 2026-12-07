@@ -14,24 +14,38 @@ import org.junit.Test
  * written out (kernel names).
  */
 class MtkUsbCallAutoProfileTest {
-    private val pcm = listOf(
-        "00-00: MultiMedia1_PLayback mt-soc-codec-tx-dai-0 :  : playback 1",
-        "00-01: MultiMedia1_Capture mt-soc-codec-rx-dai-1 :  : capture 1",
-        "00-02: Voice_MD1_PLayback mt-soc-codec-voicemd1-dai-2 :  : playback 1 : capture 1",
-        "00-17: Voice_MD2_PLayback mt-soc-codec-voicemd2-dai-17 :  : playback 1 : capture 1",
-        "00-26: Voice_USB_PLayback mt-soc-codec-voiceusb-dai-26 :  : playback 1 : capture 1",
-        "00-27: Voice_USB_EchoRef mt-soc-codec-voiceusb-echoref-dai-27 :  : playback 1")
-    private val card = mapOf(
-        "Audio_Amp_R_Switch" to "Off|On", "Audio_Amp_L_Switch" to "Off|On", "Voice_Amp_Switch" to "Off|On",
-        "Speaker_Amp_Switch" to "Off|On", "Headset_Speaker_Amp_Switch" to "Off|On", "Ext_Speaker_Amp_Switch" to "Off|On",
-        "Receiver_Speaker_Switch" to "Off|On", "USB_Modem_Select" to "md1|md2", "USB_Voice_UL_Select" to "primary|usb",
-        "USB_Voice_Loopback_Switch" to "Off|On", "Codec_ADC_SampleRate" to "", "Codec_DAC_SampleRate" to "")
+    private val pcm =
+        listOf(
+            "00-00: MultiMedia1_PLayback mt-soc-codec-tx-dai-0 :  : playback 1",
+            "00-01: MultiMedia1_Capture mt-soc-codec-rx-dai-1 :  : capture 1",
+            "00-02: Voice_MD1_PLayback mt-soc-codec-voicemd1-dai-2 :  : playback 1 : capture 1",
+            "00-17: Voice_MD2_PLayback mt-soc-codec-voicemd2-dai-17 :  : playback 1 : capture 1",
+            "00-26: Voice_USB_PLayback mt-soc-codec-voiceusb-dai-26 :  : playback 1 : capture 1",
+            "00-27: Voice_USB_EchoRef mt-soc-codec-voiceusb-echoref-dai-27 :  : playback 1",
+        )
+    private val card =
+        mapOf(
+            "Audio_Amp_R_Switch" to "Off|On",
+            "Audio_Amp_L_Switch" to "Off|On",
+            "Voice_Amp_Switch" to "Off|On",
+            "Speaker_Amp_Switch" to "Off|On",
+            "Headset_Speaker_Amp_Switch" to "Off|On",
+            "Ext_Speaker_Amp_Switch" to "Off|On",
+            "Receiver_Speaker_Switch" to "Off|On",
+            "USB_Modem_Select" to "md1|md2",
+            "USB_Voice_UL_Select" to "primary|usb",
+            "USB_Voice_Loopback_Switch" to "Off|On",
+            "Codec_ADC_SampleRate" to "",
+            "Codec_DAC_SampleRate" to "",
+        )
 
     /** The daemon's HAS answers for [controls]: "OK count=1 items=a|b" for an enum, "OK count=1" for a number. */
-    private fun build(pcmLines: List<String> = pcm, controls: Map<String, String> = card) =
-        MtkUsbCallAutoProfile.build("r70", { n ->
-            controls[n]?.let { if (it.isEmpty()) "OK count=1" else "OK count=1 items=$it" } ?: "ERR no such control"
-        }, pcmLines)
+    private fun build(
+        pcmLines: List<String> = pcm,
+        controls: Map<String, String> = card,
+    ) = MtkUsbCallAutoProfile.build("r70", { n ->
+        controls[n]?.let { if (it.isEmpty()) "OK count=1" else "OK count=1 items=$it" } ?: "ERR no such control"
+    }, pcmLines)
 
     private fun built(controls: Map<String, String> = card): Profile = checkNotNull(build(controls = controls).first)
 
@@ -57,17 +71,43 @@ class MtkUsbCallAutoProfileTest {
     @Test fun everyAmplifierSwitchIsHeldOffAndTheModemSelectAtMd1() {
         val cc = built().json.getJSONObject("call_controls")
         // The selector is no held control: the daemon writes it step by step
-        assertEquals(setOf("USB_Modem_Select", "Voice_Amp_Switch", "Speaker_Amp_Switch", "Ext_Speaker_Amp_Switch",
-            "Headset_Speaker_Amp_Switch", "Audio_Amp_L_Switch", "Audio_Amp_R_Switch"), cc.keys().asSequence().toSet())
+        assertEquals(
+            setOf(
+                "USB_Modem_Select",
+                "Voice_Amp_Switch",
+                "Speaker_Amp_Switch",
+                "Ext_Speaker_Amp_Switch",
+                "Headset_Speaker_Amp_Switch",
+                "Audio_Amp_L_Switch",
+                "Audio_Amp_R_Switch",
+            ),
+            cc.keys().asSequence().toSet(),
+        )
         assertTrue(cc.keys().asSequence().all { cc.getInt(it) == 0 })
     }
 
     @Test fun theDaemonIsToldTheStepsTheWatchAndTheRestControls() {
         val l = built().daemonSetLines()
-        assertTrue(l.toString(), l.containsAll(listOf("SET capture.pcm 26", "SET inject.pcm 26", "SET voice.pcm.1 2",
-            "SET voice.pcm.2 -1", "SET uplink.select USB_Voice_UL_Select", "SET watch 100", "SET call USB_Modem_Select=0",
-            "SET call Voice_Amp_Switch=0", "SET voice.rate.play Codec_DAC_SampleRate", "SET voice.rate.rec Codec_ADC_SampleRate",
-            "SET call.quiet Voice_Amp_Switch", "SET call.rest Voice_Amp_Switch", "SET call.rest Audio_Amp_R_Switch")))
+        assertTrue(
+            l.toString(),
+            l.containsAll(
+                listOf(
+                    "SET capture.pcm 26",
+                    "SET inject.pcm 26",
+                    "SET voice.pcm.1 2",
+                    "SET voice.pcm.2 -1",
+                    "SET uplink.select USB_Voice_UL_Select",
+                    "SET watch 100",
+                    "SET call USB_Modem_Select=0",
+                    "SET call Voice_Amp_Switch=0",
+                    "SET voice.rate.play Codec_DAC_SampleRate",
+                    "SET voice.rate.rec Codec_ADC_SampleRate",
+                    "SET call.quiet Voice_Amp_Switch",
+                    "SET call.rest Voice_Amp_Switch",
+                    "SET call.rest Audio_Amp_R_Switch",
+                ),
+            ),
+        )
         // Nothing of Qualcomm's: no record route, no device mutes
         assertTrue(l.containsAll(listOf("SET capture -", "SET rec_config -", "SET inject.1 -", "SET mute.tx -", "SET mute.rx -")))
         // The modem select is held like any call control, and is not an output to keep silent
@@ -80,8 +120,16 @@ class MtkUsbCallAutoProfileTest {
     /** A daemon that had this profile loses its stepped route, rate controls and watch to a profile of another family. */
     @Test fun aProfileOfAnotherFamilyClearsTheSteppedRoute() {
         val other = Profile("x", JSONObject("""{"capture":{"pcm":0},"inject":{"pcm":23}}"""))
-        assertTrue(other.daemonSetLines().containsAll(listOf("SET uplink.select -", "SET watch 0", "SET voice.rate.play -",
-            "SET voice.rate.rec -")))
+        assertTrue(
+            other.daemonSetLines().containsAll(
+                listOf(
+                    "SET uplink.select -",
+                    "SET watch 0",
+                    "SET voice.rate.play -",
+                    "SET voice.rate.rec -",
+                ),
+            ),
+        )
     }
 
     /** A codec without one of its rate controls: the other is still given, in its own place. */

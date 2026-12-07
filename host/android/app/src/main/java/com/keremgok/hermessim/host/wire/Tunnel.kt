@@ -14,19 +14,36 @@ import javax.crypto.spec.SecretKeySpec
  * After that each direction seals under its own key with a counter as the nonce; only the next counter is taken, so
  * a repeat or a gap breaks the tunnel and the phone opens a new one. No clock takes part. Pure; one thread.
  */
-class Tunnel(private val auth: ByteArray, private val random: (Int) -> ByteArray) {
+class Tunnel(
+    private val auth: ByteArray,
+    private val random: (Int) -> ByteArray,
+) {
     sealed interface Step {
         /** Send this DATA body to the phone. */
-        class Send(val body: ByteArray) : Step
+        class Send(
+            val body: ByteArray,
+        ) : Step
+
         /** HS3 checked: the phone is present and the protocol 2 session starts. */
         data object Opened : Step
+
         /** Frames of the protocol 2 stream. */
-        class Frames(val bytes: ByteArray) : Step
+        class Frames(
+            val bytes: ByteArray,
+        ) : Step
+
         /** The tunnel is shut; the phone must open a new one. */
-        class Broken(val why: String) : Step
+        class Broken(
+            val why: String,
+        ) : Step
     }
 
-    private class Pending(val phoneKey: ByteArray, val hostKey: ByteArray, val p2h: ByteArray, val h2p: ByteArray)
+    private class Pending(
+        val phoneKey: ByteArray,
+        val hostKey: ByteArray,
+        val p2h: ByteArray,
+        val h2p: ByteArray,
+    )
 
     private var pending: Pending? = null
     private var inKey: SecretKeySpec? = null
@@ -38,7 +55,11 @@ class Tunnel(private val auth: ByteArray, private val random: (Int) -> ByteArray
 
     /** Forgets every key: the phone left, or the room changed. */
     fun reset() {
-        pending = null; inKey = null; outKey = null; inNext = 0; outNext = 0
+        pending = null
+        inKey = null
+        outKey = null
+        inNext = 0
+        outNext = 0
     }
 
     fun receive(body: ByteArray): Step {
@@ -54,9 +75,17 @@ class Tunnel(private val auth: ByteArray, private val random: (Int) -> ByteArray
     /** The DATA body that carries [frames] to the phone; null while the tunnel is not open or used up. */
     fun seal(frames: ByteArray): ByteArray? {
         val key = outKey ?: return null
-        if (outNext >= COUNTER_LIMIT) { reset(); return null }
+        if (outNext >= COUNTER_LIMIT) {
+            reset()
+            return null
+        }
         val counter = outNext++
-        val header = ByteBuffer.allocate(9).put(SEAL.toByte()).putLong(counter).array()
+        val header =
+            ByteBuffer
+                .allocate(9)
+                .put(SEAL.toByte())
+                .putLong(counter)
+                .array()
         return header + cipher(Cipher.ENCRYPT_MODE, key, counter).doFinal(frames)
     }
 
@@ -88,8 +117,9 @@ class Tunnel(private val auth: ByteArray, private val random: (Int) -> ByteArray
         if (body.size < 9 + TAG) return broken("SEAL of ${body.size} bytes")
         val counter = ByteBuffer.wrap(body, 1, 8).long
         if (counter != inNext) return broken("counter $counter, expected $inNext")
-        val plain = runCatching { cipher(Cipher.DECRYPT_MODE, key, counter).doFinal(body, 9, body.size - 9) }.getOrNull()
-            ?: return broken("SEAL $counter does not authenticate")
+        val plain =
+            runCatching { cipher(Cipher.DECRYPT_MODE, key, counter).doFinal(body, 9, body.size - 9) }.getOrNull()
+                ?: return broken("SEAL $counter does not authenticate")
         inNext++
         return Step.Frames(plain)
     }
@@ -107,23 +137,47 @@ class Tunnel(private val auth: ByteArray, private val random: (Int) -> ByteArray
         private const val KEY = 32
         private const val MAC = 32
         private const val TAG = 16
+
         /** A direction is opened again before its counter reaches 2^32. */
         const val COUNTER_LIMIT = 1L shl 32
         private val P2H = "p2h".toByteArray() + 1
         private val H2P = "h2p".toByteArray() + 1
 
-        fun hmac(key: ByteArray, vararg parts: ByteArray): ByteArray = mac("HmacSHA256", key, *parts)
+        fun hmac(
+            key: ByteArray,
+            vararg parts: ByteArray,
+        ): ByteArray = mac("HmacSHA256", key, *parts)
 
         /** The HMAC named [algorithm] of [parts] in a row. */
-        fun mac(algorithm: String, key: ByteArray, vararg parts: ByteArray): ByteArray =
-            Mac.getInstance(algorithm).apply {
-                init(SecretKeySpec(key, algorithm))
-                parts.forEach { update(it) }
-            }.doFinal()
+        fun mac(
+            algorithm: String,
+            key: ByteArray,
+            vararg parts: ByteArray,
+        ): ByteArray =
+            Mac
+                .getInstance(algorithm)
+                .apply {
+                    init(SecretKeySpec(key, algorithm))
+                    parts.forEach { update(it) }
+                }.doFinal()
 
-        private fun cipher(mode: Int, key: SecretKeySpec, counter: Long): Cipher =
+        private fun cipher(
+            mode: Int,
+            key: SecretKeySpec,
+            counter: Long,
+        ): Cipher =
             Cipher.getInstance("ChaCha20-Poly1305").apply {
-                init(mode, key, IvParameterSpec(ByteBuffer.allocate(12).putInt(0).putLong(counter).array()))
+                init(
+                    mode,
+                    key,
+                    IvParameterSpec(
+                        ByteBuffer
+                            .allocate(12)
+                            .putInt(0)
+                            .putLong(counter)
+                            .array(),
+                    ),
+                )
             }
     }
 }

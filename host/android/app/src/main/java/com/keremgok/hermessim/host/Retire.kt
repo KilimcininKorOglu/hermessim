@@ -40,7 +40,8 @@ object Retire {
     private val main = Handler(Looper.getMainLooper())
 
     /** Giving the phone back: guards (SMS role, box mode, silence) must not undo it meanwhile. */
-    @Volatile var running = false; private set
+    @Volatile var running = false
+        private set
 
     /**
      * The removal script ran: the phone is its owner's again, and the app is no host whatever starts it (a call, an
@@ -57,29 +58,37 @@ object Retire {
     /** The script's mark. Apart from [Retire]: unit tests load it without Android. */
     object Mark {
         const val KEY = "hermessim_given_back"
+
         /** Runs at every boot while the app is still there; once it is gone, drops the mark, the kept log and itself. */
         const val CLEANER = "/data/adb/service.d/hermessim-given-back.sh"
 
         enum class State { NONE, RESTART_PENDING, STILL_INSTALLED }
 
         /** [mark]: the boot count the script ran in, ":after" once a restart left the app installed. */
-        fun state(mark: String?): State = when {
-            mark.isNullOrEmpty() -> State.NONE
-            mark.endsWith(":after") -> State.STILL_INSTALLED
-            else -> State.RESTART_PENDING
-        }
+        fun state(mark: String?): State =
+            when {
+                mark.isNullOrEmpty() -> State.NONE
+                mark.endsWith(":after") -> State.STILL_INSTALLED
+                else -> State.RESTART_PENDING
+            }
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("retire", Context.MODE_PRIVATE)
 
     /** Once, before the host first takes the phone app role: the app to give it back to. */
-    fun rememberDialer(ctx: Context, pkg: String?) {
+    fun rememberDialer(
+        ctx: Context,
+        pkg: String?,
+    ) {
         if (pkg.isNullOrEmpty() || pkg == PKG || prefs(ctx).contains("dialer")) return
         prefs(ctx).edit().putString("dialer", pkg).apply()
     }
 
     /** Once, before the host first silences the phone: the volumes to give back. */
-    fun snapshotVolumes(ctx: Context, am: AudioManager) {
+    fun snapshotVolumes(
+        ctx: Context,
+        am: AudioManager,
+    ) {
         val p = prefs(ctx)
         if (p.contains("volumes")) return
         val o = JSONObject()
@@ -89,36 +98,54 @@ object Retire {
 
     /** Where the removal is, for the setup screen: a string resource, 0 = not running. Process-level, so a rotation
      *  finds it (the new screen showed "Checking…" for good; audit, 20 Oct 2026). */
-    @Volatile var step = 0; private set
+    @Volatile var step = 0
+        private set
+
     /** Why the last try stopped (a string resource), 0 = it didn't fail. Cleared by the next try or [dismiss]. */
-    @Volatile var failed = 0; private set
+    @Volatile var failed = 0
+        private set
+
     /** The failed try had already told the iPhone: it must pair again. */
-    @Volatile var unpaired = false; private set
+    @Volatile var unpaired = false
+        private set
+
     /** The setup screen on show, told of every change (on main). */
     @Volatile var changed: (() -> Unit)? = null
 
     private const val REMOVER = "/data/local/tmp/hermessim-remove.sh"
 
     private fun notifyChanged() = main.post { changed?.invoke() }
-    private fun progress(res: Int) { step = res; notifyChanged() }
+
+    private fun progress(res: Int) {
+        step = res
+        notifyChanged()
+    }
 
     /** The failure card was read. */
-    fun dismiss() { if (!running) { failed = 0; unpaired = false; notifyChanged() } }
+    fun dismiss() {
+        if (!running) {
+            failed = 0
+            unpaired = false
+            notifyChanged()
+        }
+    }
 
     /** Start (the setup screen follows [step] / [failed]). The phone restarts at the end. */
     fun start(ctx: Context) {
         if (running) return
         running = true
-        failed = 0; unpaired = false
+        failed = 0
+        unpaired = false
         val app = ctx.applicationContext
         progress(R.string.retire_step_check)
         exec.execute { run(app) }
     }
 
     /** A call on this phone (ringing, dialling, active or held), seen by HermesSIM or by Telecom. */
-    @android.annotation.SuppressLint("MissingPermission")   // READ_PHONE_STATE from the module; a refusal is caught
-    private fun inCall(app: Context) = CallRegistry.anyCall() ||
-        runCatching { app.getSystemService(TelecomManager::class.java).isInCall }.getOrDefault(false)
+    @android.annotation.SuppressLint("MissingPermission") // READ_PHONE_STATE from the module; a refusal is caught
+    private fun inCall(app: Context) =
+        CallRegistry.anyCall() ||
+            runCatching { app.getSystemService(TelecomManager::class.java).isInCall }.getOrDefault(false)
 
     /**
      * Nothing irreversible happens before root answered and the removal script is in place: a phone whose root was
@@ -139,12 +166,21 @@ object Retire {
     }
 
     /** What a removal attempt did before it stopped: [giveUp] rolls back only what was touched. */
-    private class Attempt { var touched = false; var boxWasOn = false }
+    private class Attempt {
+        var touched = false
+        var boxWasOn = false
+    }
 
     /** All the steps of [run]; true once the removal script took over (and restarts the phone), false with [failed] set. */
-    private fun attempt(app: Context, state: Attempt): Boolean {
+    private fun attempt(
+        app: Context,
+        state: Attempt,
+    ): Boolean {
         if (!preflight(app)) return false
-        if (!stageScript(app)) { failed = R.string.retire_prepare_failed; return false }
+        if (!stageScript(app)) {
+            failed = R.string.retire_prepare_failed
+            return false
+        }
         Log.i(TAG, "RETIRE: giving the phone back and removing HermesSIM")
         Diag.event("host_removed", JSONObject().put("what", "user"), withLog = false, force = true)
 
@@ -156,14 +192,23 @@ object Retire {
         }
         giveBackSettings(app, state)
 
-        if (inCall(app)) { failed = R.string.retire_in_call; return false }   // one came in meanwhile
+        if (inCall(app)) {
+            failed = R.string.retire_in_call
+            return false
+        } // one came in meanwhile
         return startRemoval()
     }
 
     /** As the updater: never mid-call (the script ends with a restart), and root must answer. */
     private fun preflight(app: Context): Boolean {
-        if (inCall(app)) { failed = R.string.retire_in_call; return false }
-        if (Root.sh("id -u", 25_000).last != "0") { failed = R.string.retire_no_root; return false }
+        if (inCall(app)) {
+            failed = R.string.retire_in_call
+            return false
+        }
+        if (Root.sh("id -u", 25_000).last != "0") {
+            failed = R.string.retire_no_root
+            return false
+        }
         return true
     }
 
@@ -171,55 +216,94 @@ object Retire {
     private fun stageScript(app: Context): Boolean {
         // The phone app from before HermesSIM: remembered when the host took the role, else box mode's saved one
         // (read before its restore drops it)
-        val boxDialer = prefs(app).getString("dialer", null) ?: runCatching {
-            JSONObject(app.getSharedPreferences("box", Context.MODE_PRIVATE).getString("orig", "{}")!!).optString("dialer")
-        }.getOrDefault("")
+        val boxDialer =
+            prefs(app).getString("dialer", null) ?: runCatching {
+                JSONObject(app.getSharedPreferences("box", Context.MODE_PRIVATE).getString("orig", "{}")!!).optString("dialer")
+            }.getOrDefault("")
         val script = File(app.cacheDir, "hermessim-remove.sh")
         return runCatching { script.writeText(script(app, boxDialer)) }.isSuccess &&
             Root.sh("cp ${Root.q(script.path)} $REMOVER && chmod 700 $REMOVER", 15_000).ok
     }
 
-    private fun giveBackSettings(app: Context, state: Attempt) {
+    private fun giveBackSettings(
+        app: Context,
+        state: Attempt,
+    ) {
         progress(R.string.retire_step_settings)
         state.boxWasOn = Box.on
-        await { done -> main.post { if (Box.on) Box.set(false); done() } }
-        await { done -> main.post { HotspotPause.forget(); done() } }   // a paused hotspot must not come back after the call
+        await { done ->
+            main.post {
+                if (Box.on) Box.set(false)
+                done()
+            }
+        }
+        await { done ->
+            main.post {
+                HotspotPause.forget()
+                done()
+            }
+        } // a paused hotspot must not come back after the call
         if (Hotspot.isOn(app)) await { done -> Hotspot.set(app, false) { _, _ -> done() } }
         restoreSound(app)
-        if (Daemon.isStarted()) await { done -> Daemon.query("STATUS") { done() } }   // box mode's daemon commands have run
-        Thread.sleep(1500)                                      // the diagnostics event on its way
+        if (Daemon.isStarted()) await { done -> Daemon.query("STATUS") { done() } } // box mode's daemon commands have run
+        Thread.sleep(1500) // the diagnostics event on its way
     }
 
     private fun startRemoval(): Boolean {
         progress(R.string.retire_step_restart)
         val r = Root.sh("setsid sh $REMOVER </dev/null >/dev/null 2>&1 &", 15_000)
         Log.i(TAG, "RETIRE: removal script started (${r.code})")
-        if (!r.ok) { failed = R.string.retire_failed; return false }
-        return true                                             // the script takes it from here (and restarts)
+        if (!r.ok) {
+            failed = R.string.retire_failed
+            return false
+        }
+        return true // the script takes it from here (and restarts)
     }
 
-    private fun giveUp(app: Context, state: Attempt) {
+    private fun giveUp(
+        app: Context,
+        state: Attempt,
+    ) {
         if (failed == 0) failed = R.string.retire_failed
         running = false
         step = 0
         Log.w(TAG, "RETIRE stopped: ${app.resources.getResourceEntryName(failed)}${if (state.touched) ", rolling back" else ""}")
         if (state.touched) runCatching { rollBack(app, state.boxWasOn) }.onFailure { Log.e(TAG, "retire roll-back: $it") }
-        Diag.event("host_remove_failed", JSONObject().put("what", app.resources.getResourceEntryName(failed)).put("rolled_back", state.touched))
+        Diag.event(
+            "host_remove_failed",
+            JSONObject().put("what", app.resources.getResourceEntryName(failed)).put("rolled_back", state.touched),
+        )
     }
 
     /**
      * The removal didn't start: back to a working host (silent, box mode as it was, Bluetooth advertising) rather than
      * a phone half given back that serves nobody. The pairing stays forgotten: the iPhone was told.
      */
-    private fun rollBack(app: Context, boxWasOn: Boolean) {
+    private fun rollBack(
+        app: Context,
+        boxWasOn: Boolean,
+    ) {
         HostService.silence(app)
-        if (boxWasOn) await { done -> main.post { if (Box.ready && !Box.on) Box.set(true); done() } }
+        if (boxWasOn) {
+            await { done ->
+                main.post {
+                    if (Box.ready && !Box.on) Box.set(true)
+                    done()
+                }
+            }
+        }
         if (Relay.started()) Relay.unretire()
     }
 
-    private fun await(timeoutS: Long = 10, start: (() -> Unit) -> Unit) {
+    private fun await(
+        timeoutS: Long = 10,
+        start: (() -> Unit) -> Unit,
+    ) {
         val latch = CountDownLatch(1)
-        runCatching { start { latch.countDown() } }.onFailure { Log.w(TAG, "retire: $it"); latch.countDown() }
+        runCatching { start { latch.countDown() } }.onFailure {
+            Log.w(TAG, "retire: $it")
+            latch.countDown()
+        }
         if (!latch.await(timeoutS, TimeUnit.SECONDS)) Log.w(TAG, "retire: a step timed out, going on")
     }
 
@@ -236,12 +320,14 @@ object Retire {
         // The host left the ringer silent (or vibrate): ringing again is what an ordinary phone does (DND access needed)
         runCatching { am.ringerMode = AudioManager.RINGER_MODE_NORMAL }.onFailure { Log.w(TAG, "retire: ringer: $it") }
         val saved = runCatching { JSONObject(prefs(app).getString("volumes", "{}")!!) }.getOrDefault(JSONObject())
-        for (s in STREAMS) runCatching {
-            val min = am.getStreamMinVolume(s)
-            val v = saved.optInt("$s", -1).takeIf { it > min } ?: (am.getStreamMaxVolume(s) * 2 / 3)
-            am.setStreamVolume(s, v, 0)
-        }.onFailure { Log.w(TAG, "retire: volume $s: $it") }
-        BasicSilence.set(app, false)                                // its saved call volume, if a call left one
+        for (s in STREAMS) {
+            runCatching {
+                val min = am.getStreamMinVolume(s)
+                val v = saved.optInt("$s", -1).takeIf { it > min } ?: (am.getStreamMaxVolume(s) * 2 / 3)
+                am.setStreamVolume(s, v, 0)
+            }.onFailure { Log.w(TAG, "retire: volume $s: $it") }
+        }
+        BasicSilence.set(app, false) // its saved call volume, if a call left one
         runCatching {
             val v = AudioManager.STREAM_VOICE_CALL
             if (am.getStreamVolume(v) <= am.getStreamMinVolume(v)) am.setStreamVolume(v, am.getStreamMaxVolume(v) * 2 / 3, 0)
@@ -250,16 +336,24 @@ object Retire {
     }
 
     /** The phone's own messaging app: the system app that receives SMS (Google Messages, Samsung Messages, MIUI's). */
-    private fun systemSmsApp(app: Context): String = runCatching {
-        app.packageManager.queryBroadcastReceivers(Intent(Telephony.Sms.Intents.SMS_DELIVER_ACTION), 0)
-            .map { it.activityInfo.applicationInfo }.filter { it.packageName != PKG }
-            .sortedBy { if (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0) 0 else 1 }
-            .firstOrNull()?.packageName
-    }.getOrNull().orEmpty()
+    private fun systemSmsApp(app: Context): String =
+        runCatching {
+            app.packageManager
+                .queryBroadcastReceivers(Intent(Telephony.Sms.Intents.SMS_DELIVER_ACTION), 0)
+                .map { it.activityInfo.applicationInfo }
+                .filter { it.packageName != PKG }
+                .sortedBy { if (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0) 0 else 1 }
+                .firstOrNull()
+                ?.packageName
+        }.getOrNull().orEmpty()
 
-    private fun script(app: Context, boxDialer: String): String {
+    private fun script(
+        app: Context,
+        boxDialer: String,
+    ): String {
         val uid = runCatching { app.packageManager.getPackageUid(PKG, 0) }.getOrDefault(-1)
         val systemDialer = runCatching { app.getSystemService(TelecomManager::class.java).systemDialerPackage }.getOrNull().orEmpty()
+
         fun q(s: String) = Root.q(s)
         return """
             |#!/system/bin/sh
@@ -359,6 +453,7 @@ object Retire {
             |sleep 20; echo "${'$'}(date) still running 20 s after svc power reboot: reboot" >> "${'$'}LOG"; reboot
             |sleep 20; echo "${'$'}(date) still running: setprop sys.powerctl reboot" >> "${'$'}LOG"; setprop sys.powerctl reboot
             |sleep 20; echo "${'$'}(date) the phone didn't restart" >> "${'$'}LOG"
-            |""".trimMargin()
+            |
+            """.trimMargin()
     }
 }

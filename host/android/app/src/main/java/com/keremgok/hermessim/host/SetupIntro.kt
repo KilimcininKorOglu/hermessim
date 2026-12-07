@@ -6,5 +6,9 @@ package com.keremgok.hermessim.host
  * rooted and not yet a host; a rooted phone or a running host is past the point where it could change the choice. Pure.
  */
 object SetupIntro {
-    fun shows(seen: Boolean, rooted: Boolean, host: Boolean): Boolean = !seen && !rooted && !host
+    fun shows(
+        seen: Boolean,
+        rooted: Boolean,
+        host: Boolean,
+    ): Boolean = !seen && !rooted && !host
 }

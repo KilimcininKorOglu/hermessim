@@ -39,14 +39,22 @@ object RemoteLink {
     private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
     private val rng = SecureRandom()
     private var ws: WebSocket? = null
-    private var gen = 0                       // bumps on every (re)connect: callbacks from an old socket are ignored
+    private var gen = 0 // bumps on every (re)connect: callbacks from an old socket are ignored
     private var backoffMs = 2000L
     private var tunnel: Tunnel? = null
     private var pushRequest = 0
-    private val pushes = LinkedHashMap<Int, String>()     // request number -> what, until its result comes
-    @Volatile var crypto: RemoteCrypto? = null; private set
-    @Volatile var online = false; private set      // in our room on the relay
-    @Volatile var peerPresent = false; private set  // the phone opened the tunnel
+    private val pushes = LinkedHashMap<Int, String>()
+
+        // request number -> what, until its result comes
+    @Volatile var crypto: RemoteCrypto? = null
+        private set
+
+    @Volatile var online = false
+        private set
+
+        // in our room on the relay
+    @Volatile var peerPresent = false
+        private set // the phone opened the tunnel
 
     val enabled get() = crypto != null
 
@@ -55,31 +63,48 @@ object RemoteLink {
     private val wanted get() = RemoteRoom.wanted(enabled, phoneOnBluetooth)
 
     /** Relay, when a phone's Bluetooth link comes up or ends: leave the room, or join it again at once. */
-    fun phoneOnBluetooth(near: Boolean) = h.post {
-        if (phoneOnBluetooth == near) return@post
-        phoneOnBluetooth = near
-        if (near) {
-            if (ws != null) Log.i(TAG, "remote: the phone is on Bluetooth, leaving the room")
-            disconnect()
-        } else if (wanted) {
-            backoffMs = 2000
-            connect()
+    fun phoneOnBluetooth(near: Boolean) =
+        h.post {
+            if (phoneOnBluetooth == near) return@post
+            phoneOnBluetooth = near
+            if (near) {
+                if (ws != null) Log.i(TAG, "remote: the phone is on Bluetooth, leaving the room")
+                disconnect()
+            } else if (wanted) {
+                backoffMs = 2000
+                connect()
+            }
         }
-    }
 
-    fun start(ctx: Context, onFrames: (ByteArray) -> Unit, onPeer: (present: Boolean) -> Unit) {
+    fun start(
+        ctx: Context,
+        onFrames: (ByteArray) -> Unit,
+        onPeer: (present: Boolean) -> Unit,
+    ) {
         app = ctx.applicationContext
         this.onFrames = onFrames
         this.onPeer = onPeer
         prefs().getString("key", null)?.let { crypto = RemoteCrypto(Base64.decode(it, Base64.NO_WRAP)) }
-        app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(n: Network) { h.post { if (wanted && !online) { backoffMs = 2000; connect() } } }
-        })
+        app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(n: Network) {
+                    h.post {
+                        if (wanted && !online) {
+                            backoffMs = 2000
+                            connect()
+                        }
+                    }
+                }
+            },
+        )
         h.post { if (wanted) connect() }
     }
 
     /** SetRemote from the paired phone over Bluetooth: a new room key moves the host to its room. */
-    fun configure(on: Boolean, key: ByteArray?) = h.post {
+    fun configure(
+        on: Boolean,
+        key: ByteArray?,
+    ) = h.post {
         if (on && key != null && key.size == 32) {
             prefs().edit().putString("key", Base64.encodeToString(key, Base64.NO_WRAP)).apply()
             crypto = RemoteCrypto(key)
@@ -94,18 +119,25 @@ object RemoteLink {
     }
 
     /** Frames of the protocol 2 stream to the phone, sealed in the tunnel. */
-    fun send(frames: ByteArray) = h.post {
-        val w = ws ?: return@post
-        // null: no open tunnel, or its counter ran out (then the phone must open a new one)
-        val body = tunnel?.seal(frames) ?: return@post setPresent(false)
-        w.send(RelayFrames.data(SLOT, body).bytes().toByteString())
-    }
+    fun send(frames: ByteArray) =
+        h.post {
+            val w = ws ?: return@post
+            // null: no open tunnel, or its counter ran out (then the phone must open a new one)
+            val body = tunnel?.seal(frames) ?: return@post setPresent(false)
+            w.send(RelayFrames.data(SLOT, body).bytes().toByteString())
+        }
 
     /**
      * A push on the relay socket. False when the socket is not in its room; the caller then posts it over HTTPS.
      * The server answers with PUSH_RESULT, which is only logged.
      */
-    fun push(roomToken: ByteArray, kind: String, collapseId: String, sealed: ByteArray, what: String): Boolean {
+    fun push(
+        roomToken: ByteArray,
+        kind: String,
+        collapseId: String,
+        sealed: ByteArray,
+        what: String,
+    ): Boolean {
         val code = RelayFrames.PUSH_KINDS[kind] ?: return false
         if (!online) return false
         h.post {
@@ -122,9 +154,11 @@ object RemoteLink {
 
     private fun disconnect() {
         gen++
-        ws?.close(1000, "bye"); ws = null
+        ws?.close(1000, "bye")
+        ws = null
         tunnel = null
-        setOnline(false); setPresent(false)
+        setOnline(false)
+        setPresent(false)
     }
 
     private fun connect() {
@@ -142,7 +176,12 @@ object RemoteLink {
         backoffMs = minOf(backoffMs * 2, 60_000)
     }
 
-    private fun setOnline(v: Boolean) { if (online != v) { online = v; Relay.remoteChanged() } }
+    private fun setOnline(v: Boolean) {
+        if (online != v) {
+            online = v
+            Relay.remoteChanged()
+        }
+    }
 
     private fun setPresent(v: Boolean) {
         if (peerPresent == v) return
@@ -157,52 +196,128 @@ object RemoteLink {
         setPresent(false)
     }
 
-    private class Listener(val my: Int, val roomToken: ByteArray) : WebSocketListener() {
-        override fun onOpen(webSocket: WebSocket, response: Response) {
+    private class Listener(
+        val my: Int,
+        val roomToken: ByteArray,
+    ) : WebSocketListener() {
+        override fun onOpen(
+            webSocket: WebSocket,
+            response: Response,
+        ) {
             webSocket.send(RelayFrames.join(SLOT, RelayFrames.ROLE_HOST, roomToken).bytes().toByteString())
         }
-        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+
+        override fun onMessage(
+            webSocket: WebSocket,
+            bytes: ByteString,
+        ) {
             val message = bytes.toByteArray()
             h.post { if (my == gen) handle(webSocket, message) }
         }
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            h.post { if (my == gen) { Log.w(TAG, "remote: socket failed: $t"); lost(); retry() } }
+
+        override fun onFailure(
+            webSocket: WebSocket,
+            t: Throwable,
+            response: Response?,
+        ) {
+            h.post {
+                if (my == gen) {
+                    Log.w(TAG, "remote: socket failed: $t")
+                    lost()
+                    retry()
+                }
+            }
         }
+
         // The server closing (restarting): answer it, so onClosed follows now. Unanswered, the socket counted as
         // online until the next ping failed, up to ~50 s of messages into nothing (audit, 1 Nov 2026).
-        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
-        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            h.post { if (my == gen) { Log.i(TAG, "remote: socket closed $code"); lost(); retry() } }
+        override fun onClosing(
+            webSocket: WebSocket,
+            code: Int,
+            reason: String,
+        ) {
+            webSocket.close(1000, null)
+        }
+
+        override fun onClosed(
+            webSocket: WebSocket,
+            code: Int,
+            reason: String,
+        ) {
+            h.post {
+                if (my == gen) {
+                    Log.i(TAG, "remote: socket closed $code")
+                    lost()
+                    retry()
+                }
+            }
         }
     }
 
     private fun lost() {
         ws = null
         tunnel?.reset()
-        setOnline(false); setPresent(false)
+        setOnline(false)
+        setPresent(false)
     }
 
-    private fun handle(w: WebSocket, message: ByteArray) {
+    private fun handle(
+        w: WebSocket,
+        message: ByteArray,
+    ) {
         val frame = RelayFrame.parse(message) ?: return
         when (frame.type) {
-            RelayFrames.JOINED -> { backoffMs = 2000; setOnline(true); Log.i(TAG, "remote: in the room") }
-            RelayFrames.PEER -> closeTunnel(if (frame.flag() == 1) "the phone came again" else "the phone left the room")
-            RelayFrames.DATA -> data(w, frame.body)
-            RelayFrames.PUSH_RESULT -> Log.i(TAG, "push ${pushes.remove(frame.code()) ?: "?"}: result ${frame.pushResult()}")
-            RelayFrames.KICKED -> { Log.w(TAG, "remote: another host socket took the room"); w.close(1000, "kicked") }
-            RelayFrames.ERROR -> Log.w(TAG, "remote: server error ${frame.code()}")
+            RelayFrames.JOINED -> {
+                backoffMs = 2000
+                setOnline(true)
+                Log.i(TAG, "remote: in the room")
+            }
+
+            RelayFrames.PEER -> {
+                closeTunnel(if (frame.flag() == 1) "the phone came again" else "the phone left the room")
+            }
+
+            RelayFrames.DATA -> {
+                data(w, frame.body)
+            }
+
+            RelayFrames.PUSH_RESULT -> {
+                Log.i(TAG, "push ${pushes.remove(frame.code()) ?: "?"}: result ${frame.pushResult()}")
+            }
+
+            RelayFrames.KICKED -> {
+                Log.w(TAG, "remote: another host socket took the room")
+                w.close(1000, "kicked")
+            }
+
+            RelayFrames.ERROR -> {
+                Log.w(TAG, "remote: server error ${frame.code()}")
+            }
         }
     }
 
-    private fun data(w: WebSocket, body: ByteArray) {
+    private fun data(
+        w: WebSocket,
+        body: ByteArray,
+    ) {
         when (val step = tunnel?.receive(body) ?: return) {
             is Tunnel.Step.Send -> {
-                setPresent(false)                    // HS1 replaced any tunnel that was open
+                setPresent(false) // HS1 replaced any tunnel that was open
                 w.send(RelayFrames.data(SLOT, step.body).bytes().toByteString())
             }
-            Tunnel.Step.Opened -> setPresent(true)
-            is Tunnel.Step.Frames -> onFrames(step.bytes)
-            is Tunnel.Step.Broken -> { Log.w(TAG, "remote: ${step.why}"); setPresent(false) }
+
+            Tunnel.Step.Opened -> {
+                setPresent(true)
+            }
+
+            is Tunnel.Step.Frames -> {
+                onFrames(step.bytes)
+            }
+
+            is Tunnel.Step.Broken -> {
+                Log.w(TAG, "remote: ${step.why}")
+                setPresent(false)
+            }
         }
     }
 }

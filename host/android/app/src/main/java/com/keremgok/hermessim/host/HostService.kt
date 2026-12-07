@@ -18,7 +18,9 @@ import android.util.Log
 class HostService : Service() {
     companion object {
         private const val TAG = "HermesSimHost"
-        @Volatile var running = false; private set
+
+        @Volatile var running = false
+            private set
 
         /**
          * Start the host if it isn't running: from every way the system can wake this app (a call, an SMS, the
@@ -39,7 +41,7 @@ class HostService : Service() {
         fun silence(ctx: Context) {
             if (Retire.running) return
             val am = ctx.getSystemService(AudioManager::class.java) ?: return
-            Retire.snapshotVolumes(ctx, am)                    // once: what "Stop using as host" gives back
+            Retire.snapshotVolumes(ctx, am) // once: what "Stop using as host" gives back
             for (s in intArrayOf(AudioManager.STREAM_SYSTEM, AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION)) {
                 runCatching { am.setStreamVolume(s, am.getStreamMinVolume(s), 0) }.onFailure { Log.w(TAG, "volume $s: $it") }
             }
@@ -50,7 +52,11 @@ class HostService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-    override fun onDestroy() { running = false; super.onDestroy() }
+
+    override fun onDestroy() {
+        running = false
+        super.onDestroy()
+    }
 
     /**
      * The task going away must not take the host with it. A foreground service normally survives this, but OEM
@@ -73,28 +79,34 @@ class HostService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "startForeground refused: $e")
             Diag.event("host_start_refused", org.json.JSONObject().put("what", e.javaClass.simpleName), withLog = false)
-            stopSelf(); return
+            stopSelf()
+            return
         }
-        if (!Compat.isHostInstalled(this)) {      // plain app install (before root): compatibility check only
+        if (!Compat.isHostInstalled(this)) { // plain app install (before root): compatibility check only
             Log.i(TAG, "not installed as the host yet; service stays off")
-            stopSelf(); return
+            stopSelf()
+            return
         }
-        if (Retire.givenBack(this)) {             // the removal ran: no host any more, until the app is gone
+        if (Retire.givenBack(this)) { // the removal ran: no host any more, until the app is gone
             Log.i(TAG, "given back to its owner (${Retire.givenBackState(this)}); service stays off")
-            stopSelf(); return
+            stopSelf()
+            return
         }
         Log.i(TAG, "build ${BuildConfigInfo.version(this)} signed by ${Compat.signer(this).take(16)}")
-        Log.i(TAG, "host service up; silence: zen_mode=${Settings.Global.getInt(contentResolver, "zen_mode", -1)} " +
-                "(2 = total silence)")
+        Log.i(
+            TAG,
+            "host service up; silence: zen_mode=${Settings.Global.getInt(contentResolver, "zen_mode", -1)} " +
+                "(2 = total silence)",
+        )
         silence(this)
         running = true
         Diag.milestone("host_running", org.json.JSONObject().apply { Compat.bleCaps(this@HostService)?.let { put("ble", it) } })
         Onboarding.hostRunning(this)
         Daemon.start(this)
         Relay.start(this)
-        HostName.changed(this)                    // a hotspot named otherwise takes the Bluetooth name
+        HostName.changed(this) // a hotspot named otherwise takes the Bluetooth name
         RootSms.set(this, "allow", "host start")
-        android.os.Handler(mainLooper).postDelayed({ Onboarding.selfHeal(this) }, 30_000)   // after service.sh's own pass
+        android.os.Handler(mainLooper).postDelayed({ Onboarding.selfHeal(this) }, 30_000) // after service.sh's own pass
         welcomeOnce()
     }
 
@@ -113,7 +125,11 @@ class HostService : Service() {
         }, 8_000)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
         intent?.action?.let { a -> commands[a]?.invoke(intent) }
         return START_STICKY
     }
@@ -122,9 +138,9 @@ class HostService : Service() {
     private val commands: Map<String, (Intent) -> Unit> by lazy {
         mapOf(
             "STATUS" to { _ -> logStatus() },
-            "PAIR" to { _ -> Relay.openPairing() },                         // re-pair a (new) client within 5 min
-            "BOX" to { i -> Box.set(i.getBooleanExtra("on", false)) },     // --ez on true|false
-            "REPORT" to { _ -> Api.sendCompatReport(this) { ok, d -> Log.i(TAG, "REPORT -> ok=$ok $d") } },   // same as the button
+            "PAIR" to { _ -> Relay.openPairing() }, // re-pair a (new) client within 5 min
+            "BOX" to { i -> Box.set(i.getBooleanExtra("on", false)) }, // --ez on true|false
+            "REPORT" to { _ -> Api.sendCompatReport(this) { ok, d -> Log.i(TAG, "REPORT -> ok=$ok $d") } }, // same as the button
             "WIFI" to { i -> wifiCommand(i) },
             // --ez on true|false, exactly what a SetHotspot from the iPhone does
             "HOTSPOT" to { i -> switchHotspot(i.getBooleanExtra("on", false)) },
@@ -132,13 +148,27 @@ class HostService : Service() {
             // one raw daemon command, e.g. -a DAEMON --es cmd "TUNE 2 1 240"; the answer goes to the log
             "DAEMON" to { i -> i.getStringExtra("cmd")?.let { c -> Daemon.query(c) { r -> Log.i(TAG, "DAEMON $c -> $r") } } },
             // set the remote-mode key (hex) without the iPhone, or turn remote mode off (no extra)
-            "REMOTE" to { i -> RemoteLink.configure(i.hasExtra("key"),
-                i.getStringExtra("key")?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray()) },
+            "REMOTE" to { i ->
+                RemoteLink.configure(
+                    i.hasExtra("key"),
+                    i
+                        .getStringExtra("key")
+                        ?.chunked(2)
+                        ?.map { it.toInt(16).toByte() }
+                        ?.toByteArray(),
+                )
+            },
             // build the automatic profile even if a shipped one exists, and log it
             "AUTOPROFILE" to { _ -> Daemon.tryAutoProfile { p -> Log.i(TAG, "AUTOPROFILE -> ${p?.json?.toString() ?: "none"}") } },
             // turn a SIM's PIN lock on/off. --ei slot N --es pin PIN --ez on true|false
-            "SIM_LOCK" to { i -> Sims.setLockEnabled(this, i.getIntExtra("slot", -1), i.getStringExtra("pin").orEmpty(),
-                i.getBooleanExtra("on", false)) },
+            "SIM_LOCK" to { i ->
+                Sims.setLockEnabled(
+                    this,
+                    i.getIntExtra("slot", -1),
+                    i.getStringExtra("pin").orEmpty(),
+                    i.getBooleanExtra("on", false),
+                )
+            },
             "LINK_RADIO" to { _ -> linkRadio() },
             "AUDIO_LEAN" to { i -> audioLean(i) },
             // what a pairing that brought no Hello would report now (its steps, the chip's record), into the log
@@ -157,38 +187,86 @@ class HostService : Service() {
         Daemon.status()
         val h = Hotspot.info(this)
         val limits = Hotspot.limits(this)
-        Log.i(TAG, "hotspot: available=${h.available} on=${h.on} band=${h.band} sec=${h.security} hidden=${h.hidden} " +
+        Log.i(
+            TAG,
+            "hotspot: available=${h.available} on=${h.on} band=${h.band} sec=${h.security} hidden=${h.hidden} " +
                 "idleOff=${h.idleOff}/${h.idleOffMinutes}min clients=${h.clients.size} " +
-                "offered bands=${limits.bandsList} sec=${limits.securitiesList}")
+                "offered bands=${limits.bandsList} sec=${limits.securitiesList}",
+        )
         Log.i(TAG, "bluetooth: advertising status ${Relay.advertisingStatus()} (0 = works), client connected ${Relay.clientConnected()}")
     }
 
     /** adb debug, the host's own Wi-Fi: -a WIFI --es op scan|add|forget|away|client [--es ssid S --es pass P | --ei id N | --ez on B]. */
     private fun wifiCommand(intent: Intent) {
         when (intent.getStringExtra("op")) {
-            "scan" -> HostWifi.scan { r, why -> Log.i(TAG, "WIFI scan -> ${r?.networksList?.map { "${it.level}${if (it.secure) "*" else ""}${if (it.saved) "S" else ""}" } ?: why}") }
-            "add" -> HostWifi.add(intent.getStringExtra("ssid").orEmpty(), intent.getStringExtra("pass").orEmpty()) { code -> Log.i(TAG, "WIFI add -> $code") }
-            "forget" -> HostWifi.forget(intent.getIntExtra("id", -1)) { Log.i(TAG, "WIFI forget done") }
-            "away" -> HostWifi.setUseWhenAway(intent.getBooleanExtra("on", false), remote = false)
-            "client" -> wifiClientRig(intent.getStringExtra("state"))
-            else -> logWifiStatus()
+            "scan" -> {
+                HostWifi.scan {
+                    r,
+                    why,
+                    ->
+                    Log.i(
+                        TAG,
+                        "WIFI scan -> ${r?.networksList?.map {
+                            "${it.level}${if (it.secure) "*" else ""}${if (it.saved) "S" else ""}"
+                        } ?: why}",
+                    )
+                }
+            }
+
+            "add" -> {
+                HostWifi.add(
+                    intent.getStringExtra("ssid").orEmpty(),
+                    intent.getStringExtra("pass").orEmpty(),
+                ) { code -> Log.i(TAG, "WIFI add -> $code") }
+            }
+
+            "forget" -> {
+                HostWifi.forget(intent.getIntExtra("id", -1)) { Log.i(TAG, "WIFI forget done") }
+            }
+
+            "away" -> {
+                HostWifi.setUseWhenAway(intent.getBooleanExtra("on", false), remote = false)
+            }
+
+            "client" -> {
+                wifiClientRig(intent.getStringExtra("state"))
+            }
+
+            else -> {
+                logWifiStatus()
+            }
         }
     }
 
-    private fun logWifiStatus() = Log.i(TAG, "WIFI status: ${HostWifi.status().let { "on=${it.on} rule=${it.rule} away=${it.useWhenAway} saved=${it.savedCount} connected=${it.joined.isNotEmpty()}" }} " +
-        "hotspot=${Hotspot.isOn(this)} uplink=${HostWifi.uplinkKind()} override=${HostWifi.clientOverride}")
+    private fun logWifiStatus() =
+        Log.i(
+            TAG,
+            "WIFI status: ${HostWifi.status().let {
+                "on=${it.on} rule=${it.rule} away=${it.useWhenAway} saved=${it.savedCount} connected=${it.joined.isNotEmpty()}"
+            }} " +
+                "hotspot=${Hotspot.isOn(this)} uplink=${HostWifi.uplinkKind()} override=${HostWifi.clientOverride}",
+        )
 
     /** Test rig: --es state away|near|real, the phone's distance as the host's Wi-Fi rule sees it. */
     private fun wifiClientRig(state: String?) {
-        HostWifi.clientOverride = when (state) { "away" -> false; "near" -> true; else -> null }
+        HostWifi.clientOverride =
+            when (state) {
+                "away" -> false
+                "near" -> true
+                else -> null
+            }
         HostWifi.evaluate("rig: client $state")
     }
 
     /** adb debug: what a call's numbers would say about the Bluetooth radio now (mode in use, scans, the chip's record). */
-    private fun linkRadio() = Thread {
-        val l = RadioLook.look()
-        Log.i(TAG, "LINK_RADIO: in use ${LinkRadio.inUse}, log [${LinkRadio.history()}], scans [${l.scans}], hci [${l.hci}], link [${l.link}]")
-    }.start()
+    private fun linkRadio() =
+        Thread {
+            val l = RadioLook.look()
+            Log.i(
+                TAG,
+                "LINK_RADIO: in use ${LinkRadio.inUse}, log [${LinkRadio.history()}], scans [${l.scans}], hci [${l.hci}], link [${l.link}]",
+            )
+        }.start()
 
     /**
      * adb debug (root only), until the app restarts: --ez small true treats this host's link as one of small radio
@@ -207,7 +285,10 @@ class HostService : Service() {
      * Android's short-code question back on (--es answer ask) or answers it (allow).
      */
     private fun textTest(intent: Intent) {
-        if (intent.action == "SHORT_CODES") { RootSms.set(this, intent.getStringExtra("answer") ?: "allow", "adb"); return }
+        if (intent.action == "SHORT_CODES") {
+            RootSms.set(this, intent.getStringExtra("answer") ?: "allow", "adb")
+            return
+        }
         val to = intent.getStringExtra("to") ?: return
         val (code, seq) = SmsSender.sendFromPeer(this, "", to, intent.getStringExtra("body") ?: "Test", intent.getIntExtra("slot", -1))
         Log.i(TAG, "SEND_SMS -> $code, text $seq")
@@ -224,29 +305,60 @@ class HostService : Service() {
      * (this process only) and/or --es call start|end (what CallRegistry reports for a relayed call).
      */
     private fun pauseTest(intent: Intent) {
-        when (intent.getStringExtra("offered")) { "yes" -> Hotspot.testOffered = true; "no" -> Hotspot.testOffered = false; "real" -> Hotspot.testOffered = null }
-        when (intent.getStringExtra("call")) { "start" -> HotspotPause.calls(true, true); "end" -> HotspotPause.calls(false, false) }
-        Log.i(TAG, "PAUSE_TEST: offered=${Hotspot.callPauseOffered(this)} setting=${HotspotPause.setting} paused=${HotspotPause.paused} hotspot=${Hotspot.isOn(this)}")
+        when (intent.getStringExtra("offered")) {
+            "yes" -> {
+                Hotspot.testOffered = true
+            }
+
+            "no" -> {
+                Hotspot.testOffered = false
+            }
+
+            "real" -> {
+                Hotspot.testOffered =
+                    null
+            }
+        }
+        when (intent.getStringExtra("call")) {
+            "start" -> HotspotPause.calls(true, true)
+            "end" -> HotspotPause.calls(false, false)
+        }
+        Log.i(
+            TAG,
+            "PAUSE_TEST: offered=${Hotspot.callPauseOffered(
+                this,
+            )} setting=${HotspotPause.setting} paused=${HotspotPause.paused} hotspot=${Hotspot.isOn(this)}",
+        )
         Relay.voiceChanged()
     }
 
-    private fun injectSms(from: String, body: String) {
+    private fun injectSms(
+        from: String,
+        body: String,
+    ) {
         val seq = TextsIn.take(this, from, body, 1, System.currentTimeMillis())
         Log.i(TAG, "INJECTED test text $seq (${body.length} chars)")
     }
 
-    private fun smallIcon(): android.graphics.drawable.Icon = runCatching {
-        val d = getDrawable(R.drawable.ic_stat_host)!!
-        val px = NotificationIconCore.sidePx(resources.displayMetrics.density)
-        val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
-        d.setBounds(0, 0, px, px); d.draw(android.graphics.Canvas(b))
-        android.graphics.drawable.Icon.createWithBitmap(b)
-    }.getOrElse { android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stat_host) }
+    private fun smallIcon(): android.graphics.drawable.Icon =
+        runCatching {
+            val d = getDrawable(R.drawable.ic_stat_host)!!
+            val px = NotificationIconCore.sidePx(resources.displayMetrics.density)
+            val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, px, px)
+            d.draw(android.graphics.Canvas(b))
+            android.graphics.drawable.Icon
+                .createWithBitmap(b)
+        }.getOrElse {
+            android.graphics.drawable.Icon
+                .createWithResource(this, R.drawable.ic_stat_host)
+        }
 
     private fun notification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("host", getString(R.string.notif_channel), NotificationManager.IMPORTANCE_MIN))
-        return Notification.Builder(this, "host")
+        return Notification
+            .Builder(this, "host")
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notif_text))
             // As a picture, not as a resource of our package: the system's own app draws the icon, and where it cannot
@@ -256,15 +368,24 @@ class HostService : Service() {
             // resource was never the fault, reading it from outside was.
             .setSmallIcon(smallIcon())
             // Tapping it opens setup and status (after the module's restart this is how people find the next step)
-            .setContentIntent(android.app.PendingIntent.getActivity(this, 0, Intent(this, SetupActivity::class.java),
-                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
-            .build()
+            .setContentIntent(
+                android.app.PendingIntent.getActivity(
+                    this,
+                    0,
+                    Intent(this, SetupActivity::class.java),
+                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            ).build()
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED)
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             context.startForegroundService(Intent(context, HostService::class.java))
+        }
     }
 }

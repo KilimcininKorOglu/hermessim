@@ -10,7 +10,7 @@ class NetworkModeCoreTest {
     private val auto = NetworkCeiling.NETWORK_CEILING_NONE
     private val upTo4G = NetworkCeiling.NETWORK_CEILING_4G
     private val upTo3G = NetworkCeiling.NETWORK_CEILING_3G
-    private val gsm3g = (1L shl 15) or (1L shl 2) or (1L shl 7)       // GSM, UMTS, HSDPA
+    private val gsm3g = (1L shl 15) or (1L shl 2) or (1L shl 7) // GSM, UMTS, HSDPA
     private val fiveG = gsm3g or NetworkModeCore.LTE or NetworkModeCore.NR
     private val fourG = gsm3g or NetworkModeCore.LTE
 
@@ -37,9 +37,11 @@ class NetworkModeCoreTest {
     }
 
     @Test fun theModeReadBackIsTheModeSet() {
-        for (supported in listOf(fiveG, fourG))
-            for (mode in NetworkModeCore.modes(supported))
+        for (supported in listOf(fiveG, fourG)) {
+            for (mode in NetworkModeCore.modes(supported)) {
                 assertEquals(mode, NetworkModeCore.modeOf(NetworkModeCore.mask(mode, supported), supported))
+            }
+        }
     }
 
     /** The phone's own default (every type allowed, more than the modem has) reads as automatic. */

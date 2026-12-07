@@ -37,11 +37,26 @@ class LanLinkTest {
     @Before fun up() {
         LanLink.log = {}
         LanLink.find = { id -> if (id.contentEquals(LanFrames.keyId(phoneKey))) "phone" to phoneKey else null }
-        port = LanLink.listen(object : LanLink.Listener {
-            override fun opened(conn: LanLink.Conn) { events.add("opened ${conn.peer}"); conns.add(conn) }
-            override fun frames(conn: LanLink.Conn, bytes: ByteArray) { frames.add(bytes) }
-            override fun closed(conn: LanLink.Conn) { events.add("closed") }
-        })!!
+        port =
+            LanLink.listen(
+                object : LanLink.Listener {
+                    override fun opened(conn: LanLink.Conn) {
+                        events.add("opened ${conn.peer}")
+                        conns.add(conn)
+                    }
+
+                    override fun frames(
+                        conn: LanLink.Conn,
+                        bytes: ByteArray,
+                    ) {
+                        frames.add(bytes)
+                    }
+
+                    override fun closed(conn: LanLink.Conn) {
+                        events.add("closed")
+                    }
+                },
+            )!!
     }
 
     @After fun down() = LanLink.stop()
@@ -49,30 +64,56 @@ class LanLinkTest {
     @Test fun `the server listens on the kept port, and on another one when that is taken`() {
         LanLink.stop()
         val free = java.net.ServerSocket(0).use { it.localPort }
-        assertEquals(free, LanLink.listen(object : LanLink.Listener {
-            override fun opened(conn: LanLink.Conn) = Unit
-            override fun frames(conn: LanLink.Conn, bytes: ByteArray) = Unit
-            override fun closed(conn: LanLink.Conn) = Unit
-        }, free))
+        assertEquals(
+            free,
+            LanLink.listen(
+                object : LanLink.Listener {
+                    override fun opened(conn: LanLink.Conn) = Unit
+
+                    override fun frames(
+                        conn: LanLink.Conn,
+                        bytes: ByteArray,
+                    ) = Unit
+
+                    override fun closed(conn: LanLink.Conn) = Unit
+                },
+                free,
+            ),
+        )
         assertEquals(free, LanLink.port)
         LanLink.stop()
         java.net.ServerSocket(free).use { taken ->
-            val other = LanLink.listen(object : LanLink.Listener {
-                override fun opened(conn: LanLink.Conn) = Unit
-                override fun frames(conn: LanLink.Conn, bytes: ByteArray) = Unit
-                override fun closed(conn: LanLink.Conn) = Unit
-            }, taken.localPort)!!
+            val other =
+                LanLink.listen(
+                    object : LanLink.Listener {
+                        override fun opened(conn: LanLink.Conn) = Unit
+
+                        override fun frames(
+                            conn: LanLink.Conn,
+                            bytes: ByteArray,
+                        ) = Unit
+
+                        override fun closed(conn: LanLink.Conn) = Unit
+                    },
+                    taken.localPort,
+                )!!
             assertNotEquals(taken.localPort, other)
             assertEquals(other, LanLink.port)
         }
     }
 
     /** The peer's side of one connection. */
-    private class Peer(port: Int) {
+    private class Peer(
+        port: Int,
+    ) {
         val socket = Socket("127.0.0.1", port).apply { soTimeout = 5000 }
         private val input: InputStream = socket.getInputStream()
 
-        fun send(body: ByteArray) = socket.getOutputStream().run { write(LanFrames.frame(body)); flush() }
+        fun send(body: ByteArray) =
+            socket.getOutputStream().run {
+                write(LanFrames.frame(body))
+                flush()
+            }
 
         fun read(): ByteArray {
             val length = ByteBuffer.wrap(input.readNBytes(4)).int
@@ -80,23 +121,44 @@ class LanLinkTest {
         }
 
         /** True when the host closed the connection; a host that keeps it open past the timeout did not. */
-        fun closedByHost(): Boolean = try {
-            input.read() == -1
-        } catch (e: java.net.SocketTimeoutException) {
-            false
-        } catch (e: java.io.IOException) {
-            true                                            // reset by the host
-        }
+        fun closedByHost(): Boolean =
+            try {
+                input.read() == -1
+            } catch (e: java.net.SocketTimeoutException) {
+                false
+            } catch (e: java.io.IOException) {
+                true // reset by the host
+            }
     }
 
-    private fun hmac(key: ByteArray, vararg parts: ByteArray) = Tunnel.hmac(key, *parts)
+    private fun hmac(
+        key: ByteArray,
+        vararg parts: ByteArray,
+    ) = Tunnel.hmac(key, *parts)
 
-    private fun chacha(mode: Int, key: ByteArray, counter: Long) = Cipher.getInstance("ChaCha20-Poly1305").apply {
-        init(mode, SecretKeySpec(key, "ChaCha20"), IvParameterSpec(ByteBuffer.allocate(12).putInt(0).putLong(counter).array()))
+    private fun chacha(
+        mode: Int,
+        key: ByteArray,
+        counter: Long,
+    ) = Cipher.getInstance("ChaCha20-Poly1305").apply {
+        init(
+            mode,
+            SecretKeySpec(key, "ChaCha20"),
+            IvParameterSpec(
+                ByteBuffer
+                    .allocate(12)
+                    .putInt(0)
+                    .putLong(counter)
+                    .array(),
+            ),
+        )
     }
 
     /** Runs KEY and HS1-HS3 as the phone; returns the (phone-to-host, host-to-phone) keys. */
-    private fun handshake(peer: Peer, key: ByteArray): Pair<ByteArray, ByteArray> {
+    private fun handshake(
+        peer: Peer,
+        key: ByteArray,
+    ): Pair<ByteArray, ByteArray> {
         val auth = LanFrames.auth(key)
         peer.send(byteArrayOf(LanFrames.KEY.toByte()) + LanFrames.keyId(key))
         val secret = ByteArray(32) { (it * 7 + 3).toByte() }
@@ -105,7 +167,10 @@ class LanLinkTest {
         val hs2 = peer.read()
         assertEquals(Tunnel.HS2, hs2[0].toInt())
         val eH = hs2.copyOfRange(1, 33)
-        assertTrue("HS2 proves the host holds the key", MessageDigest.isEqual(hmac(auth, "H".toByteArray(), eP, eH), hs2.copyOfRange(33, 65)))
+        assertTrue(
+            "HS2 proves the host holds the key",
+            MessageDigest.isEqual(hmac(auth, "H".toByteArray(), eP, eH), hs2.copyOfRange(33, 65)),
+        )
         peer.send(byteArrayOf(Tunnel.HS3.toByte()) + hmac(auth, "P".toByteArray(), eP, eH))
         val prk = hmac(auth, X25519.shared(secret, eH))
         return hmac(prk, "p2h".toByteArray() + 1) to hmac(prk, "h2p".toByteArray() + 1)
@@ -165,8 +230,9 @@ class LanLinkTest {
         val peer = Peer(port)
         val (p2h, _) = handshake(peer, phoneKey)
         assertNotNull(events.poll(5, TimeUnit.SECONDS))
-        val seal = byteArrayOf(Tunnel.SEAL.toByte()) + ByteBuffer.allocate(8).putLong(0).array() +
-            chacha(Cipher.ENCRYPT_MODE, p2h, 0).doFinal(byteArrayOf(1))
+        val seal =
+            byteArrayOf(Tunnel.SEAL.toByte()) + ByteBuffer.allocate(8).putLong(0).array() +
+                chacha(Cipher.ENCRYPT_MODE, p2h, 0).doFinal(byteArrayOf(1))
         peer.send(seal)
         assertNotNull(frames.poll(5, TimeUnit.SECONDS))
         peer.send(seal)
@@ -176,7 +242,10 @@ class LanLinkTest {
 
     @Test fun `a frame over the limit ends the connection`() {
         val peer = Peer(port)
-        peer.socket.getOutputStream().run { write(ByteBuffer.allocate(4).putInt(LanFrames.MAX_BODY + 1).array()); flush() }
+        peer.socket.getOutputStream().run {
+            write(ByteBuffer.allocate(4).putInt(LanFrames.MAX_BODY + 1).array())
+            flush()
+        }
         assertTrue(peer.closedByHost())
     }
 }

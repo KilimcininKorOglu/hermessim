@@ -4,7 +4,11 @@ package com.keremgok.hermessim.host.wire
 import java.nio.ByteBuffer
 
 /** One message of the relay socket (protocol/README.md "Relay"): `[u8 type][u8 room slot][body]`. Pure. */
-class RelayFrame(val type: Int, val slot: Int, val body: ByteArray) {
+class RelayFrame(
+    val type: Int,
+    val slot: Int,
+    val body: ByteArray,
+) {
     fun bytes(): ByteArray = byteArrayOf(type.toByte(), slot.toByte()) + body
 
     /** The body as one byte (JOINED, PEER), or -1 when it is not one byte. */
@@ -19,8 +23,11 @@ class RelayFrame(val type: Int, val slot: Int, val body: ByteArray) {
     companion object {
         /** null when the message is shorter than its header. */
         fun parse(message: ByteArray): RelayFrame? =
-            if (message.size < 2) null
-            else RelayFrame(message[0].toInt() and 0xFF, message[1].toInt() and 0xFF, message.copyOfRange(2, message.size))
+            if (message.size < 2) {
+                null
+            } else {
+                RelayFrame(message[0].toInt() and 0xFF, message[1].toInt() and 0xFF, message.copyOfRange(2, message.size))
+            }
     }
 }
 
@@ -44,22 +51,41 @@ object RelayFrames {
     /** Push kinds of a PUSH message. */
     val PUSH_KINDS = mapOf("call" to 1, "sms" to 2, "note" to 3, "notice" to 4)
 
-    fun join(slot: Int, role: Int, roomToken: ByteArray): RelayFrame {
+    fun join(
+        slot: Int,
+        role: Int,
+        roomToken: ByteArray,
+    ): RelayFrame {
         require(roomToken.size == 32) { "a room token has 32 bytes" }
         return RelayFrame(JOIN, slot, byteArrayOf(role.toByte()) + roomToken)
     }
 
-    fun data(slot: Int, body: ByteArray): RelayFrame {
+    fun data(
+        slot: Int,
+        body: ByteArray,
+    ): RelayFrame {
         require(body.size <= MAX_DATA) { "a DATA body has at most $MAX_DATA bytes" }
         return RelayFrame(DATA, slot, body)
     }
 
-    fun push(request: Int, roomToken: ByteArray, kind: Int, collapseId: String, sealed: ByteArray): RelayFrame {
+    fun push(
+        request: Int,
+        roomToken: ByteArray,
+        kind: Int,
+        collapseId: String,
+        sealed: ByteArray,
+    ): RelayFrame {
         val collapse = collapseId.toByteArray()
         require(roomToken.size == 32 && collapse.size <= 255) { "bad push fields" }
-        val body = ByteBuffer.allocate(2 + 32 + 2 + collapse.size + sealed.size)
-            .putShort(request.toShort()).put(roomToken).put(kind.toByte()).put(collapse.size.toByte())
-            .put(collapse).put(sealed)
+        val body =
+            ByteBuffer
+                .allocate(2 + 32 + 2 + collapse.size + sealed.size)
+                .putShort(request.toShort())
+                .put(roomToken)
+                .put(kind.toByte())
+                .put(collapse.size.toByte())
+                .put(collapse)
+                .put(sealed)
         return RelayFrame(PUSH, 0, body.array())
     }
 }

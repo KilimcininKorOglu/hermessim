@@ -16,17 +16,25 @@ import android.util.Log
  */
 object LinkRadio {
     private const val TAG = "HermesSimHost"
+
     // BluetoothDevice.PHY_LE_*: 1 = 1M, 2 = 2M, 3 = coded; the masks to ask with: 1 = 1M, 2 = 2M
     const val MASK_1M = 1
     const val MASK_2M = 2
 
-    fun phyName(phy: Int): String = when (phy) { 1 -> "1M"; 2 -> "2M"; 3 -> "coded"; else -> "?" }
+    fun phyName(phy: Int): String =
+        when (phy) {
+            1 -> "1M"
+            2 -> "2M"
+            3 -> "coded"
+            else -> "?"
+        }
 
     /** The radio mode every link is asked for: 2M, the faster one. */
     const val mask = MASK_2M
 
     /** The mode the link last reported, sending/receiving ("2M/2M"); "?" until the stack says. */
-    @Volatile var inUse = "?"; private set
+    @Volatile var inUse = "?"
+        private set
 
     private val notes = ArrayDeque<String>()
     private val clock = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
@@ -34,27 +42,43 @@ object LinkRadio {
     /** The last few things asked and heard, with their time: a call's numbers carry them. */
     fun history(): String = synchronized(notes) { notes.joinToString(", ") }
 
-    private fun note(what: String) = synchronized(notes) {
-        notes.addLast("${clock.format(java.util.Date())} $what")
-        while (notes.size > 8) notes.removeFirst()
-    }
+    private fun note(what: String) =
+        synchronized(notes) {
+            notes.addLast("${clock.format(java.util.Date())} $what")
+            while (notes.size > 8) notes.removeFirst()
+        }
 
     /** The host asked the link for a mode (BleLink). */
-    fun asked(mask: Int, why: String) {
+    fun asked(
+        mask: Int,
+        why: String,
+    ) {
         Log.i(TAG, "BLE radio mode: asking for ${phyName(mask)} ($why)")
         note("asked ${phyName(mask)}")
     }
 
     /** The stack reported the link's mode: after a change, or because the host read it. */
-    fun seen(tx: Int, rx: Int, status: Int, how: String) {
+    fun seen(
+        tx: Int,
+        rx: Int,
+        status: Int,
+        how: String,
+    ) {
         Log.i(TAG, "BLE radio mode $how: sending ${phyName(tx)}, receiving ${phyName(rx)} (status $status)")
-        if (status != 0) { note("$how failed ($status)"); return }
+        if (status != 0) {
+            note("$how failed ($status)")
+            return
+        }
         inUse = "${phyName(tx)}/${phyName(rx)}"
         note("$how $inUse")
     }
 
     /** A new link starts on 1M whatever the last one ran on. */
-    fun linkUp() { inUse = "?"; RadioLook.forget(); note("link up") }
+    fun linkUp() {
+        inUse = "?"
+        RadioLook.forget()
+        note("link up")
+    }
 
     private val MTK = Regex("""\bmt\d{4}""", RegexOption.IGNORE_CASE)
 
@@ -64,8 +88,20 @@ object LinkRadio {
     // ---- who scans
 
     /** App names worth naming: the system's and the phone maker's. Anything else a user installed stays unnamed. */
-    private val SYSTEM = listOf("android", "com.android.", "com.google.", "com.samsung.", "com.sec.", "com.mediatek.",
-        "com.xiaomi.", "com.miui.", "com.qualcomm.", "com.qti.", "com.keremgok.hermessim.")
+    private val SYSTEM =
+        listOf(
+            "android",
+            "com.android.",
+            "com.google.",
+            "com.samsung.",
+            "com.sec.",
+            "com.mediatek.",
+            "com.xiaomi.",
+            "com.miui.",
+            "com.qualcomm.",
+            "com.qti.",
+            "com.keremgok.hermessim.",
+        )
     private val APP = Regex("""^(\S+) \((?:Un)?[Rr]egistered\)$""")
     private val ENTRY = Regex("""^\d\d-\d\d (\d\d:\d\d:\d\d) - (\d+)ms\b""")
     private val MODE = Regex("""ScanMode=(\w+)""")
@@ -76,7 +112,7 @@ object LinkRadio {
         val apps = LinkedHashMap<String, MutableList<String>>()
         var app = ""
         var ongoing = false
-        var pending: Pair<String, Long>? = null                // a scan whose mode line hasn't come yet: (start, ms)
+        var pending: Pair<String, Long>? = null // a scan whose mode line hasn't come yet: (start, ms)
 
         fun flush(mode: String) {
             val p = pending ?: return
@@ -104,9 +140,19 @@ object LinkRadio {
         fun read(line: String) {
             APP.matchEntire(line)?.let { startApp(it.groupValues[1]) }
             when {
-                line.startsWith("Ongoing scans") -> { flush("?"); ongoing = true }
-                line.startsWith("Last ") && "scans" in line -> { flush("?"); ongoing = false }
-                else -> entryOrMode(line)
+                line.startsWith("Ongoing scans") -> {
+                    flush("?")
+                    ongoing = true
+                }
+
+                line.startsWith("Last ") && "scans" in line -> {
+                    flush("?")
+                    ongoing = false
+                }
+
+                else -> {
+                    entryOrMode(line)
+                }
             }
         }
     }
@@ -122,14 +168,21 @@ object LinkRadio {
         var stack = ""
         for (raw in dump.lineSequence()) {
             val line = raw.trim()
-            if (line.startsWith("GATT Scanner Map")) { listed = true; continue }
+            if (line.startsWith("GATT Scanner Map")) {
+                listed = true
+                continue
+            }
             STACK.find(line)?.let { stack = if (it.groupValues[1] == "enabled") "stack scan on" else "stack scan off" }
             list.read(line)
         }
         list.flush("?")
         if (!listed && list.apps.isEmpty()) return stack
-        val apps = if (list.apps.isEmpty()) "no scans"
-            else list.apps.entries.joinToString("; ") { (a, s) -> "$a: ${s.take(4).joinToString(" + ")}" }
+        val apps =
+            if (list.apps.isEmpty()) {
+                "no scans"
+            } else {
+                list.apps.entries.joinToString("; ") { (a, s) -> "$a: ${s.take(4).joinToString(" + ")}" }
+            }
         return apps.take(480) + if (stack.isEmpty()) "" else " | $stack"
     }
 }

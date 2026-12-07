@@ -12,6 +12,7 @@ import org.junit.Test
 /** Each peer's local network key (protocol/README.md "Local network": one key per peer, the same one after). */
 class LanKeyBookTest {
     private var made = 0
+
     private fun book() = LanKeyBook(HashMap()) { n -> ByteArray(n) { (++made).toByte() } }
 
     @Test fun `a peer gets its own key, and the same key when it asks again`() {

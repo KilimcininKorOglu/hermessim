@@ -11,23 +11,43 @@ import com.keremgok.hermessim.wire.CallRules as Rules
  * text gets the reply once an hour per number at most; short codes, senders with letters, hidden and blocked numbers
  * never get one. Pure: [CallRuleStore] keeps the rules and the reply times across host restarts.
  */
-class CallRulesCore(rules: Rules = Rules.getDefaultInstance(), replied: Map<String, Long> = emptyMap()) {
+class CallRulesCore(
+    rules: Rules = Rules.getDefaultInstance(),
+    replied: Map<String, Long> = emptyMap(),
+) {
     var rules: Rules = rules
         private set
     private val replied = replied.toMutableMap()
 
     /** The rules a client set, cut to the limits: at most [MAX_NUMBERS] distinct numbers, the reply at most [MAX_TEXT_BYTES]. */
     fun set(wanted: Rules) {
-        val numbers = wanted.blockedList.map(String::trim).filter { key(it).isNotEmpty() }.distinctBy(::key).take(MAX_NUMBERS)
-        rules = wanted.toBuilder().clearBlocked().addAllBlocked(numbers).setBusyText(cut(wanted.busyText.trim())).build()
+        val numbers =
+            wanted.blockedList
+                .map(String::trim)
+                .filter { key(it).isNotEmpty() }
+                .distinctBy(::key)
+                .take(MAX_NUMBERS)
+        rules =
+            wanted
+                .toBuilder()
+                .clearBlocked()
+                .addAllBlocked(numbers)
+                .setBusyText(cut(wanted.busyText.trim()))
+                .build()
     }
 
-    fun blocksCall(number: String, withheld: Boolean): Boolean = (withheld && rules.blockHidden) || blocked(number)
+    fun blocksCall(
+        number: String,
+        withheld: Boolean,
+    ): Boolean = (withheld && rules.blockHidden) || blocked(number)
 
     fun blocksText(from: String): Boolean = blocked(from)
 
     /** True when [from]'s text gets the busy reply now; the reply then counts as sent for an hour. */
-    fun autoReply(from: String, now: Long): Boolean {
+    fun autoReply(
+        from: String,
+        now: Long,
+    ): Boolean {
         if (!rules.busy || rules.busyText.isEmpty() || !replyable(from) || blocked(from)) return false
         val k = key(from)
         if (now - (replied[k] ?: Long.MIN_VALUE / 2) < HOUR_MS) return false
@@ -77,11 +97,17 @@ object CallRuleStore {
         if (::core.isInitialized) return
         val stored = ctx.getSharedPreferences("call_rules", Context.MODE_PRIVATE)
         prefs = stored
-        val rules = stored.getString(RULES_KEY, null)
-            ?.let { runCatching { Rules.parseFrom(Base64.decode(it, Base64.NO_WRAP)) }.getOrNull() }
-        val replied = stored.getStringSet("replied", emptySet()).orEmpty().mapNotNull { entry ->
-            entry.substringAfter(':').toLongOrNull()?.let { entry.substringBefore(':') to it }
-        }.toMap()
+        val rules =
+            stored
+                .getString(RULES_KEY, null)
+                ?.let { runCatching { Rules.parseFrom(Base64.decode(it, Base64.NO_WRAP)) }.getOrNull() }
+        val replied =
+            stored
+                .getStringSet("replied", emptySet())
+                .orEmpty()
+                .mapNotNull { entry ->
+                    entry.substringAfter(':').toLongOrNull()?.let { entry.substringBefore(':') to it }
+                }.toMap()
         core = CallRulesCore(rules ?: Rules.getDefaultInstance(), replied)
     }
 
@@ -92,7 +118,10 @@ object CallRuleStore {
         save()
     }
 
-    fun blocksCall(number: String, withheld: Boolean): Boolean = ::core.isInitialized && core.blocksCall(number, withheld)
+    fun blocksCall(
+        number: String,
+        withheld: Boolean,
+    ): Boolean = ::core.isInitialized && core.blocksCall(number, withheld)
 
     fun blocksText(from: String): Boolean = ::core.isInitialized && core.blocksText(from)
 
@@ -100,9 +129,10 @@ object CallRuleStore {
     fun autoReply(from: String): Boolean =
         (::core.isInitialized && core.autoReply(from, System.currentTimeMillis())).also { if (it) save() }
 
-    private fun save() = with(prefs.edit()) {
-        putString(RULES_KEY, Base64.encodeToString(core.rules.toByteArray(), Base64.NO_WRAP))
-        putStringSet("replied", core.replies().map { (k, at) -> "$k:$at" }.toSet())
-        apply()
-    }
+    private fun save() =
+        with(prefs.edit()) {
+            putString(RULES_KEY, Base64.encodeToString(core.rules.toByteArray(), Base64.NO_WRAP))
+            putStringSet("replied", core.replies().map { (k, at) -> "$k:$at" }.toSet())
+            apply()
+        }
 }

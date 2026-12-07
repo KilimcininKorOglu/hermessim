@@ -2,7 +2,13 @@
 package com.keremgok.hermessim.host
 
 /** A device on the hotspot, or one blocked from it: its MAC as lowercase text, and what the host knows of it. */
-data class ApClient(val mac: String, val ip: String = "", val name: String = "", val down: Long = 0, val up: Long = 0) {
+data class ApClient(
+    val mac: String,
+    val ip: String = "",
+    val name: String = "",
+    val down: Long = 0,
+    val up: Long = 0,
+) {
     /** The MAC as its 6 bytes; empty when [mac] is not one. */
     fun macBytes(): ByteArray = ApClient.bytes(mac)
 
@@ -24,7 +30,10 @@ object HotspotClients {
      * NEIGH answers "OK <n> mac,ip;mac,ip;...": one client per entry with its MAC and IP. The name is the one Android's
      * TetheredClient gave for that MAC ([names], lowercase MAC keys), or empty. Null for a failed answer.
      */
-    fun parse(reply: String?, names: Map<String, String>): List<ApClient>? {
+    fun parse(
+        reply: String?,
+        names: Map<String, String>,
+    ): List<ApClient>? {
         if (reply == null || !reply.startsWith("OK")) return null
         return reply.removePrefix("OK ").substringAfter(' ', "").split(';').filter { it.contains(',') }.map { e ->
             val mac = e.substringBefore(',').lowercase()

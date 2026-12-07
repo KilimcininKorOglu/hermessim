@@ -35,21 +35,26 @@ class HotspotGuardCoreTest {
 
     @Test fun countingAddsOnlyNewDevicesAndNeverFlushes() {
         val s = HotspotGuardCore.countScript(listOf("192.168.43.10", "192.168.43.11", "bad"), setOf("192.168.43.10")).lines()
-        assertEquals(listOf("iptables -w -A hermessim_hscount -s 192.168.43.11", "iptables -w -A hermessim_hscount -d 192.168.43.11"),
-            s.filter { "-A hermessim_hscount" in it })
+        assertEquals(
+            listOf("iptables -w -A hermessim_hscount -s 192.168.43.11", "iptables -w -A hermessim_hscount -d 192.168.43.11"),
+            s.filter { "-A hermessim_hscount" in it },
+        )
         assertFalse(s.any { "-F" in it })
     }
 
     @Test fun theCountersReadAsBytesPerDevice() {
-        val out = """
+        val out =
+            """
             Chain hermessim_hscount (1 references)
                 pkts      bytes target     prot opt in     out     source               destination
                   12     3400            all  --  *      *       192.168.43.10        0.0.0.0/0
                   40    52000            all  --  *      *       0.0.0.0/0            192.168.43.10
                    0        0            all  --  *      *       192.168.43.11        0.0.0.0/0
-        """.trimIndent()
-        assertEquals(mapOf("192.168.43.10" to Usage(down = 52000, up = 3400), "192.168.43.11" to Usage()),
-            HotspotGuardCore.parse(out))
+            """.trimIndent()
+        assertEquals(
+            mapOf("192.168.43.10" to Usage(down = 52000, up = 3400), "192.168.43.11" to Usage()),
+            HotspotGuardCore.parse(out),
+        )
     }
 
     @Test fun teardownRemovesBothChainsInBothFamilies() {

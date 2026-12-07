@@ -6,33 +6,48 @@ import com.keremgok.hermessim.wire.Request
 
 /** Which stream a message travels on (SPEC.md "Which stream"). */
 object StreamChoice {
-    private val urgentKinds = setOf(
-        Packet.KindCase.HELLO, Packet.KindCase.WELCOME, Packet.KindCase.REFUSE, Packet.KindCase.BYE,
-        Packet.KindCase.PAIR_START, Packet.KindCase.PAIR_OFFER, Packet.KindCase.PAIR_PROOF,
-    )
+    private val urgentKinds =
+        setOf(
+            Packet.KindCase.HELLO,
+            Packet.KindCase.WELCOME,
+            Packet.KindCase.REFUSE,
+            Packet.KindCase.BYE,
+            Packet.KindCase.PAIR_START,
+            Packet.KindCase.PAIR_OFFER,
+            Packet.KindCase.PAIR_PROOF,
+        )
     private val callOps = setOf(Request.OpCase.DIAL, Request.OpCase.CALL_CONTROL, Request.OpCase.SEND_TONES)
 
     /** [answers] is the request a Reply answers; a Reply alone does not say what it is about. */
-    fun of(packet: Packet, size: Int, answers: Request.OpCase? = null): Int = when {
-        packet.kindCase in urgentKinds || answers in callOps -> Wire.URGENT
-        packet.hasEvent() && packet.event.hasCall() -> Wire.URGENT
-        packet.hasReply() && packet.reply.hasLog() -> Wire.BULK
-        size > Wire.BULK_FROM -> Wire.BULK
-        else -> Wire.NORMAL
-    }
+    fun of(
+        packet: Packet,
+        size: Int,
+        answers: Request.OpCase? = null,
+    ): Int =
+        when {
+            packet.kindCase in urgentKinds || answers in callOps -> Wire.URGENT
+            packet.hasEvent() && packet.event.hasCall() -> Wire.URGENT
+            packet.hasReply() && packet.reply.hasLog() -> Wire.BULK
+            size > Wire.BULK_FROM -> Wire.BULK
+            else -> Wire.NORMAL
+        }
 }
 
 /** True when [value] begins with a whole frame that carries a Hello: the peer's answer to a RESET. */
-private fun startsWithHello(value: ByteArray): Boolean = runCatching {
-    val first = FrameReader().feed(value).firstOrNull()
-    first != null && first.type == Wire.DATA && !first.more && Packet.parseFrom(first.body).hasHello()
-}.getOrDefault(false)
+private fun startsWithHello(value: ByteArray): Boolean =
+    runCatching {
+        val first = FrameReader().feed(value).firstOrNull()
+        first != null && first.type == Wire.DATA && !first.more && Packet.parseFrom(first.body).hasHello()
+    }.getOrDefault(false)
 
 /**
  * The host's end of one peer's control channel: the bytes of a link in, whole messages out, and the frames to
  * send with their credit. A session outlives its links; [newLink] starts each one. Not thread-safe.
  */
-class Channel(private val clock: () -> Long, newSessionId: () -> Int) {
+class Channel(
+    private val clock: () -> Long,
+    newSessionId: () -> Int,
+) {
     private val reader = FrameReader()
     private val assembler = Assembler()
     private val outbox = Outbox()
@@ -79,11 +94,23 @@ class Channel(private val clock: () -> Long, newSessionId: () -> Int) {
         return if (deaf) emptyList() else reader.feed(bytes).mapNotNull(::take)
     }
 
-    private fun take(frame: Frame): Arrived? = when (frame.type) {
-        Wire.DATA -> assembler.add(frame).also { grant.arrived(frame.body.size, whole = it != null) }
-        Wire.CREDIT -> null.also { outbox.limit = maxOf(outbox.limit, FrameCodec.creditOf(frame).second) }
-        else -> null.also { assembler.clear(); serving = false }       // RESET: the peer says Hello again
-    }
+    private fun take(frame: Frame): Arrived? =
+        when (frame.type) {
+            Wire.DATA -> {
+                assembler.add(frame).also { grant.arrived(frame.body.size, whole = it != null) }
+            }
+
+            Wire.CREDIT -> {
+                null.also { outbox.limit = maxOf(outbox.limit, FrameCodec.creditOf(frame).second) }
+            }
+
+            else -> {
+                null.also {
+                    assembler.clear()
+                    serving = false
+                }
+            } // RESET: the peer says Hello again
+        }
 
     /**
      * A Hello was accepted. True when it goes on with the session [resumeId] names; else a new session starts,
@@ -101,9 +128,14 @@ class Channel(private val clock: () -> Long, newSessionId: () -> Int) {
     }
 
     /** The peer is not served any more (it was refused, forgotten, or the session's faults ended it). */
-    fun close() { serving = false }
+    fun close() {
+        serving = false
+    }
 
-    fun send(packet: ByteArray, stream: Int) = outbox.queue(packet, stream)
+    fun send(
+        packet: ByteArray,
+        stream: Int,
+    ) = outbox.queue(packet, stream)
 
     /**
      * Tells the peer of a fault (or that the host holds no session). The messages in progress are dropped, the byte

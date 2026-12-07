@@ -13,17 +13,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StateBookTest {
-    private fun power(battery: Int, charging: Boolean = false) =
-        Power.newBuilder().setBattery(battery).setCharging(charging).setBoxMode(true).setChargeLimit(80).setBoxPaused(false).build().toByteArray()
+    private fun power(
+        battery: Int,
+        charging: Boolean = false,
+    ) = Power
+        .newBuilder()
+        .setBattery(
+            battery,
+        ).setCharging(charging)
+        .setBoxMode(true)
+        .setChargeLimit(80)
+        .setBoxPaused(false)
+        .build()
+        .toByteArray()
 
-    private val hotspot = Hotspot.newBuilder().setPhase(HotspotPhase.HOTSPOT_PHASE_ON).setName("Hermes").build().toByteArray()
+    private val hotspot =
+        Hotspot
+            .newBuilder()
+            .setPhase(HotspotPhase.HOTSPOT_PHASE_ON)
+            .setName("Hermes")
+            .build()
+            .toByteArray()
 
-    private fun book() = StateBook(epoch = 7).apply {
-        put(StateBook.POWER, power(57))
-        put(StateBook.HOTSPOT, hotspot)
-        put(StateBook.SIGNAL, Signal.newBuilder().addBars(3).build().toByteArray())
-        next()
-    }
+    private fun book() =
+        StateBook(epoch = 7).apply {
+            put(StateBook.POWER, power(57))
+            put(StateBook.HOTSPOT, hotspot)
+            put(
+                StateBook.SIGNAL,
+                Signal
+                    .newBuilder()
+                    .addBars(3)
+                    .build()
+                    .toByteArray(),
+            )
+            next()
+        }
 
     /** The target of the rewrite: a battery change is 12 bytes on the link, not a whole status. */
     @Test
@@ -53,9 +78,16 @@ class StateBookTest {
 
     @Test
     fun aPeerThatComesBackGetsOnlyTheGroupsThatChangedAfterItsMark() {
-        val book = book()                                    // seq 1: power, hotspot, signal
-        book.put(StateBook.SIGNAL, Signal.newBuilder().addBars(1).build().toByteArray())
-        book.next()                                          // seq 2: signal
+        val book = book() // seq 1: power, hotspot, signal
+        book.put(
+            StateBook.SIGNAL,
+            Signal
+                .newBuilder()
+                .addBars(1)
+                .build()
+                .toByteArray(),
+        )
+        book.next() // seq 2: signal
         val caughtUp = State.parseFrom(book.since(markEpoch = 7, markSeq = 1))
         assertEquals(listOf(2, true, false, false), listOf(caughtUp.seq, caughtUp.hasSignal(), caughtUp.hasPower(), caughtUp.hasHotspot()))
         // A group sent after a Hello is whole, also one that is compared by field.

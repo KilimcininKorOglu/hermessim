@@ -16,10 +16,16 @@ object RootWifi {
     @JvmStatic
     fun main(args: Array<String>) {
         try {
-            val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
-                .invoke(null, "wifi") as IBinder
-            val wifi = Class.forName("android.net.wifi.IWifiManager\$Stub").getMethod("asInterface", IBinder::class.java)
-                .invoke(null, binder)!!
+            val binder =
+                Class
+                    .forName("android.os.ServiceManager")
+                    .getMethod("getService", String::class.java)
+                    .invoke(null, "wifi") as IBinder
+            val wifi =
+                Class
+                    .forName("android.net.wifi.IWifiManager\$Stub")
+                    .getMethod("asInterface", IBinder::class.java)
+                    .invoke(null, binder)!!
             val current = wifi.javaClass.getMethod("getSoftApConfiguration").invoke(wifi)!!
             when (args.firstOrNull()) {
                 "get" -> print(current)
@@ -32,10 +38,15 @@ object RootWifi {
     }
 
     private fun b64(s: String?) = Base64.encodeToString((s ?: "").toByteArray(), Base64.NO_WRAP)
+
     private fun unb64(s: String) = String(Base64.decode(s, Base64.NO_WRAP))
 
     private fun print(c: Any) {
-        fun <T> get(name: String): T? = runCatching { @Suppress("UNCHECKED_CAST") (c.javaClass.getMethod(name).invoke(c) as T) }.getOrNull()
+        fun <T> get(name: String): T? =
+            runCatching {
+                @Suppress("UNCHECKED_CAST")
+                (c.javaClass.getMethod(name).invoke(c) as T)
+            }.getOrNull()
         println("ssid=${b64(get<String>("getSsid"))}")
         println("passphrase=${b64(get<String>("getPassphrase"))}")
         println("security=${get<Int>("getSecurityType") ?: 1}")
@@ -48,30 +59,65 @@ object RootWifi {
         println("ok")
     }
 
-    private fun set(wifi: Any, current: Any, a: Array<String>) {
+    private fun set(
+        wifi: Any,
+        current: Any,
+        a: Array<String>,
+    ) {
         val cfgClass = Class.forName("android.net.wifi.SoftApConfiguration")
         val bClass = Class.forName("android.net.wifi.SoftApConfiguration\$Builder")
         val b = bClass.getConstructor(cfgClass).newInstance(current)
-        fun call(name: String, types: Array<Class<*>>, vararg args: Any?) = bClass.getMethod(name, *types).invoke(b, *args)
+
+        fun call(
+            name: String,
+            types: Array<Class<*>>,
+            vararg args: Any?,
+        ) = bClass.getMethod(name, *types).invoke(b, *args)
         val sec = a[3].toInt()
         call("setSsid", arrayOf(String::class.java), unb64(a[1]))
         call("setPassphrase", arrayOf(String::class.java, Int::class.javaPrimitiveType!!), if (sec == 0) null else unb64(a[2]), sec)
         val bands = a[4].split(",").map { it.toInt() }
-        if (bands.size > 1) call("setBands", arrayOf(IntArray::class.java), bands.toIntArray())
-        else call("setBand", arrayOf(Int::class.javaPrimitiveType!!), bands[0])
+        if (bands.size > 1) {
+            call("setBands", arrayOf(IntArray::class.java), bands.toIntArray())
+        } else {
+            call("setBand", arrayOf(Int::class.javaPrimitiveType!!), bands[0])
+        }
         call("setHiddenSsid", arrayOf(Boolean::class.javaPrimitiveType!!), a[5] == "1")
         if (a[6].toInt() > 0) call("setMaxNumberOfClients", arrayOf(Int::class.javaPrimitiveType!!), a[6].toInt())
         call("setAutoShutdownEnabled", arrayOf(Boolean::class.javaPrimitiveType!!), a[7] == "1")
         if (a[8].toLong() > 0) call("setShutdownTimeoutMillis", arrayOf(Long::class.javaPrimitiveType!!), a[8].toLong())
         val cfg = bClass.getMethod("build").invoke(b)
-        val ok = wifi.javaClass.getMethod("setSoftApConfiguration", cfgClass, String::class.java).invoke(wifi, cfg, "com.android.shell") as Boolean
+        val ok =
+            wifi.javaClass
+                .getMethod(
+                    "setSoftApConfiguration",
+                    cfgClass,
+                    String::class.java,
+                ).invoke(wifi, cfg, "com.android.shell") as Boolean
         println(if (ok) "ok" else "error rejected")
     }
 
     /** From the app: run the helper as root; key=value map, or null with the error logged. */
-    fun run(ctx: android.content.Context, vararg args: String): Map<String, String>? {
-        val lines = Root.appProcess(ctx, "com.keremgok.hermessim.host.RootWifi", *args).out.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.lastOrNull() != "ok") { android.util.Log.w("HermesSimHost", "root wifi ${args.firstOrNull()}: ${lines.lastOrNull()}"); return null }
+    fun run(
+        ctx: android.content.Context,
+        vararg args: String,
+    ): Map<String, String>? {
+        val lines =
+            Root
+                .appProcess(
+                    ctx,
+                    "com.keremgok.hermessim.host.RootWifi",
+                    *args,
+                ).out
+                .lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+        if (lines.lastOrNull() !=
+            "ok"
+        ) {
+            android.util.Log.w("HermesSimHost", "root wifi ${args.firstOrNull()}: ${lines.lastOrNull()}")
+            return null
+        }
         // key=value lines only: stderr is merged and MIUI's system context prints stack traces there
         return lines.filter { KEY.containsMatchIn(it) }.associate { it.substringBefore('=') to it.substringAfter('=') }
     }

@@ -19,26 +19,34 @@ object X25519 {
 
     fun publicKey(secret: ByteArray): ByteArray = shared(secret, BASE)
 
-    fun shared(secret: ByteArray, peerPublic: ByteArray): ByteArray {
+    fun shared(
+        secret: ByteArray,
+        peerPublic: ByteArray,
+    ): ByteArray {
         require(secret.size == 32 && peerPublic.size == 32) { "X25519 takes 32-byte values" }
         val k = scalar(secret)
         val u = little(peerPublic.copyOf().also { it[31] = (it[31].toInt() and 0x7F).toByte() })
-        var a = Pair(BigInteger.ONE, BigInteger.ZERO)      // x2, z2
-        var b = Pair(u, BigInteger.ONE)                    // x3, z3
+        var a = Pair(BigInteger.ONE, BigInteger.ZERO) // x2, z2
+        var b = Pair(u, BigInteger.ONE) // x3, z3
         var swap = false
         for (t in 254 downTo 0) {
             val bit = k.testBit(t)
             if (swap != bit) a = b.also { b = a }
             swap = bit
             val next = step(u, a, b)
-            a = next.first; b = next.second
+            a = next.first
+            b = next.second
         }
         if (swap) a = b
         return bytes(a.first * a.second.modPow(P - TWO, P) % P)
     }
 
     /** One step of the Montgomery ladder: doubles [a] and adds [b] to it. */
-    private fun step(u: BigInteger, a: Pair<BigInteger, BigInteger>, b: Pair<BigInteger, BigInteger>): Pair<Pair<BigInteger, BigInteger>, Pair<BigInteger, BigInteger>> {
+    private fun step(
+        u: BigInteger,
+        a: Pair<BigInteger, BigInteger>,
+        b: Pair<BigInteger, BigInteger>,
+    ): Pair<Pair<BigInteger, BigInteger>, Pair<BigInteger, BigInteger>> {
         val sumA = (a.first + a.second) % P
         val difA = (a.first - a.second).mod(P)
         val da = (b.first - b.second).mod(P) * sumA % P
@@ -70,19 +78,33 @@ object X25519 {
 object PairProof {
     private const val INFO = "hermessim pair v2"
 
-    private fun hmac(key: ByteArray, vararg parts: ByteArray): ByteArray {
+    private fun hmac(
+        key: ByteArray,
+        vararg parts: ByteArray,
+    ): ByteArray {
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }
         parts.forEach(mac::update)
         return mac.doFinal()
     }
 
     /** HKDF-SHA-256 with one block of output. */
-    fun key(shared: ByteArray, salt: ByteArray): ByteArray = hmac(hmac(salt, shared), INFO.toByteArray(), byteArrayOf(1))
+    fun key(
+        shared: ByteArray,
+        salt: ByteArray,
+    ): ByteArray = hmac(hmac(salt, shared), INFO.toByteArray(), byteArrayOf(1))
 
-    fun proof(key: ByteArray, phoneKey: ByteArray, hostKey: ByteArray, code: String, installId: ByteArray): ByteArray =
-        hmac(key, phoneKey, hostKey, code.toByteArray(Charsets.US_ASCII), installId)
+    fun proof(
+        key: ByteArray,
+        phoneKey: ByteArray,
+        hostKey: ByteArray,
+        code: String,
+        installId: ByteArray,
+    ): ByteArray = hmac(key, phoneKey, hostKey, code.toByteArray(Charsets.US_ASCII), installId)
 
-    fun same(a: ByteArray, b: ByteArray): Boolean = MessageDigest.isEqual(a, b)
+    fun same(
+        a: ByteArray,
+        b: ByteArray,
+    ): Boolean = MessageDigest.isEqual(a, b)
 }
 
 /** What the host answers to a proof. */
@@ -92,8 +114,15 @@ enum class PairResult { PAIRED, WRONG, CLOSED }
  * The host's side of pairing: the code it shows, one offer per attempt and three tries per code.
  * [random] gives fresh random bytes.
  */
-class PairingDesk(private val random: (Int) -> ByteArray) {
-    private class Attempt(val secret: ByteArray, val hostKey: ByteArray, val phoneKey: ByteArray, val salt: ByteArray)
+class PairingDesk(
+    private val random: (Int) -> ByteArray,
+) {
+    private class Attempt(
+        val secret: ByteArray,
+        val hostKey: ByteArray,
+        val phoneKey: ByteArray,
+        val salt: ByteArray,
+    )
 
     private var attempt: Attempt? = null
 
@@ -103,9 +132,15 @@ class PairingDesk(private val random: (Int) -> ByteArray) {
     var triesLeft = 0
         private set
 
-    fun open() { newCode() }
+    fun open() {
+        newCode()
+    }
 
-    fun close() { code = null; attempt = null; triesLeft = 0 }
+    fun close() {
+        code = null
+        attempt = null
+        triesLeft = 0
+    }
 
     /**
      * Takes the Bluetooth confirmation number of a phone pairing now as the code, so the phone and the host's screen
@@ -128,11 +163,14 @@ class PairingDesk(private val random: (Int) -> ByteArray) {
     }
 
     /** Checks a proof. A right one closes pairing; the third wrong one makes a new code. */
-    fun check(proof: ByteArray, installId: ByteArray): PairResult {
+    fun check(
+        proof: ByteArray,
+        installId: ByteArray,
+    ): PairResult {
         val shown = code
         val made = attempt
         if (shown == null || made == null) return PairResult.CLOSED
-        attempt = null                                       // one proof per offer
+        attempt = null // one proof per offer
         val key = PairProof.key(X25519.shared(made.secret, made.phoneKey), made.salt)
         if (PairProof.same(proof, PairProof.proof(key, made.phoneKey, made.hostKey, shown, installId))) {
             close()

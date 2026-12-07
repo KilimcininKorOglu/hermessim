@@ -9,7 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamsTest {
-    private fun drain(outbox: Outbox, step: Int = 185): ByteArray {
+    private fun drain(
+        outbox: Outbox,
+        step: Int = 185,
+    ): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         while (true) out.write(outbox.take(step).takeIf { it.isNotEmpty() } ?: break)
         return out.toByteArray()
@@ -50,7 +53,7 @@ class StreamsTest {
         val sent = ArrayList<Any?>()
         outbox.onSent = { tag, _ -> sent += tag }
         val reader = FrameReader()
-        assertTrue(reader.feed(outbox.take(100)).isEmpty())            // the first bulk frame has started
+        assertTrue(reader.feed(outbox.take(100)).isEmpty()) // the first bulk frame has started
         outbox.queue(byteArrayOf(7, 7), Wire.URGENT, tag = "call")
         val frames = reader.feed(outbox.take(4_000))
         assertEquals(listOf(Wire.BULK, Wire.URGENT, Wire.BULK), frames.take(3).map { it.stream })

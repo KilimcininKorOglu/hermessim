@@ -35,11 +35,21 @@ object BtStackFix {
     private const val UNSET = "unset"
 
     /** Whether to switch it off: the stack has the switch ([lib] names the library that reads it), it isn't off, and the Android is one that breaks. Pure. */
-    fun needed(lib: String, value: String, sdk: Int): Boolean = lib.isNotEmpty() && value != "false" && sdk <= 32
+    fun needed(
+        lib: String,
+        value: String,
+        sdk: Int,
+    ): Boolean = lib.isNotEmpty() && value != "false" && sdk <= 32
 
     /** The library that reads the switch and the switch's value, from the probe's "lib=" and "val=" lines ([apply]). Pure. */
     fun parseProbe(out: String): Pair<String, String> {
-        fun field(key: String) = out.lineSequence().firstOrNull { it.startsWith(key) }?.removePrefix(key)?.trim().orEmpty()
+        fun field(key: String) =
+            out
+                .lineSequence()
+                .firstOrNull { it.startsWith(key) }
+                ?.removePrefix(key)
+                ?.trim()
+                .orEmpty()
         return field("lib=") to field("val=")
     }
 
@@ -47,7 +57,10 @@ object BtStackFix {
      * The shell lines that put the switch back as it was before the host turned it off, and drop [mark]. They do
      * nothing when [mark] is not there, so a phone the host never touched keeps what it has. Pure.
      */
-    fun restoreScript(mark: String = MARK, prop: String = PROP): String =
+    fun restoreScript(
+        mark: String = MARK,
+        prop: String = PROP,
+    ): String =
         "if [ -f $mark ]; then " +
             "if [ \"\$(cat $mark)\" = $UNSET ]; then resetprop -p --delete $prop 2>/dev/null || setprop $prop true; " +
             "else setprop $prop \"\$(cat $mark)\"; fi; " +
@@ -57,30 +70,68 @@ object BtStackFix {
      * Host start, background thread. [unpaired]: no phone is paired; [busy]: a Bluetooth link is up or a call is on
      * (then Bluetooth is not restarted now). Never throws.
      */
-    fun apply(unpaired: () -> Boolean, busy: () -> Boolean) = runCatching {
+    fun apply(
+        unpaired: () -> Boolean,
+        busy: () -> Boolean,
+    ) = runCatching {
         val r = Root.sh("l=\$(grep -l $PROP $LIBS 2>/dev/null | head -1); echo \"lib=\$l\"; echo \"val=\$(getprop $PROP)\"", 10_000)
         if (!r.ok && "lib=" !in r.out) return@runCatching
         val (lib, value) = parseProbe(r.out)
         if (needed(lib, value, Build.VERSION.SDK_INT)) switchOff(lib, value, unpaired, busy) else logLeftAlone(lib, value)
     }.onFailure { Log.w(TAG, "Bluetooth stack check failed: $it") }
 
-    private fun logLeftAlone(lib: String, value: String) {
+    private fun logLeftAlone(
+        lib: String,
+        value: String,
+    ) {
         if (lib.isEmpty()) return
-        Log.i(TAG, "Bluetooth stack has the enhanced-channels switch (${lib.substringAfterLast('/')}): ${if (value == "false") "off already" else "left on (Android ${Build.VERSION.RELEASE})"}")
+        Log.i(
+            TAG,
+            "Bluetooth stack has the enhanced-channels switch (${lib.substringAfterLast(
+                '/',
+            )}): ${if (value == "false") "off already" else "left on (Android ${Build.VERSION.RELEASE})"}",
+        )
     }
 
-    private fun switchOff(lib: String, value: String, unpaired: () -> Boolean, busy: () -> Boolean) {
+    private fun switchOff(
+        lib: String,
+        value: String,
+        unpaired: () -> Boolean,
+        busy: () -> Boolean,
+    ) {
         // resetprop writes a persistent property whatever the property's own rules say; plain setprop where there is none
-        val set = Root.sh("mkdir -p /data/adb/hermessim; echo ${Root.q(value.ifEmpty { UNSET })} > $MARK; " +
-            "(resetprop -p $PROP false 2>/dev/null || setprop $PROP false); echo \"now=\$(getprop $PROP)\"", 10_000)
+        val set =
+            Root.sh(
+                "mkdir -p /data/adb/hermessim; echo ${Root.q(value.ifEmpty { UNSET })} > $MARK; " +
+                    "(resetprop -p $PROP false 2>/dev/null || setprop $PROP false); echo \"now=\$(getprop $PROP)\"",
+                10_000,
+            )
         val ok = "now=false" in set.out
         val restart = ok && unpaired() && !busy()
-        Log.w(TAG, "Bluetooth stack breaks on enhanced control channels (${lib.substringAfterLast('/')}): switched them off -> ${if (ok) "ok" else "REFUSED"}" +
-            if (!ok) "" else if (restart) "; restarting Bluetooth so it holds now" else "; it holds from Bluetooth's next start")
+        Log.w(
+            TAG,
+            "Bluetooth stack breaks on enhanced control channels (${lib.substringAfterLast(
+                '/',
+            )}): switched them off -> ${if (ok) "ok" else "REFUSED"}" +
+                if (!ok) {
+                    ""
+                } else if (restart) {
+                    "; restarting Bluetooth so it holds now"
+                } else {
+                    "; it holds from Bluetooth's next start"
+                },
+        )
         if (!ok) Root.sh("rm -f $MARK", 5_000)
         // Detached, as the silent-link reset does it: if this app dies in those seconds Bluetooth must still come back on
         if (restart) Root.background("setsid sh -c 'svc bluetooth disable; sleep 2; svc bluetooth enable' </dev/null >/dev/null 2>&1 &")
-        Diag.event("bt_stack_fix", JSONObject().put("what", if (ok) "enhanced channels off" else "refused").put("restarted", restart)
-            .put("lib", lib.substringAfterLast('/')).put("was", value.ifEmpty { UNSET }), withLog = false)
+        Diag.event(
+            "bt_stack_fix",
+            JSONObject()
+                .put("what", if (ok) "enhanced channels off" else "refused")
+                .put("restarted", restart)
+                .put("lib", lib.substringAfterLast('/'))
+                .put("was", value.ifEmpty { UNSET }),
+            withLog = false,
+        )
     }
 }

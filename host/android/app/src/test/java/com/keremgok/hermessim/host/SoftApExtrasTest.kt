@@ -6,14 +6,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SoftApExtrasTest {
-    private fun e(id: Int, vararg bytes: Int) = AppleMarker.Element(id, bytes.map { it.toByte() }.toByteArray())
+    private fun e(
+        id: Int,
+        vararg bytes: Int,
+    ) = AppleMarker.Element(id, bytes.map { it.toByte() }.toByteArray())
+
     private fun ids(list: List<AppleMarker.Element>) = list.map { it.id to it.body.toList() }
 
     @Test
     fun theMarkerIsApplesPersonalHotspotElement() {
         assertEquals(221, AppleMarker.ELEMENT_ID)
-        assertEquals(listOf(0x00, 0x17, 0xF2, 0x06, 0x01, 0x01, 0x03, 0x01, 0x00, 0x00).map { it.toByte() },
-            AppleMarker.BODY.toList())
+        assertEquals(
+            listOf(0x00, 0x17, 0xF2, 0x06, 0x01, 0x01, 0x03, 0x01, 0x00, 0x00).map { it.toByte() },
+            AppleMarker.BODY.toList(),
+        )
     }
 
     @Test
@@ -22,7 +28,7 @@ class SoftApExtrasTest {
         val on = AppleMarker.applied(listOf(other), true)
         assertTrue(AppleMarker.present(on))
         assertEquals(ids(listOf(other, AppleMarker.Element(221, AppleMarker.BODY))), ids(on))
-        assertEquals(ids(on), ids(AppleMarker.applied(on, true)))         // again: still one marker
+        assertEquals(ids(on), ids(AppleMarker.applied(on, true))) // again: still one marker
     }
 
     @Test

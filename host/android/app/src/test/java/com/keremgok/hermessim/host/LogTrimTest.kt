@@ -20,8 +20,15 @@ class LogTrimTest {
     @Test fun repeatsInARowFoldIntoTheFirstWithTheLastTime() {
         val hello = { t: String -> "11-05 13:03:$t I/HermesSimHost( 5182): daemon <- HELLO -> OK hermessimd 0.1 card=0 call=0 session=0" }
         val out = LogTrim.trim(listOf(hello("05.102"), hello("07.103"), account, hello("09.105"), ours).joinToString("\n"), 12_000)
-        assertEquals(listOf(hello("05.102"), "… the line above 2 more times, last at 13:03:09",
-            "… 1 Telecom lines left out (13:03:01)", ours).joinToString("\n") + "\n", out)
+        assertEquals(
+            listOf(
+                hello("05.102"),
+                "… the line above 2 more times, last at 13:03:09",
+                "… 1 Telecom lines left out (13:03:01)",
+                ours,
+            ).joinToString("\n") + "\n",
+            out,
+        )
     }
 
     @Test fun threadtimeLinesAreReadToo() {
@@ -37,13 +44,14 @@ class LogTrimTest {
     }
 
     @Test fun crashesAndOtherTagsAreNeverDropped() {
-        val log = listOf(
-            "11-05 13:00:22.089 E/AndroidRuntime( 7973): FATAL EXCEPTION: main",
-            "11-05 13:00:22.089 E/AndroidRuntime( 7973): \tat android.os.Parcel.readException(Parcel.java:2357)",
-            "\tat android.os.Parcel.readException(Parcel.java:2357)",
-            "\tat android.os.Parcel.readException(Parcel.java:2357)",          // not a logcat line: never folded
-            "11-05 13:00:23.000 I/hermessimd( 5018): role android.app.role.SMS -> com.keremgok.hermessim.host",
-        ).joinToString("\n")
+        val log =
+            listOf(
+                "11-05 13:00:22.089 E/AndroidRuntime( 7973): FATAL EXCEPTION: main",
+                "11-05 13:00:22.089 E/AndroidRuntime( 7973): \tat android.os.Parcel.readException(Parcel.java:2357)",
+                "\tat android.os.Parcel.readException(Parcel.java:2357)",
+                "\tat android.os.Parcel.readException(Parcel.java:2357)", // not a logcat line: never folded
+                "11-05 13:00:23.000 I/hermessimd( 5018): role android.app.role.SMS -> com.keremgok.hermessim.host",
+            ).joinToString("\n")
         assertEquals("$log\n", LogTrim.trim(log, 12_000))
     }
 
@@ -52,7 +60,7 @@ class LogTrimTest {
         val out = LogTrim.trim(lines.joinToString("\n"), 2_000)
         assertTrue(out.length <= 2_000)
         assertTrue(out.endsWith("keep-alive ack n=399\n"))
-        assertTrue(out.startsWith("11-05 "))                                  // no half line at the start
+        assertTrue(out.startsWith("11-05 ")) // no half line at the start
         assertFalse(out.contains("n=0\n"))
     }
 }

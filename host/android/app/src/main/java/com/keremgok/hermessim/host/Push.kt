@@ -22,7 +22,11 @@ object PushCore {
     /** The packet of a push: the event as the link would carry it, a long text's body cut to fit. */
     fun packet(event: Event): ByteArray {
         val fitted = if (event.hasTextIn()) event.toBuilder().setTextIn(fitted(event.textIn)).build() else event
-        return Packet.newBuilder().setEvent(fitted).build().toByteArray()
+        return Packet
+            .newBuilder()
+            .setEvent(fitted)
+            .build()
+            .toByteArray()
     }
 
     private fun fitted(text: TextIn): TextIn {
@@ -46,21 +50,27 @@ object PushCore {
  */
 object Push {
     private const val TAG = "HermesSimHost"
+
     /** A text not acknowledged by then (the phone asleep or out of reach, even if it looks present in the room) is pushed. */
     private const val TEXT_ACK_WAIT_MS = 4000L
     private lateinit var app: Context
     private val wake by lazy {
-        app.getSystemService(android.os.PowerManager::class.java)
-            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "hermessim:sms-push").apply { setReferenceCounted(false) }
+        app
+            .getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "hermessim:sms-push")
+            .apply { setReferenceCounted(false) }
     }
+
     /** Holds the phone awake through an alive request; apart from [wake], whose text wait it must not cut short. */
     private val aliveWake by lazy {
-        app.getSystemService(android.os.PowerManager::class.java)
-            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "hermessim:alive-push").apply { setReferenceCounted(false) }
+        app
+            .getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "hermessim:alive-push")
+            .apply { setReferenceCounted(false) }
     }
     private val main = Handler(Looper.getMainLooper())
     private val exec = Bg.single("push")
-    private val pushedCalls = LinkedHashSet<Long>()           // main thread
+    private val pushedCalls = LinkedHashSet<Long>() // main thread
 
     @Volatile private var crypto: RemoteCrypto? = null
 
@@ -85,13 +95,19 @@ object Push {
      * whether or not a phone is on Bluetooth: the server can't see the Bluetooth link.
      */
     private fun alive() {
-        val c = crypto ?: RemoteLink.crypto ?: run { Log.i(TAG, "push: alive not sent (no push key from the phone yet)"); return }
+        val c =
+            crypto ?: RemoteLink.crypto ?: run {
+                Log.i(TAG, "push: alive not sent (no push key from the phone yet)")
+                return
+            }
         aliveWake.acquire(30_000)
         exec.execute {
             val sealed = c.sealPush(nextCounter(c), System.currentTimeMillis(), AliveCore.packet(System.currentTimeMillis()))
-            val body = JSONObject().put("room_token", RemoteCrypto.hex(c.roomToken))
-                .put("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP))
-                .put("collapse_id", c.collapseId(AliveCore.COLLAPSE_NAME))
+            val body =
+                JSONObject()
+                    .put("room_token", RemoteCrypto.hex(c.roomToken))
+                    .put("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP))
+                    .put("collapse_id", c.collapseId(AliveCore.COLLAPSE_NAME))
             val (code, _) = Api.postStatus("/push/alive", body)
             Log.i(TAG, "push: alive -> HTTP $code")
             aliveWake.release()
@@ -107,7 +123,7 @@ object Push {
             prefs().edit().putString("key", Base64.encodeToString(k, Base64.NO_WRAP)).apply()
             crypto = RemoteCrypto(k)
             Log.i(TAG, "push: key set (${keyId()?.let { RemoteCrypto.hex(it) }})")
-            scheduleAlive(AliveCore.FIRST_MS)       // the new push room's server row is armed soon, not in 15 min
+            scheduleAlive(AliveCore.FIRST_MS) // the new push room's server row is armed soon, not in 15 min
         } else {
             prefs().edit().remove("key").apply()
             crypto = null
@@ -116,22 +132,46 @@ object Push {
     }
 
     /** First 8 bytes of sha256(key): the phone sends its key again when this isn't its own. */
-    fun keyId(): ByteArray? = if (!::app.isInitialized) null else prefs().getString("key", null)?.let {
-        java.security.MessageDigest.getInstance("SHA-256").digest(Base64.decode(it, Base64.NO_WRAP)).copyOf(8)
-    }
+    fun keyId(): ByteArray? =
+        if (!::app.isInitialized) {
+            null
+        } else {
+            prefs().getString("key", null)?.let {
+                java.security.MessageDigest
+                    .getInstance("SHA-256")
+                    .digest(Base64.decode(it, Base64.NO_WRAP))
+                    .copyOf(8)
+            }
+        }
 
     /** Relay.callEvent, main: an incoming call is ringing and no phone is on Bluetooth. Once per call. */
-    fun call(seq: Long, c: CallState) {
+    fun call(
+        seq: Long,
+        c: CallState,
+    ) {
         if (!::app.isInitialized || !pushedCalls.add(c.call)) return
         while (pushedCalls.size > 20) pushedCalls.remove(pushedCalls.first())
         // Basic mode: the phone doesn't ring host calls; a VoIP push must ring, so this one is a note instead.
         val voip = VoiceGate.fullVoice
-        send(if (voip) "call" else "note", PushCore.packet(Event.newBuilder().setSeq(seq).setCall(c).build()),
-            if (voip) null else "basic-${c.call}", "call ${c.call}")
+        send(
+            if (voip) "call" else "note",
+            PushCore.packet(
+                Event
+                    .newBuilder()
+                    .setSeq(seq)
+                    .setCall(c)
+                    .build(),
+            ),
+            if (voip) null else "basic-${c.call}",
+            "call ${c.call}",
+        )
     }
 
     /** Relay.textIn, main: pushed only if no phone has acknowledged (stored) the text shortly. */
-    fun text(seq: Long, event: ByteArray) {
+    fun text(
+        seq: Long,
+        event: ByteArray,
+    ) {
         if (!::app.isInitialized) return
         // The wait counts uptime: the phone wakes for the text and fell back asleep inside it, so one push went out after
         // 131 s, not 4 (31 Oct 2026). Held awake for the wait and the push's request.
@@ -151,26 +191,71 @@ object Push {
     /** adb test: push a made-up call or text whatever the link (Relay's rules are not involved). */
     fun test(kind: String) {
         val now = System.currentTimeMillis()
-        if (kind == "sms") send("sms", PushCore.packet(Event.newBuilder().setTextIn(TextIn.newBuilder()
-            .setFrom("+905550000000").setFromE164("+905550000000").setBody("HermesSIM Host push test").setAtMs(now)).build()),
-            "test-$now", "test text")
-        else send("call", PushCore.packet(Event.newBuilder().setCall(CallState.newBuilder().setCall(now)
-            .setPhase(CallPhase.CALL_PHASE_RINGING).setIncoming(true).setNumber("+905550000000").setNumberE164("+905550000000")
-            .setPhaseSinceMs(now)).build()), null, "test call")
+        if (kind == "sms") {
+            send(
+                "sms",
+                PushCore.packet(
+                    Event
+                        .newBuilder()
+                        .setTextIn(
+                            TextIn
+                                .newBuilder()
+                                .setFrom("+905550000000")
+                                .setFromE164("+905550000000")
+                                .setBody("HermesSIM Host push test")
+                                .setAtMs(now),
+                        ).build(),
+                ),
+                "test-$now",
+                "test text",
+            )
+        } else {
+            send(
+                "call",
+                PushCore.packet(
+                    Event
+                        .newBuilder()
+                        .setCall(
+                            CallState
+                                .newBuilder()
+                                .setCall(now)
+                                .setPhase(CallPhase.CALL_PHASE_RINGING)
+                                .setIncoming(true)
+                                .setNumber("+905550000000")
+                                .setNumberE164("+905550000000")
+                                .setPhaseSinceMs(now),
+                        ).build(),
+                ),
+                null,
+                "test call",
+            )
+        }
     }
 
     /**
      * Seals under the next counter of this key (kept on disk, so the phone's window never sees one twice) and sends
      * on the relay socket, or over HTTPS while there is none. [collapseName] is hashed into the collapse id.
      */
-    private fun send(kind: String, packet: ByteArray, collapseName: String?, what: String) {
-        val c = crypto ?: RemoteLink.crypto ?: run { Log.i(TAG, "push: $what not sent (no push key from the phone yet)"); return }
+    private fun send(
+        kind: String,
+        packet: ByteArray,
+        collapseName: String?,
+        what: String,
+    ) {
+        val c =
+            crypto ?: RemoteLink.crypto ?: run {
+                Log.i(TAG, "push: $what not sent (no push key from the phone yet)")
+                return
+            }
         exec.execute {
             val sealed = c.sealPush(nextCounter(c), System.currentTimeMillis(), packet)
             val collapseId = collapseName?.let(c::collapseId) ?: ""
             if (RemoteLink.push(c.roomToken, kind, collapseId, sealed, "$kind: $what")) return@execute
-            val body = JSONObject().put("room_token", RemoteCrypto.hex(c.roomToken)).put("kind", kind)
-                .put("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP))
+            val body =
+                JSONObject()
+                    .put("room_token", RemoteCrypto.hex(c.roomToken))
+                    .put("kind", kind)
+                    .put("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP))
             if (collapseId.isNotEmpty()) body.put("collapse_id", collapseId)
             val t = System.currentTimeMillis()
             val (code, _) = Api.postStatus("/push/send", body)

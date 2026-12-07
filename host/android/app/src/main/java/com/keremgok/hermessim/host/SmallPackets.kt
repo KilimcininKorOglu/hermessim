@@ -14,6 +14,7 @@ object SmallPackets {
     private const val TAG = "HermesSimHost"
 
     private var prefs: SharedPreferences? = null
+
     @Volatile private var seen: Boolean? = null
 
     /** adb debug (AUDIO_LEAN): treat this host's link as one of small packets until the app restarts. */
@@ -33,12 +34,13 @@ object SmallPackets {
     val small: Boolean get() = forced || seen == true
 
     /** For a call's numbers: "yes", "no", "?" (no record ever said), "forced". */
-    fun text(): String = when {
-        forced -> "forced"
-        seen == null -> "?"
-        seen == true -> "yes"
-        else -> "no"
-    }
+    fun text(): String =
+        when {
+            forced -> "forced"
+            seen == null -> "?"
+            seen == true -> "yes"
+            else -> "no"
+        }
 
     /** A look saw what the link agreed ([RadioLook]); kept across restarts. */
     fun learned(link: HciRing.Link?) {

@@ -18,7 +18,10 @@ object RootBt {
      * Whether the bond is gone after an unbond request. Android's removeBond answers false for a device that holds no
      * bond, so such a device is done already and [remove] runs only for a bonded one (RootBtTest).
      */
-    fun unbondDone(bonded: Boolean, remove: () -> Boolean): Boolean = !bonded || remove()
+    fun unbondDone(
+        bonded: Boolean,
+        remove: () -> Boolean,
+    ): Boolean = !bonded || remove()
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -28,15 +31,21 @@ object RootBt {
             if (args[0] == "check") return println("ok ${adapter.state}")
             require(args.size == 2) { "usage" }
             val dev = adapter.getRemoteDevice(args[1])
+
             // This runs as root in its own process, not in the app, so the app's manifest can't grant
             // BLUETOOTH_PRIVILEGED; a refusal still ends in the SecurityException catch below.
             @SuppressLint("MissingPermission")
-            val ok = if (args[0] == "confirm") dev.setPairingConfirmation(true)
-                else unbondDone(dev.bondState == BluetoothDevice.BOND_BONDED) {
-                    dev.javaClass.getMethod("removeBond").invoke(dev) as Boolean
+            val ok =
+                if (args[0] == "confirm") {
+                    dev.setPairingConfirmation(true)
+                } else {
+                    unbondDone(dev.bondState == BluetoothDevice.BOND_BONDED) {
+                        dev.javaClass.getMethod("removeBond").invoke(dev) as Boolean
+                    }
                 }
             println(if (ok) "ok" else "error refused")
-        } catch (e: SecurityException) {                    // this root process lacks the Bluetooth permission
+        } catch (e: SecurityException) {
+            // this root process lacks the Bluetooth permission
             println("error permission $e")
         } catch (t: Throwable) {
             println("error ${t.cause ?: t}")
@@ -63,20 +72,31 @@ object RootBt {
             ctx.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
         }.onFailure { why += "system context: ${it.cause ?: it}" }.getOrNull()
     }
+
     private var why = ""
 
     /** From the app (background thread): true if Android took the confirmation. */
-    fun confirm(ctx: android.content.Context, mac: String): Boolean {
+    fun confirm(
+        ctx: android.content.Context,
+        mac: String,
+    ): Boolean {
         if (!Regex("^[0-9A-F:]{17}$").matches(mac)) return false
         val last = Root.appProcess(ctx, "com.keremgok.hermessim.host.RootBt", "confirm", mac).last
         android.util.Log.i("HermesSimHost", "pairing request from $mac: confirm -> $last")
         // A failure here leaves the iPhone at "connecting" on a phone nobody can tap "Pair" on: we must hear of it
-        if (last != "ok") Diag.event("pairing_confirm_failed", org.json.JSONObject().put("what", last.substringBefore(':').take(60)), withLog = false)
+        if (last !=
+            "ok"
+        ) {
+            Diag.event("pairing_confirm_failed", org.json.JSONObject().put("what", last.substringBefore(':').take(60)), withLog = false)
+        }
         return last == "ok"
     }
 
     /** Forget the Bluetooth bond with [mac] (the iPhone that unpaired). */
-    fun unbond(ctx: android.content.Context, mac: String): Boolean {
+    fun unbond(
+        ctx: android.content.Context,
+        mac: String,
+    ): Boolean {
         if (!Regex("^[0-9A-F:]{17}$").matches(mac)) return false
         val last = Root.appProcess(ctx, "com.keremgok.hermessim.host.RootBt", "unbond", mac).last
         android.util.Log.i("HermesSimHost", "bond with $mac removed -> $last")

@@ -29,12 +29,13 @@ class ScrubTest {
     }
 
     @Test fun technicalContentStays() {
-        val lines = listOf(
-            "10-19 18:12:22.623  2690  2690 I HermesSimHost: audio 5s: sent=500 recv=499 peak=26168 played=500 (99.9 fps)",
-            "managed 'PCM_2_PB_CH1 DL2_CH1' numid=4079 -> 0 (orig 0)",
-            "daemon <- IFSTATS wlan0 -> OK rx=526171 tx=362431",
-            "Galaxy SM-G780G G780GXXSHEYJ1 Android 13 card=4c806f57225b1e78",
-        )
+        val lines =
+            listOf(
+                "10-19 18:12:22.623  2690  2690 I HermesSimHost: audio 5s: sent=500 recv=499 peak=26168 played=500 (99.9 fps)",
+                "managed 'PCM_2_PB_CH1 DL2_CH1' numid=4079 -> 0 (orig 0)",
+                "daemon <- IFSTATS wlan0 -> OK rx=526171 tx=362431",
+                "Galaxy SM-G780G G780GXXSHEYJ1 Android 13 card=4c806f57225b1e78",
+            )
         for (l in lines) assertEquals(l, clean(l))
     }
 

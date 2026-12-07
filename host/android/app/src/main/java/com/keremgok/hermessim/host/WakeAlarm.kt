@@ -29,32 +29,52 @@ import java.util.concurrent.ConcurrentHashMap
 object WakeAlarm {
     private const val TAG = "HermesSimHost"
     private val main by lazy { Handler(Looper.getMainLooper()) }
-    private class Task(val id: Long, val run: () -> Unit, val timer: Runnable)
-    private val tasks = ConcurrentHashMap<String, Task>()
-    private val ids = java.util.concurrent.atomic.AtomicLong()
 
-    fun set(ctx: Context, name: String, delayMs: Long, run: () -> Unit) {
+    private class Task(
+        val id: Long,
+        val run: () -> Unit,
+        val timer: Runnable,
+    )
+
+    private val tasks = ConcurrentHashMap<String, Task>()
+    private val ids =
+        java.util.concurrent.atomic
+            .AtomicLong()
+
+    fun set(
+        ctx: Context,
+        name: String,
+        delayMs: Long,
+        run: () -> Unit,
+    ) {
         tasks.remove(name)?.let { main.removeCallbacks(it.timer) }
         val id = ids.incrementAndGet()
         val t = Task(id, run, Runnable { fire(name, id) })
         tasks[name] = t
         main.postDelayed(t.timer, delayMs)
         runCatching {
-            ctx.getSystemService(AlarmManager::class.java)
+            ctx
+                .getSystemService(AlarmManager::class.java)
                 .setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delayMs, intent(ctx, name, id))
         }.onFailure { Log.w(TAG, "alarm $name: $it") }
     }
 
     fun pending(name: String): Boolean = tasks.containsKey(name)
 
-    fun cancel(ctx: Context, name: String) {
+    fun cancel(
+        ctx: Context,
+        name: String,
+    ) {
         val t = tasks.remove(name) ?: return
         main.removeCallbacks(t.timer)
         runCatching { ctx.getSystemService(AlarmManager::class.java).cancel(intent(ctx, name, t.id)) }
     }
 
     /** Main thread (the timer or the alarm's receiver): runs the task if it's still the one [id] was set for. */
-    internal fun fire(name: String, id: Long) {
+    internal fun fire(
+        name: String,
+        id: Long,
+    ) {
         val t = tasks[name]?.takeIf { it.id == id } ?: return
         tasks.remove(name, t)
         main.removeCallbacks(t.timer)
@@ -62,14 +82,24 @@ object WakeAlarm {
     }
 
     // The data part keeps one PendingIntent per name (extras don't tell them apart; they ride along)
-    private fun intent(ctx: Context, name: String, id: Long) = PendingIntent.getBroadcast(ctx.applicationContext, 0,
+    private fun intent(
+        ctx: Context,
+        name: String,
+        id: Long,
+    ) = PendingIntent.getBroadcast(
+        ctx.applicationContext,
+        0,
         Intent(ctx.applicationContext, WakeAlarmReceiver::class.java).setData(Uri.fromParts("alarm", name, null)).putExtra("id", id),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 }
 
 class WakeAlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) {
-        HostService.ensure(c)                          // an alarm set by a process that has since died: host back up
+    override fun onReceive(
+        c: Context,
+        i: Intent,
+    ) {
+        HostService.ensure(c) // an alarm set by a process that has since died: host back up
         i.data?.schemeSpecificPart?.let { WakeAlarm.fire(it, i.getLongExtra("id", -1)) }
     }
 }

@@ -20,7 +20,10 @@ class ChannelTest {
     private var ids = 40
     private val channel = Channel({ now }, { ++ids }).apply { newLink() }
 
-    private fun data(body: ByteArray, stream: Int = Wire.NORMAL) = FrameCodec.encode(Frame(Wire.DATA, body, stream = stream))
+    private fun data(
+        body: ByteArray,
+        stream: Int = Wire.NORMAL,
+    ) = FrameCodec.encode(Frame(Wire.DATA, body, stream = stream))
 
     /** Everything the channel gives for the link now, as frames. */
     private fun sent(): List<Frame> {
@@ -104,8 +107,14 @@ class ChannelTest {
         val state = Packet.newBuilder().setState(State.newBuilder().setSeq(1)).build()
         assertEquals(
             listOf(Wire.URGENT, Wire.NORMAL, Wire.URGENT, Wire.BULK, Wire.NORMAL, Wire.BULK),
-            listOf(StreamChoice.of(call, 20), StreamChoice.of(reply, 6), StreamChoice.of(reply, 6, Request.OpCase.CALL_CONTROL),
-                StreamChoice.of(log, 9), StreamChoice.of(state, 4_096), StreamChoice.of(state, 4_097)),
+            listOf(
+                StreamChoice.of(call, 20),
+                StreamChoice.of(reply, 6),
+                StreamChoice.of(reply, 6, Request.OpCase.CALL_CONTROL),
+                StreamChoice.of(log, 9),
+                StreamChoice.of(state, 4_096),
+                StreamChoice.of(state, 4_097),
+            ),
         )
     }
 }

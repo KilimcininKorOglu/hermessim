@@ -23,16 +23,22 @@ object LanLink {
     private const val TAG = "HermesSimHost"
     const val SERVICE_TYPE = "_hermessim._tcp"
     private const val READ_BYTES = 8192
+
     /** A peer that has not named its key and opened the tunnel by then is closed. */
     private const val OPEN_MS = 15_000
     private val rng = SecureRandom()
 
     /** One TCP connection: its tunnel, and the peer its key belongs to once the KEY frame named it. */
-    class Conn(private val socket: Socket) {
+    class Conn(
+        private val socket: Socket,
+    ) {
         private val writer = Executors.newSingleThreadExecutor()
-        @Volatile var peer: String? = null; private set
+
+        @Volatile var peer: String? = null
+            private set
         private var tunnel: Tunnel? = null
         private val lock = Any()
+
         /** Set by [close], under [lock] with the writer's shutdown, so no write reaches a shut writer. */
         private var closed = false
 
@@ -51,16 +57,22 @@ object LanLink {
         }
 
         // A CREDIT timer can fire after the phone closed the link: a write then is refused, not run.
-        private fun write(body: ByteArray): Boolean = synchronized(lock) {
-            if (closed) return false
-            writer.execute {
-                try { socket.getOutputStream().apply { write(LanFrames.frame(body)); flush() } } catch (e: IOException) {
-                    log("lan: write failed: ${e.message}")
-                    close()
+        private fun write(body: ByteArray): Boolean =
+            synchronized(lock) {
+                if (closed) return false
+                writer.execute {
+                    try {
+                        socket.getOutputStream().apply {
+                            write(LanFrames.frame(body))
+                            flush()
+                        }
+                    } catch (e: IOException) {
+                        log("lan: write failed: ${e.message}")
+                        close()
+                    }
                 }
+                true
             }
-            true
-        }
 
         /** The first frame: the peer's key; false when it names none of ours. */
         internal fun named(body: ByteArray): Boolean {
@@ -77,7 +89,9 @@ object LanLink {
         }
 
         /** An open link may stay quiet for minutes between CREDITs: no read timeout from here on. */
-        internal fun keepOpen() { socket.soTimeout = 0 }
+        internal fun keepOpen() {
+            socket.soTimeout = 0
+        }
 
         internal fun input(): InputStream = socket.getInputStream()
     }
@@ -85,7 +99,12 @@ object LanLink {
     /** What [Relay] hears: a peer's tunnel opened, frames arrived, or the connection ended. */
     interface Listener {
         fun opened(conn: Conn)
-        fun frames(conn: Conn, bytes: ByteArray)
+
+        fun frames(
+            conn: Conn,
+            bytes: ByteArray,
+        )
+
         fun closed(conn: Conn)
     }
 
@@ -97,19 +116,26 @@ object LanLink {
     internal var log: (String) -> Unit = { Log.i(TAG, it) }
     internal var find: (ByteArray) -> Pair<String, ByteArray>? = LanKeys::find
 
-    fun start(ctx: Context, listener: Listener) {
+    fun start(
+        ctx: Context,
+        listener: Listener,
+    ) {
         val port = listen(listener, LanKeys.port()) ?: return
         announce(ctx, port)
     }
 
     /** The port the link listens on now; 0 before it listens. */
-    @Volatile var port = 0; private set
+    @Volatile var port = 0
+        private set
 
     /**
      * Takes connections on [wanted] (the kept port), else on a random one when that is taken; the port, or null when
      * there is no socket or one runs already.
      */
-    internal fun listen(listener: Listener, wanted: Int = 0): Int? {
+    internal fun listen(
+        listener: Listener,
+        wanted: Int = 0,
+    ): Int? {
         if (server != null) return null
         val s = open(wanted) ?: return null
         server = s
@@ -120,9 +146,18 @@ object LanLink {
 
     private fun open(wanted: Int): ServerSocket? {
         if (wanted > 0) {
-            try { return ServerSocket(wanted) } catch (e: IOException) { log("lan: port $wanted taken: ${e.message}") }
+            try {
+                return ServerSocket(wanted)
+            } catch (e: IOException) {
+                log("lan: port $wanted taken: ${e.message}")
+            }
         }
-        return try { ServerSocket(0) } catch (e: IOException) { log("lan: no server socket: ${e.message}"); null }
+        return try {
+            ServerSocket(0)
+        } catch (e: IOException) {
+            log("lan: no server socket: ${e.message}")
+            null
+        }
     }
 
     /** Ends the server; its open connections stay until they end. */
@@ -132,32 +167,72 @@ object LanLink {
         port = 0
     }
 
-    private fun announce(ctx: Context, port: Int) {
-        val info = NsdServiceInfo().apply {
-            serviceName = LanKeys.service()
-            serviceType = SERVICE_TYPE
-            setPort(port)
-        }
-        val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(i: NsdServiceInfo) { Log.i(TAG, "lan: announced on port $port") }
-            override fun onRegistrationFailed(i: NsdServiceInfo, code: Int) { Log.w(TAG, "lan: announcement failed: $code") }
-            override fun onServiceUnregistered(i: NsdServiceInfo) = Unit
-            override fun onUnregistrationFailed(i: NsdServiceInfo, code: Int) = Unit
-        }
+    private fun announce(
+        ctx: Context,
+        port: Int,
+    ) {
+        val info =
+            NsdServiceInfo().apply {
+                serviceName = LanKeys.service()
+                serviceType = SERVICE_TYPE
+                setPort(port)
+            }
+        val listener =
+            object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(i: NsdServiceInfo) {
+                    Log.i(TAG, "lan: announced on port $port")
+                }
+
+                override fun onRegistrationFailed(
+                    i: NsdServiceInfo,
+                    code: Int,
+                ) {
+                    Log.w(TAG, "lan: announcement failed: $code")
+                }
+
+                override fun onServiceUnregistered(i: NsdServiceInfo) = Unit
+
+                override fun onUnregistrationFailed(
+                    i: NsdServiceInfo,
+                    code: Int,
+                ) = Unit
+            }
         nsd = ctx.getSystemService(NsdManager::class.java)
         registration = listener
         nsd?.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
     }
 
-    private fun accept(s: ServerSocket, listener: Listener) {
+    private fun accept(
+        s: ServerSocket,
+        listener: Listener,
+    ) {
         while (!s.isClosed) {
-            val socket = try { s.accept() } catch (e: IOException) { if (!s.isClosed) log("lan: accept: ${e.message}"); continue }
-            Thread({ serve(Conn(socket.apply { tcpNoDelay = true; soTimeout = OPEN_MS }), listener) }, "lan-conn").apply { isDaemon = true }.start()
+            val socket =
+                try {
+                    s.accept()
+                } catch (e: IOException) {
+                    if (!s.isClosed) log("lan: accept: ${e.message}")
+                    continue
+                }
+            Thread({
+                serve(
+                    Conn(
+                        socket.apply {
+                            tcpNoDelay = true
+                            soTimeout = OPEN_MS
+                        },
+                    ),
+                    listener,
+                )
+            }, "lan-conn").apply { isDaemon = true }.start()
         }
     }
 
     /** Reads one connection to its end: KEY, the handshake, then frames. */
-    private fun serve(conn: Conn, listener: Listener) {
+    private fun serve(
+        conn: Conn,
+        listener: Listener,
+    ) {
         val reader = LanFrames.Reader()
         val buf = ByteArray(READ_BYTES)
         var opened = false
@@ -181,16 +256,39 @@ object LanLink {
     }
 
     /** One frame body: whether the tunnel is open after it, or null to end the connection. */
-    private fun handle(conn: Conn, body: ByteArray, opened: Boolean, listener: Listener): Boolean? {
+    private fun handle(
+        conn: Conn,
+        body: ByteArray,
+        opened: Boolean,
+        listener: Listener,
+    ): Boolean? {
         if (conn.peer == null) {
-            if (!conn.named(body)) { log("lan: a connection named no key of ours"); return null }
+            if (!conn.named(body)) {
+                log("lan: a connection named no key of ours")
+                return null
+            }
             return false
         }
         return when (val step = conn.step(body)) {
-            is Tunnel.Step.Send -> opened
-            Tunnel.Step.Opened -> { conn.keepOpen(); listener.opened(conn); true }
-            is Tunnel.Step.Frames -> { listener.frames(conn, step.bytes); opened }
-            is Tunnel.Step.Broken -> { log("lan: ${step.why}"); null }
+            is Tunnel.Step.Send -> {
+                opened
+            }
+
+            Tunnel.Step.Opened -> {
+                conn.keepOpen()
+                listener.opened(conn)
+                true
+            }
+
+            is Tunnel.Step.Frames -> {
+                listener.frames(conn, step.bytes)
+                opened
+            }
+
+            is Tunnel.Step.Broken -> {
+                log("lan: ${step.why}")
+                null
+            }
         }
     }
 }

@@ -16,12 +16,12 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import com.keremgok.hermessim.wire.Code
-import com.keremgok.hermessim.wire.HostWifi as HostWifiMsg
 import com.keremgok.hermessim.wire.SavedWifi
 import com.keremgok.hermessim.wire.WifiList
 import com.keremgok.hermessim.wire.WifiRule
 import com.keremgok.hermessim.wire.WifiSeen
 import org.json.JSONObject
+import com.keremgok.hermessim.wire.HostWifi as HostWifiMsg
 
 /**
  * The host's own Wi-Fi connection (not the hotspot), one rule on every phone (`HostWifi`, `WifiRule`, [WifiRuleCore]):
@@ -40,9 +40,9 @@ import org.json.JSONObject
  */
 object HostWifi {
     private const val TAG = "HermesSimHost"
-    private const val AWAY_MS = 120_000L          // Bluetooth gone this long = away (walking around the house isn't)
-    private const val SETUP_MS = 90_000L          // Wi-Fi kept on this long for a scan / join from the client
-    private const val REMOTE_CHECK_MS = 60_000L   // switched off over the internet: back on if the room is lost
+    private const val AWAY_MS = 120_000L // Bluetooth gone this long = away (walking around the house isn't)
+    private const val SETUP_MS = 90_000L // Wi-Fi kept on this long for a scan / join from the client
+    private const val REMOTE_CHECK_MS = 60_000L // switched off over the internet: back on if the room is lost
 
     private lateinit var app: Context
     private val main = Handler(Looper.getMainLooper())
@@ -54,48 +54,79 @@ object HostWifi {
     private var changed: () -> Unit = {}
 
     @Volatile private var lastNear = 0L
+
     /** Test rig (adb only, HostService WIFI op=client): true = treat the client as nearby, false = away (at once,
      *  no 2-minute wait), null = the real Bluetooth state. */
     @Volatile var clientOverride: Boolean? = null
+
     @Volatile private var setupUntil = 0L
+
     @Volatile private var reason = WifiRule.WIFI_RULE_UNSPECIFIED
-    @Volatile var connectedSsid = ""; private set
-    private var wasAway = true      // no "you just left" at start-up
+
+    @Volatile var connectedSsid = ""
+        private set
+    private var wasAway = true // no "you just left" at start-up
     private var wasNear = false
     private const val AWAY_ALARM = "client-away"
     private const val JOIN_ALARM = "wifi-join"
     private const val SETUP_ALARM = "wifi-setup"
+
     @Volatile private var saved: List<SavedWifi> = emptyList()
 
     private val prefs by lazy { app.getSharedPreferences("hostwifi", Context.MODE_PRIVATE) }
     val useWhenAway get() = prefs.getBoolean("use_when_away", false)
 
-    fun start(ctx: Context, near: () -> Boolean, inCall: () -> Boolean, paired: () -> Boolean, hotspotOn: () -> Boolean,
-              changed: () -> Unit) {
+    fun start(
+        ctx: Context,
+        near: () -> Boolean,
+        inCall: () -> Boolean,
+        paired: () -> Boolean,
+        hotspotOn: () -> Boolean,
+        changed: () -> Unit,
+    ) {
         app = ctx.applicationContext
-        this.near = near; this.inCall = inCall; this.paired = paired; this.hotspotOn = hotspotOn; this.changed = changed
+        this.near = near
+        this.inCall = inCall
+        this.paired = paired
+        this.hotspotOn = hotspotOn
+        this.changed = changed
         // Just started: away until the client shows up on Bluetooth (a host abroad keeps its Wi-Fi through a restart).
         lastNear = -AWAY_MS
         // Wi-Fi switched by someone else (Android bringing it back after the hotspot on phones that can't run both,
         // Wi-Fi Wake, Samsung's Auto Wi-Fi): the rule applies again at once, not at the next keep-alive
-        app.registerReceiver(object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                refresh()
-                val st = i.getIntExtra(WifiManager.EXTRA_WIFI_STATE, -1)
-                if (st == WifiManager.WIFI_STATE_ENABLED || st == WifiManager.WIFI_STATE_DISABLED) evaluate("Wi-Fi changed")
+        app.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    c: Context,
+                    i: Intent,
+                ) {
+                    refresh()
+                    val st = i.getIntExtra(WifiManager.EXTRA_WIFI_STATE, -1)
+                    if (st == WifiManager.WIFI_STATE_ENABLED || st == WifiManager.WIFI_STATE_DISABLED) evaluate("Wi-Fi changed")
+                }
+            },
+            IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION),
+        )
+        val cb =
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(n: Network) = refresh()
+
+                override fun onLost(n: Network) = refresh()
             }
-        }, IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION))
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(n: Network) = refresh()
-            override fun onLost(n: Network) = refresh()
-        }
         val cm = app.getSystemService(ConnectivityManager::class.java)
         cm.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), cb)
         // The host's internet moving between Wi-Fi and mobile data: the client shows it (Uplink).
-        cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(n: Network) { main.post { changed() } }
-            override fun onLost(n: Network) { main.post { changed() } }
-        })
+        cm.registerDefaultNetworkCallback(
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(n: Network) {
+                    main.post { changed() }
+                }
+
+                override fun onLost(n: Network) {
+                    main.post { changed() }
+                }
+            },
+        )
         exec.execute { saved = listSaved() }
         evaluate("start")
     }
@@ -111,12 +142,18 @@ object HostWifi {
         val (want, r) = WifiRuleCore.decide(paired(), inCall(), hotspotOn(), now < setupUntil, away, useWhenAway)
         applyRule(want, r, why)
         // Bluetooth just went: look again when "away" begins.
-        if (!isNear && !away) WakeAlarm.set(app, AWAY_ALARM, lastNear + AWAY_MS - now + 500) { evaluate("client away") }
-        else WakeAlarm.cancel(app, AWAY_ALARM)
+        if (!isNear && !away) {
+            WakeAlarm.set(app, AWAY_ALARM, lastNear + AWAY_MS - now + 500) { evaluate("client away") }
+        } else {
+            WakeAlarm.cancel(app, AWAY_ALARM)
+        }
     }
 
     /** Whether the client counts as away now; the moment "away" begins is "you just left" ([leftHost]). */
-    private fun trackAway(isNear: Boolean, now: Long): Boolean {
+    private fun trackAway(
+        isNear: Boolean,
+        now: Long,
+    ): Boolean {
         // Near until this moment: "away" counts from when that ended. Stamped only on checks while near, it counted from
         // the last keep-alive before (minutes apart while the host sleeps): Wi-Fi came on the instant Bluetooth went,
         // 19 of 29 times, and was switched back off seconds later (audit, 1 Nov 2026).
@@ -129,13 +166,25 @@ object HostWifi {
     }
 
     /** The rule's answer put into effect: the reason the client shows, the radio, and the join tries. */
-    private fun applyRule(want: Boolean?, r: WifiRule, why: String) {
-        if (r != reason) { reason = r; changed() }
+    private fun applyRule(
+        want: Boolean?,
+        r: WifiRule,
+        why: String,
+    ) {
+        if (r != reason) {
+            reason = r
+            changed()
+        }
         if (want != null && want != wifiOn()) {
             Log.i(TAG, "host Wi-Fi -> ${if (want) "on" else "off"} ($r, $why)")
             setRadio(want)
         }
-        if (want == true && WifiRuleCore.joins(r)) kickJoin() else { WakeAlarm.cancel(app, JOIN_ALARM); kicks = 0 }
+        if (want == true && WifiRuleCore.joins(r)) {
+            kickJoin()
+        } else {
+            WakeAlarm.cancel(app, JOIN_ALARM)
+            kicks = 0
+        }
     }
 
     /**
@@ -144,28 +193,53 @@ object HostWifi {
      * A finished scan makes Android's own network selection join a saved network.
      */
     private var kicks = 0
+
     private fun joinKick() {
-        if (!WifiRuleCore.joins(reason) || !wifiOn() || connectedSsid.isNotEmpty()) { kicks = 0; return }
+        if (!WifiRuleCore.joins(reason) || !wifiOn() || connectedSsid.isNotEmpty()) {
+            kicks = 0
+            return
+        }
         kicks++
         // Awake for the command and the scan it starts: Android joins a saved network when the results are in
         val w = awake("join", 20_000)
-        exec.execute { try { root("cmd wifi start-scan"); Thread.sleep(4000); refresh() } finally { w() } }
+        exec.execute {
+            try {
+                root("cmd wifi start-scan")
+                Thread.sleep(4000)
+                refresh()
+            } finally {
+                w()
+            }
+        }
         Log.i(TAG, "host Wi-Fi: not joined yet, scanning (try $kicks)")
         kickJoin()
     }
+
     /** Quick tries, then every 2 min. An armed try stays as it is: re-armed by every evaluation, the 2-minute one never
      *  came while the minutely keep-alive kept pushing it back. */
     private fun kickJoin() {
-        if (connectedSsid.isNotEmpty()) { kicks = 0; return }
+        if (connectedSsid.isNotEmpty()) {
+            kicks = 0
+            return
+        }
         if (WakeAlarm.pending(JOIN_ALARM)) return
-        WakeAlarm.set(app, JOIN_ALARM, when { kicks == 0 -> 5_000L; kicks < 6 -> 15_000L; else -> 120_000L }) { joinKick() }
+        WakeAlarm.set(
+            app,
+            JOIN_ALARM,
+            when {
+                kicks == 0 -> 5_000L
+                kicks < 6 -> 15_000L
+                else -> 120_000L
+            },
+        ) { joinKick() }
     }
 
     /** You just left (Bluetooth gone [AWAY_MS]): a hotspot nobody uses is pointless now and would keep the host off
      *  Wi-Fi (18 Oct: any unused hotspot). Only at that moment: one turned on later while away stays. */
     private fun leftHost() {
         if (!Hotspot.isOn(app)) return
-        Hotspot.freshClientCount { n ->                // unknown (query failed) counts as used
+        Hotspot.freshClientCount { n ->
+            // unknown (query failed) counts as used
             if (n != 0 || !Hotspot.isOn(app)) return@freshClientCount
             Log.i(TAG, "client left, hotspot unused: turning it off")
             Hotspot.set(app, false) { _, _ -> }
@@ -174,29 +248,44 @@ object HostWifi {
 
     /** The user's switch. Off from the internet while the host sits on Wi-Fi: if that cuts the host off (no working
      *  mobile data), it comes back on by itself, or nobody could ever reach the host again. */
-    fun setUseWhenAway(on: Boolean, remote: Boolean) {
+    fun setUseWhenAway(
+        on: Boolean,
+        remote: Boolean,
+    ) {
         prefs.edit().putBoolean("use_when_away", on).apply()
         Log.i(TAG, "host Wi-Fi: use when away = $on${if (remote) " (over the internet)" else ""}")
         evaluate("setting")
         changed()
-        if (!on && remote) main.postDelayed({
-            if (!useWhenAway && !RemoteLink.online && !near()) {
-                Log.w(TAG, "host Wi-Fi: no internet without Wi-Fi after the remote switch-off: turning it back on")
-                setUseWhenAway(true, remote = false)
-            }
-        }, REMOTE_CHECK_MS)
+        if (!on && remote) {
+            main.postDelayed({
+                if (!useWhenAway && !RemoteLink.online && !near()) {
+                    Log.w(TAG, "host Wi-Fi: no internet without Wi-Fi after the remote switch-off: turning it back on")
+                    setUseWhenAway(true, remote = false)
+                }
+            }, REMOTE_CHECK_MS)
+        }
     }
 
     /** For the rig's status line: what the default network is. */
     fun uplinkKind(): String {
         val cm = app.getSystemService(ConnectivityManager::class.java)
         val c = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return "none"
-        return when { c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"; c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"; else -> "other" }
+        return when {
+            c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+            else -> "other"
+        }
     }
 
-    fun status(): HostWifiMsg = HostWifiMsg.newBuilder()
-        .setUseWhenAway(useWhenAway).setOn(wifiOn()).setJoined(connectedSsid)
-        .addAllSaved(saved).setRule(reason).build()
+    fun status(): HostWifiMsg =
+        HostWifiMsg
+            .newBuilder()
+            .setUseWhenAway(useWhenAway)
+            .setOn(wifiOn())
+            .setJoined(connectedSsid)
+            .addAllSaved(saved)
+            .setRule(reason)
+            .build()
 
     private fun wifiOn() = app.getSystemService(WifiManager::class.java).isWifiEnabled
 
@@ -206,14 +295,15 @@ object HostWifi {
         if (!ok) exec.execute { root("cmd wifi set-wifi-enabled ${if (on) "enabled" else "disabled"}") }
     }
 
-    private fun refresh() = exec.execute {
-        val ssid = if (wifiOn()) joinedSsid().orEmpty() else ""
-        if (ssid != connectedSsid) {
-            connectedSsid = ssid
-            Log.i(TAG, "host Wi-Fi: ${if (ssid.isEmpty()) "not connected" else "connected to a saved network"}")
+    private fun refresh() =
+        exec.execute {
+            val ssid = if (wifiOn()) joinedSsid().orEmpty() else ""
+            if (ssid != connectedSsid) {
+                connectedSsid = ssid
+                Log.i(TAG, "host Wi-Fi: ${if (ssid.isEmpty()) "not connected" else "connected to a saved network"}")
+            }
+            main.post { changed() }
         }
-        main.post { changed() }
-    }
 
     // ------------------------------------------------------------------ client requests (Bluetooth only)
 
@@ -226,10 +316,19 @@ object HostWifi {
         val t0 = SystemClock.elapsedRealtime()
         holdForSetup()
         exec.execute {
-            if (!awaitRadio()) { main.post { done(null, Code.CODE_FAILED); w() }; return@execute }
+            if (!awaitRadio()) {
+                main.post {
+                    done(null, Code.CODE_FAILED)
+                    w()
+                }
+                return@execute
+            }
             val nets = seenNetworks(t0)
             Log.i(TAG, "host Wi-Fi scan: ${nets.size} networks in ${SystemClock.elapsedRealtime() - t0} ms")
-            main.post { done(WifiList.newBuilder().addAllNetworks(nets).build(), Code.CODE_OK); w() }
+            main.post {
+                done(WifiList.newBuilder().addAllNetworks(nets).build(), Code.CODE_OK)
+                w()
+            }
         }
     }
 
@@ -238,33 +337,64 @@ object HostWifi {
         root("cmd wifi start-scan")
         var list = scanResults()
         // Results come when the whole scan is over: a little longer for a phone that has none yet
-        for (i in 1..14) { if (list.isNotEmpty() && i > 3) break; Thread.sleep(500); list = scanResults() }
+        for (i in 1..14) {
+            if (list.isNotEmpty() && i > 3) break
+            Thread.sleep(500)
+            list = scanResults()
+        }
         if (list.isEmpty()) failed("scan_empty", since)
         val savedNames = saved.map { it.name }.toSet()
-        return list.filter { it.ssid.isNotEmpty() && !it.enterprise }
-            .groupBy { it.ssid }.map { (_, g) -> g.maxBy { it.rssi } }.sortedByDescending { it.rssi }.take(30)
-            .map { WifiSeen.newBuilder().setName(it.ssid).setSecure(it.secure).setLevel(level(it.rssi))
-                .setSaved(it.ssid in savedNames).build() }
+        return list
+            .filter { it.ssid.isNotEmpty() && !it.enterprise }
+            .groupBy { it.ssid }
+            .map { (_, g) -> g.maxBy { it.rssi } }
+            .sortedByDescending { it.rssi }
+            .take(30)
+            .map {
+                WifiSeen
+                    .newBuilder()
+                    .setName(it.ssid)
+                    .setSecure(it.secure)
+                    .setLevel(level(it.rssi))
+                    .setSaved(it.ssid in savedNames)
+                    .build()
+            }
     }
 
     /** Save a network and join it to prove the password; forgotten again if that fails. [done]: CODE_OK or why not. */
-    fun add(ssid: String, passphrase: String, done: (Code) -> Unit) {
-        if (ssid.isEmpty() || ssid.toByteArray().size > 32 || (passphrase.isNotEmpty() && passphrase.length !in 8..63))
+    fun add(
+        ssid: String,
+        passphrase: String,
+        done: (Code) -> Unit,
+    ) {
+        if (ssid.isEmpty() || ssid.toByteArray().size > 32 || (passphrase.isNotEmpty() && passphrase.length !in 8..63)) {
             return done(Code.CODE_BAD_VALUE)
+        }
         if (hotspotOn()) return done(Code.CODE_HOTSPOT_ON)
         val w = awake("add", 90_000)
         holdForSetup()
         exec.execute {
-            val r = runCatching { join(ssid, passphrase) }
-                .getOrElse { Log.w(TAG, "host Wi-Fi add failed: $it"); Code.CODE_WIFI_JOIN_FAILED }
+            val r =
+                runCatching { join(ssid, passphrase) }
+                    .getOrElse {
+                        Log.w(TAG, "host Wi-Fi add failed: $it")
+                        Code.CODE_WIFI_JOIN_FAILED
+                    }
             saved = listSaved()
             Log.i(TAG, "host Wi-Fi add: $r")
-            main.post { done(r); release(); w() }
+            main.post {
+                done(r)
+                release()
+                w()
+            }
         }
     }
 
     /** On [exec]: saves [ssid] and waits for the host to join it. */
-    private fun join(ssid: String, passphrase: String): Code {
+    private fun join(
+        ssid: String,
+        passphrase: String,
+    ): Code {
         if (!awaitRadio()) return Code.CODE_WIFI_JOIN_FAILED
         val seen = inScan(ssid)
         val sec = security(seen, passphrase)
@@ -279,12 +409,16 @@ object HostWifi {
      * The `cmd wifi connect-network` security type for a network as the scanner saw it. Not in the scan: still tried,
      * by the passphrase (a stuck scanner was seen on the Redmi, 18 Oct; or a hidden network).
      */
-    private fun security(seen: Seen?, passphrase: String): String = when {
-        seen == null -> if (passphrase.isEmpty()) "open" else "wpa2"
-        !seen.secure -> "open"
-        seen.sae && !seen.psk -> "wpa3"
-        else -> "wpa2"
-    }
+    private fun security(
+        seen: Seen?,
+        passphrase: String,
+    ): String =
+        when {
+            seen == null -> if (passphrase.isEmpty()) "open" else "wpa2"
+            !seen.secure -> "open"
+            seen.sae && !seen.psk -> "wpa3"
+            else -> "wpa2"
+        }
 
     /** [ssid] as the scanner sees it; scans once more (up to 5 s) when it is not in the last results. */
     private fun inScan(ssid: String): Seen? {
@@ -306,13 +440,20 @@ object HostWifi {
         return false
     }
 
-    fun forget(id: Int, done: () -> Unit) {
+    fun forget(
+        id: Int,
+        done: () -> Unit,
+    ) {
         val w = awake("forget", 30_000)
         exec.execute {
             root("cmd wifi forget-network $id")
             saved = listSaved()
             Log.i(TAG, "host Wi-Fi: forgot network $id")
-            main.post { changed(); done(); w() }
+            main.post {
+                changed()
+                done()
+                w()
+            }
         }
     }
 
@@ -320,21 +461,39 @@ object HostWifi {
      * The phone kept awake until the returned function is called, [maxMs] at the longest (a job that dies on the way
      * must not keep it awake for good). Taken on the caller's thread, before the job is handed to another one.
      */
-    private fun awake(what: String, maxMs: Long): () -> Unit {
-        val l = app.getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hermessim:wifi-$what")
-            .apply { setReferenceCounted(false); acquire(maxMs) }
+    private fun awake(
+        what: String,
+        maxMs: Long,
+    ): () -> Unit {
+        val l =
+            app
+                .getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hermessim:wifi-$what")
+                .apply {
+                    setReferenceCounted(false)
+                    acquire(maxMs)
+                }
         return { if (l.isHeld) l.release() }
     }
 
     /** A set-up step that did not work, with what the phone says about its Wi-Fi: in the log and as a report. */
-    private fun failed(what: String, since: Long) {
+    private fun failed(
+        what: String,
+        since: Long,
+    ) {
         val state = app.getSystemService(WifiManager::class.java).wifiState
         val ms = SystemClock.elapsedRealtime() - since
         val screenOn = app.getSystemService(PowerManager::class.java).isInteractive
         Log.w(TAG, "host Wi-Fi set-up: $what after $ms ms (Wi-Fi state $state, rule $reason, screen ${if (screenOn) "on" else "off"})")
-        Diag.event("host_wifi_failed", JSONObject().put("what", what).put("ms", ms).put("wifi_state", state)
-            .put("rule", reason.name).put("screen_on", screenOn))
+        Diag.event(
+            "host_wifi_failed",
+            JSONObject()
+                .put("what", what)
+                .put("ms", ms)
+                .put("wifi_state", state)
+                .put("rule", reason.name)
+                .put("screen_on", screenOn),
+        )
     }
 
     /** Wi-Fi on for a scan or a join; kept for [SETUP_MS] after a scan so picking a network doesn't restart the radio. */
@@ -345,13 +504,21 @@ object HostWifi {
         WakeAlarm.set(app, SETUP_ALARM, SETUP_MS + 500) { evaluate("setup over") }
         evaluate("setup")
     }
-    private fun release() { setupUntil = 0; WakeAlarm.cancel(app, SETUP_ALARM); evaluate("setup done") }
+
+    private fun release() {
+        setupUntil = 0
+        WakeAlarm.cancel(app, SETUP_ALARM)
+        evaluate("setup done")
+    }
 
     /** Wi-Fi on for the set-up, up to 10 s. Called with the phone kept awake. */
     private fun awaitRadio(): Boolean {
         val t0 = SystemClock.elapsedRealtime()
         for (i in 1..40) {
-            if (wifiOn()) { Thread.sleep(1500); return true }                                   // settle before scanning
+            if (wifiOn()) {
+                Thread.sleep(1500)
+                return true
+            } // settle before scanning
             if (i == 10) radioStuck()
             Thread.sleep(250)
         }
@@ -373,7 +540,11 @@ object HostWifi {
 
     // ------------------------------------------------------------------ cmd wifi parsing
 
-    private data class Seen(val ssid: String, val rssi: Int, val flags: String) {
+    private data class Seen(
+        val ssid: String,
+        val rssi: Int,
+        val flags: String,
+    ) {
         val psk get() = "PSK" in flags
         val sae get() = "SAE" in flags
         val enterprise get() = "EAP" in flags
@@ -384,18 +555,36 @@ object HostWifi {
     //   Samsung adds per-antenna RSSI: "-78(0:-80/1:-83)" (S20 FE, 18 Oct)
     private val scanLine = Regex("^\\s*([0-9a-f:]{17})\\s+(\\d+)\\s+(-?\\d+)\\S*\\s+(\\S+)\\s+(.*?)\\s*(\\[.*)$")
 
-    private fun scanResults(): List<Seen> = root("cmd wifi list-scan-results").lines().mapNotNull { l ->
-        scanLine.find(l)?.groupValues?.let { g -> Seen(g[5], g[3].toIntOrNull() ?: -100, g[6]) }
-    }
+    private fun scanResults(): List<Seen> =
+        root("cmd wifi list-scan-results").lines().mapNotNull { l ->
+            scanLine.find(l)?.groupValues?.let { g -> Seen(g[5], g[3].toIntOrNull() ?: -100, g[6]) }
+        }
 
     //   Network Id  SSID  Security type   (Samsung lists one id once per security type)
     private val netLine = Regex("^\\s*(\\d+)\\s+(.*?)\\s+(\\S+)$")
 
-    private fun listSaved(): List<SavedWifi> = root("cmd wifi list-networks").lines().drop(1).mapNotNull { l ->
-        netLine.find(l)?.groupValues?.let { g -> SavedWifi.newBuilder().setId(g[1].toInt()).setName(g[2]).build() }
-    }.distinctBy { it.id }
+    private fun listSaved(): List<SavedWifi> =
+        root("cmd wifi list-networks")
+            .lines()
+            .drop(1)
+            .mapNotNull { l ->
+                netLine.find(l)?.groupValues?.let { g ->
+                    SavedWifi
+                        .newBuilder()
+                        .setId(g[1].toInt())
+                        .setName(g[2])
+                        .build()
+                }
+            }.distinctBy { it.id }
 
-    private fun level(rssi: Int) = when { rssi >= -55 -> 4; rssi >= -66 -> 3; rssi >= -77 -> 2; rssi >= -88 -> 1; else -> 0 }
+    private fun level(rssi: Int) =
+        when {
+            rssi >= -55 -> 4
+            rssi >= -66 -> 3
+            rssi >= -77 -> 2
+            rssi >= -88 -> 1
+            else -> 0
+        }
 
     /** One root shell command's output (names and passwords go in through Root.q). */
     private fun root(cmd: String): String = Root.sh(cmd).out

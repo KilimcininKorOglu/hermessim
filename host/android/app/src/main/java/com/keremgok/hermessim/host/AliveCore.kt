@@ -21,7 +21,10 @@ object AliveCore {
     const val COLLAPSE_NAME = "notice-unreachable"
 
     /** The packet of the ready push: an unreachable notice stamped with the time of this request. */
-    fun packet(nowMs: Long): ByteArray = Packet.newBuilder()
-        .setEvent(Event.newBuilder().setNotice(Notice.newBuilder().setKind(NoticeKind.NOTICE_KIND_UNREACHABLE).setAtMs(nowMs)))
-        .build().toByteArray()
+    fun packet(nowMs: Long): ByteArray =
+        Packet
+            .newBuilder()
+            .setEvent(Event.newBuilder().setNotice(Notice.newBuilder().setKind(NoticeKind.NOTICE_KIND_UNREACHABLE).setAtMs(nowMs)))
+            .build()
+            .toByteArray()
 }

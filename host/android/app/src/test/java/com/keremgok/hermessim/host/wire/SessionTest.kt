@@ -16,8 +16,16 @@ import org.junit.Test
 class SessionTest {
     private class MemoryStore : EventStore {
         val values = HashMap<String, String>()
+
         override fun read(key: String) = values[key]
-        override fun write(key: String, value: String?) { if (value == null) values.remove(key) else values[key] = value }
+
+        override fun write(
+            key: String,
+            value: String?,
+        ) {
+            if (value == null) values.remove(key) else values[key] = value
+        }
+
         override fun keys(prefix: String) = values.keys.filter { it.startsWith(prefix) }
     }
 
@@ -30,7 +38,8 @@ class SessionTest {
     @Test
     fun aRequestAnsweredBeforeGetsTheSameReplyAndTheOldestReplyLeavesFirst() {
         val cache = ReplyCache(size = 2)
-        cache.keep(1, byteArrayOf(1)); cache.keep(2, byteArrayOf(2))
+        cache.keep(1, byteArrayOf(1))
+        cache.keep(2, byteArrayOf(2))
         assertArrayEquals(byteArrayOf(1), cache.find(1))
         cache.keep(3, byteArrayOf(3))
         assertNull(cache.find(1))
@@ -73,9 +82,32 @@ class SessionTest {
     @Test
     fun packetsBuiltFromTheirFieldsGiveTheVectorBytes() {
         val byName = Vectors.cases("packets").associate { it.getString("name") to it.getString("bytes") }
-        val dialLineZero = Packet.newBuilder().setRequest(Request.newBuilder().setId(5).setDial(Dial.newBuilder().setNumber("112").setLine(0))).build()
-        val wrongPin = Packet.newBuilder().setReply(Reply.newBuilder().setId(6).setCode(Code.CODE_WRONG_PIN).addArgs(2)).build()
-        val negative = Packet.newBuilder().setReply(Reply.newBuilder().setId(7).setCode(Code.CODE_FAILED).addArgs(-3)).build()
+        val dialLineZero =
+            Packet
+                .newBuilder()
+                .setRequest(
+                    Request.newBuilder().setId(5).setDial(Dial.newBuilder().setNumber("112").setLine(0)),
+                ).build()
+        val wrongPin =
+            Packet
+                .newBuilder()
+                .setReply(
+                    Reply
+                        .newBuilder()
+                        .setId(6)
+                        .setCode(Code.CODE_WRONG_PIN)
+                        .addArgs(2),
+                ).build()
+        val negative =
+            Packet
+                .newBuilder()
+                .setReply(
+                    Reply
+                        .newBuilder()
+                        .setId(7)
+                        .setCode(Code.CODE_FAILED)
+                        .addArgs(-3),
+                ).build()
         assertEquals(byName["dial on line 0"], dialLineZero.toByteArray().hex())
         assertEquals(byName["wrong PIN, two tries left"], wrongPin.toByteArray().hex())
         assertEquals(byName["a negative argument"], negative.toByteArray().hex())

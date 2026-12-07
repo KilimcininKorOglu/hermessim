@@ -16,19 +16,30 @@ object HostNameCore {
     sealed interface Step {
         /** The hotspot already carries the name, has none to carry, or the name cannot be an SSID. */
         data object None : Step
+
         /** A call is up: the hotspot is not started again until it ends. */
         data object WaitForCall : Step
-        data class Rename(val ssid: String) : Step
+
+        data class Rename(
+            val ssid: String,
+        ) : Step
     }
 
     /** What to do so the hotspot [hotspot] carries the Bluetooth name [btName]. */
-    fun step(btName: String, hotspot: HotspotInfo, inCall: Boolean): Step {
+    fun step(
+        btName: String,
+        hotspot: HotspotInfo,
+        inCall: Boolean,
+    ): Step {
         val name = btName.trim()
         return when {
             // Android 11 reads the settings as root a moment after start: until then the SSID is unknown
             !hotspot.available || hotspot.ssid.isEmpty() -> Step.None
+
             name.isEmpty() || name.toByteArray(Charsets.UTF_8).size > SSID_MAX_BYTES || name == hotspot.ssid -> Step.None
+
             inCall -> Step.WaitForCall
+
             else -> Step.Rename(name)
         }
     }
@@ -55,12 +66,17 @@ object HostName {
      */
     @Suppress("MissingPermission")
     fun current(ctx: Context): String? =
-        runCatching { ctx.getSystemService(BluetoothManager::class.java).adapter?.name }.getOrNull()?.trim()
+        runCatching { ctx.getSystemService(BluetoothManager::class.java).adapter?.name }
+            .getOrNull()
+            ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
     /** Sets the Bluetooth name; true once Android took it. The hotspot follows when Android reports the change. */
     @Suppress("MissingPermission")
-    fun set(ctx: Context, name: String): Boolean {
+    fun set(
+        ctx: Context,
+        name: String,
+    ): Boolean {
         val adapter = ctx.getSystemService(BluetoothManager::class.java).adapter ?: return false
         val ok = runCatching { adapter.setName(name) }.onFailure { Log.w(TAG, "Bluetooth name not set: $it") }.getOrDefault(false)
         Log.i(TAG, "Bluetooth name set to ${name.toByteArray().size} bytes -> $ok")
@@ -82,11 +98,24 @@ object HostName {
     }
 
     /** The SSID the hotspot takes now, or null: it has the name, or a call is up and the rename waits for its end. */
-    private fun ssidFor(app: Context, name: String, hotspot: HotspotInfo): String? =
+    private fun ssidFor(
+        app: Context,
+        name: String,
+        hotspot: HotspotInfo,
+    ): String? =
         when (val step = HostNameCore.step(name, hotspot, CallRegistry.anyCall())) {
-            HostNameCore.Step.None -> null
-            HostNameCore.Step.WaitForCall -> { waitForCall(app); null }
-            is HostNameCore.Step.Rename -> step.ssid.also { Log.i(TAG, "hotspot takes the host's name (${it.toByteArray().size} bytes)") }
+            HostNameCore.Step.None -> {
+                null
+            }
+
+            HostNameCore.Step.WaitForCall -> {
+                waitForCall(app)
+                null
+            }
+
+            is HostNameCore.Step.Rename -> {
+                step.ssid.also { Log.i(TAG, "hotspot takes the host's name (${it.toByteArray().size} bytes)") }
+            }
         }
 
     /** A call is up: look again every 20 s, and rename the hotspot once no call is left. */

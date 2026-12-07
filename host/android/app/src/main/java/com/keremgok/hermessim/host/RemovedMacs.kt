@@ -12,10 +12,11 @@ object RemovedMacsCore {
     private val ADDRESS = Regex("^[0-9A-F:]{17}$")
 
     /** The Bluetooth addresses of the stored Mac entries, each once; an entry without a valid address is skipped. */
-    fun addresses(stored: Collection<String>): List<String> = stored
-        .mapNotNull { entry -> entry.split('|', limit = 3).takeIf { it.size == 3 }?.get(1) }
-        .filter { ADDRESS.matches(it) }
-        .distinct()
+    fun addresses(stored: Collection<String>): List<String> =
+        stored
+            .mapNotNull { entry -> entry.split('|', limit = 3).takeIf { it.size == 3 }?.get(1) }
+            .filter { ADDRESS.matches(it) }
+            .distinct()
 }
 
 /** The one-time cleanup of the Macs an older host knew. */

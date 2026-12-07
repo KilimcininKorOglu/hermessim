@@ -18,30 +18,59 @@ object Bg {
     private val reported = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** A single background thread whose tasks never crash the process. */
-    fun single(name: String, daemon: Boolean = true): Executor {
+    fun single(
+        name: String,
+        daemon: Boolean = true,
+    ): Executor {
         val ex = Executors.newSingleThreadExecutor { Thread(it, name).apply { isDaemon = daemon } }
         return Executor { r -> ex.execute { guard(name) { r.run() } } }
     }
 
     /** A Handler for a HandlerThread with the same guarantee. */
-    fun handler(name: String, looper: Looper): Handler = object : Handler(looper) {
-        override fun dispatchMessage(msg: Message) { guard(name) { super.dispatchMessage(msg) } }
-    }
+    fun handler(
+        name: String,
+        looper: Looper,
+    ): Handler =
+        object : Handler(looper) {
+            override fun dispatchMessage(msg: Message) {
+                guard(name) { super.dispatchMessage(msg) }
+            }
+        }
 
     private val main = Handler(Looper.getMainLooper())
 
     /** Runs [task] on the main thread: now when called there, else as soon as the main thread is free. */
-    fun onMain(task: () -> Unit) { if (Looper.myLooper() == Looper.getMainLooper()) task() else main.post(task) }
-
-    inline fun guard(place: String, block: () -> Unit) {
-        try { block() } catch (t: Throwable) { failed(place, t) }
+    fun onMain(task: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) task() else main.post(task)
     }
 
-    fun failed(place: String, t: Throwable) {
+    inline fun guard(
+        place: String,
+        block: () -> Unit,
+    ) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            failed(place, t)
+        }
+    }
+
+    fun failed(
+        place: String,
+        t: Throwable,
+    ) {
         Log.e(TAG, "$place: ${Log.getStackTraceString(t).take(1500)}")
-        if (reported.add("$place:${t.javaClass.simpleName}")) runCatching {
-            Diag.event("background_error", org.json.JSONObject().put("what", place).put("error", t.javaClass.simpleName)
-                .put("trace", Scrub.text(Log.getStackTraceString(t).take(3000))))
+        if (reported.add("$place:${t.javaClass.simpleName}")) {
+            runCatching {
+                Diag.event(
+                    "background_error",
+                    org.json
+                        .JSONObject()
+                        .put("what", place)
+                        .put("error", t.javaClass.simpleName)
+                        .put("trace", Scrub.text(Log.getStackTraceString(t).take(3000))),
+                )
+            }
         }
     }
 }

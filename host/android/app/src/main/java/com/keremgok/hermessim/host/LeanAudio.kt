@@ -23,10 +23,13 @@ package com.keremgok.hermessim.host
 object LeanAudio {
     /** A frame's Opus bytes when lean. */
     const val FRAME = 20
+
     /** One write when lean: two frames, each with the stream's 2-byte mark and length and the packet's 2-byte tick. */
     const val WRITE = 2 * (2 + 2 + FRAME)
+
     /** How long a write waits for its second frame (one comes every 10 ms; a hold must not keep a frame back). */
     const val PAIR_WAIT_MS = 15L
+
     /** L2CAP's header (4 bytes) and SDU length (2) in front of every write. */
     const val L2CAP_HEADER = 6
 
@@ -39,9 +42,13 @@ object LeanAudio {
     @Volatile var always = false
 
     /** Why a Bluetooth audio channel is lean, for the log; null: it is not. [small]: [SmallPackets.small]. Pure. */
-    fun why(small: Boolean, always: Boolean = this.always): String? = when {
-        always -> "lean on every host (debug)"
-        small -> "this host's Bluetooth sends in small radio packets"
-        else -> null
-    }
+    fun why(
+        small: Boolean,
+        always: Boolean = this.always,
+    ): String? =
+        when {
+            always -> "lean on every host (debug)"
+            small -> "this host's Bluetooth sends in small radio packets"
+            else -> null
+        }
 }

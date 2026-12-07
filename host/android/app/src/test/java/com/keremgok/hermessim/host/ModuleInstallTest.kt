@@ -20,7 +20,11 @@ class ModuleInstallTest {
 
     private val quote: (String) -> String = { "'" + it.replace("'", "'\\''") + "'" }
 
-    private fun run(apk: File, moduleApk: File, restarted: File): Int {
+    private fun run(
+        apk: File,
+        moduleApk: File,
+        restarted: File,
+    ): Int {
         val command = UpdateCore.moduleInstall(apk.path, quote, moduleApk.path, "touch ${quote(restarted.path)}")
         return ProcessBuilder("sh", "-c", command).redirectErrorStream(true).start().waitFor()
     }

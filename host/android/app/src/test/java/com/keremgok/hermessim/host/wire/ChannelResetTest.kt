@@ -12,10 +12,18 @@ import org.junit.Test
 class ChannelResetTest {
     private val channel = Channel({ 1_000L }, { 41 }).apply { newLink() }
 
-    private val hello = Packet.newBuilder().setHello(Hello.newBuilder().setMinVersion(2).setMaxVersion(2)).build()
-        .let { FrameCodec.encode(Frame(Wire.DATA, it.toByteArray(), stream = Wire.URGENT)) }
-    private val request = Packet.newBuilder().setRequest(Request.newBuilder().setId(1)).build()
-        .let { FrameCodec.encode(Frame(Wire.DATA, it.toByteArray(), stream = Wire.NORMAL)) }
+    private val hello =
+        Packet
+            .newBuilder()
+            .setHello(Hello.newBuilder().setMinVersion(2).setMaxVersion(2))
+            .build()
+            .let { FrameCodec.encode(Frame(Wire.DATA, it.toByteArray(), stream = Wire.URGENT)) }
+    private val request =
+        Packet
+            .newBuilder()
+            .setRequest(Request.newBuilder().setId(1))
+            .build()
+            .let { FrameCodec.encode(Frame(Wire.DATA, it.toByteArray(), stream = Wire.NORMAL)) }
 
     /** 1 000 bytes of a message that is not whole yet. */
     private val filler = FrameCodec.encode(Frame(Wire.DATA, ByteArray(1_000), stream = Wire.NORMAL))
@@ -50,7 +58,7 @@ class ChannelResetTest {
         channel.reset(WireFault.BAD_PACKET)
         sentData()
         channel.feed(hello)
-        repeat(4) { channel.feed(filler) }                                // 4 000 bytes again, inside the first limit
+        repeat(4) { channel.feed(filler) } // 4 000 bytes again, inside the first limit
         channel.send(ByteArray(4_000), Wire.NORMAL)
         assertEquals(4_000, sentData())
     }

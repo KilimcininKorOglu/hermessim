@@ -11,15 +11,20 @@ import org.junit.Test
 class HotspotPauseTest {
     /** A host that offers it, with the switch on, the client on Bluetooth and the hotspot up unless said otherwise. */
     private fun core() = PauseCore().apply { setting = true }
-    private fun PauseCore.tick(bt: Boolean = true, up: Boolean = !paused, offered: Boolean = true) = step(offered, bt, up)
+
+    private fun PauseCore.tick(
+        bt: Boolean = true,
+        up: Boolean = !paused,
+        offered: Boolean = true,
+    ) = step(offered, bt, up)
 
     @Test fun pausedFromTheCallsAudioToItsEnd() {
         val c = core()
-        assertEquals(Action.NONE, c.tick())                       // no call: nothing
+        assertEquals(Action.NONE, c.tick()) // no call: nothing
         c.calls(relayed = true, live = true)
         assertEquals(Action.PAUSE, c.tick())
         assertTrue(c.paused)
-        assertEquals(Action.NONE, c.tick())                       // stays paused while the call goes on
+        assertEquals(Action.NONE, c.tick()) // stays paused while the call goes on
         c.calls(relayed = false, live = false)
         assertEquals(Action.RESUME, c.tick())
         assertFalse(c.paused)
@@ -28,16 +33,17 @@ class HotspotPauseTest {
 
     @Test fun aRingingCallOrOneTheHostAnsweredItselfNeverPauses() {
         val c = core()
-        c.calls(relayed = false, live = true)                     // ringing, or audio not relayed (Basic mode, host's own call)
+        c.calls(relayed = false, live = true) // ringing, or audio not relayed (Basic mode, host's own call)
         assertEquals(Action.NONE, c.tick())
     }
 
     @Test fun aHoldDoesntBringItBackAndASecondCallKeepsItPaused() {
         val c = core()
-        c.calls(relayed = true, live = true); assertEquals(Action.PAUSE, c.tick())
-        c.calls(relayed = false, live = true)                     // on hold: no audio, the call is still up
+        c.calls(relayed = true, live = true)
+        assertEquals(Action.PAUSE, c.tick())
+        c.calls(relayed = false, live = true) // on hold: no audio, the call is still up
         assertEquals(Action.NONE, c.tick())
-        c.calls(relayed = true, live = true)                      // back, or the waiting call taken
+        c.calls(relayed = true, live = true) // back, or the waiting call taken
         assertEquals(Action.NONE, c.tick())
         assertTrue(c.paused)
         c.calls(relayed = false, live = false)
@@ -64,29 +70,31 @@ class HotspotPauseTest {
         c.calls(relayed = true, live = true)
         assertEquals(Action.NONE, c.tick(up = false))
         c.calls(relayed = false, live = false)
-        assertEquals(Action.NONE, c.tick(up = false))             // no resume: we never paused it
+        assertEquals(Action.NONE, c.tick(up = false)) // no resume: we never paused it
     }
 
     @Test fun theCallMovingToTheInternetBringsItBackForTheRestOfTheCall() {
         val c = core()
-        c.calls(relayed = true, live = true); assertEquals(Action.PAUSE, c.tick())
-        assertEquals(Action.RESUME, c.tick(bt = false))           // Bluetooth faded: the hotspot may carry the call now
+        c.calls(relayed = true, live = true)
+        assertEquals(Action.PAUSE, c.tick())
+        assertEquals(Action.RESUME, c.tick(bt = false)) // Bluetooth faded: the hotspot may carry the call now
         assertTrue(c.held)
-        assertEquals(Action.NONE, c.tick(bt = true, up = true))   // Bluetooth back: no second pause in this call
+        assertEquals(Action.NONE, c.tick(bt = true, up = true)) // Bluetooth back: no second pause in this call
         c.calls(relayed = false, live = false)
         assertFalse(c.held)
-        c.calls(relayed = true, live = true)                      // the next call pauses again
+        c.calls(relayed = true, live = true) // the next call pauses again
         assertEquals(Action.PAUSE, c.tick())
     }
 
     @Test fun theUsersSwitchWinsForTheRestOfTheCall() {
         val c = core()
-        c.calls(relayed = true, live = true); assertEquals(Action.PAUSE, c.tick())
-        c.userSwitched()                                          // "Turn on now" (or the hotspot switch)
+        c.calls(relayed = true, live = true)
+        assertEquals(Action.PAUSE, c.tick())
+        c.userSwitched() // "Turn on now" (or the hotspot switch)
         assertFalse(c.paused)
-        assertEquals(Action.NONE, c.tick(up = true))              // not taken down again
+        assertEquals(Action.NONE, c.tick(up = true)) // not taken down again
         c.calls(relayed = false, live = false)
-        assertEquals(Action.NONE, c.tick(up = true))              // and nothing to resume
+        assertEquals(Action.NONE, c.tick(up = true)) // and nothing to resume
     }
 
     @Test fun turnedOnByHandDuringACallItStaysOn() {
@@ -99,7 +107,8 @@ class HotspotPauseTest {
 
     @Test fun turnedOffByHandWhilePausedItStaysOffAfterTheCall() {
         val c = core()
-        c.calls(relayed = true, live = true); assertEquals(Action.PAUSE, c.tick())
+        c.calls(relayed = true, live = true)
+        assertEquals(Action.PAUSE, c.tick())
         c.userSwitched()
         c.calls(relayed = false, live = false)
         assertEquals(Action.NONE, c.tick(up = false))
@@ -107,29 +116,32 @@ class HotspotPauseTest {
 
     @Test fun onFromElsewhereWhilePausedWins() {
         val c = core()
-        c.calls(relayed = true, live = true); assertEquals(Action.PAUSE, c.tick())
+        c.calls(relayed = true, live = true)
+        assertEquals(Action.PAUSE, c.tick())
         assertTrue(c.cameOnElsewhere())
         assertEquals(Action.NONE, c.tick(up = true))
-        assertFalse(c.cameOnElsewhere())                          // only while paused
+        assertFalse(c.cameOnElsewhere()) // only while paused
     }
 
     @Test fun switchingItOffMidPauseBringsTheHotspotBack() {
         val c = core()
-        c.calls(relayed = true, live = true); assertEquals(Action.PAUSE, c.tick())
+        c.calls(relayed = true, live = true)
+        assertEquals(Action.PAUSE, c.tick())
         c.setting = false
         assertEquals(Action.RESUME, c.tick())
-        assertFalse(c.held)                                       // the switch went off: not a transport hold
+        assertFalse(c.held) // the switch went off: not a transport hold
     }
 
     @Test fun switchedOnMidCallItPausesAtOnce() {
         val c = PauseCore()
-        c.calls(relayed = true, live = true); assertEquals(Action.NONE, c.tick())
+        c.calls(relayed = true, live = true)
+        assertEquals(Action.NONE, c.tick())
         c.setting = true
         assertEquals(Action.PAUSE, c.tick())
     }
 
     @Test fun aPauseRestoredAfterAHostRestartEndsWithNoCall() {
-        val c = core().apply { paused = true }                    // from prefs; the call didn't come back
+        val c = core().apply { paused = true } // from prefs; the call didn't come back
         c.calls(relayed = false, live = false)
         assertEquals(Action.RESUME, c.tick(up = false))
     }

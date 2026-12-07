@@ -14,7 +14,11 @@ class RootBtTest {
     @Test
     fun deviceWithoutBondIsDoneAndRemoveIsNotCalled() {
         var calls = 0
-        val done = RootBt.unbondDone(bonded = false) { calls++; false }
+        val done =
+            RootBt.unbondDone(bonded = false) {
+                calls++
+                false
+            }
         assertTrue(done)
         assertEquals(0, calls)
     }
@@ -22,7 +26,11 @@ class RootBtTest {
     @Test
     fun bondedDeviceIsDoneWhenTheRemovalSucceeds() {
         var calls = 0
-        val done = RootBt.unbondDone(bonded = true) { calls++; true }
+        val done =
+            RootBt.unbondDone(bonded = true) {
+                calls++
+                true
+            }
         assertTrue(done)
         assertEquals(1, calls)
     }
@@ -30,7 +38,11 @@ class RootBtTest {
     @Test
     fun bondedDeviceStaysUnfinishedWhenTheRemovalIsRefused() {
         var calls = 0
-        val done = RootBt.unbondDone(bonded = true) { calls++; false }
+        val done =
+            RootBt.unbondDone(bonded = true) {
+                calls++
+                false
+            }
         assertFalse(done)
         assertEquals(1, calls)
     }

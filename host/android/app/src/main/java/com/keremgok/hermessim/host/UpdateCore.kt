@@ -11,18 +11,23 @@ import com.keremgok.hermessim.wire.UpdatePhase
  */
 object UpdateCore {
     const val HOUR_MS = 3600_000L
-    private val NIGHT = 2..4                           // 02:00 to 04:59 host time
+    private val NIGHT = 2..4 // 02:00 to 04:59 host time
 
     enum class Next { DOWNLOAD, OFFER }
+
     enum class Install { INSTALL, DOWNLOAD_THEN_INSTALL, NONE }
 
     /** After a check found a newer version: download it, or only offer it. A verified download is always kept. */
-    fun afterCheck(auto: Boolean, downloaded: Boolean): Next = if (auto || downloaded) Next.DOWNLOAD else Next.OFFER
+    fun afterCheck(
+        auto: Boolean,
+        downloaded: Boolean,
+    ): Next = if (auto || downloaded) Next.DOWNLOAD else Next.OFFER
 
-    private val ON_INSTALL_NOW = mapOf(
-        UpdatePhase.UPDATE_PHASE_READY to Install.INSTALL,
-        UpdatePhase.UPDATE_PHASE_AVAILABLE to Install.DOWNLOAD_THEN_INSTALL,
-    )
+    private val ON_INSTALL_NOW =
+        mapOf(
+            UpdatePhase.UPDATE_PHASE_READY to Install.INSTALL,
+            UpdatePhase.UPDATE_PHASE_AVAILABLE to Install.DOWNLOAD_THEN_INSTALL,
+        )
 
     /** What "Update now" does in [state]. */
     fun installNow(state: UpdatePhase): Install = ON_INSTALL_NOW[state] ?: Install.NONE
@@ -39,8 +44,7 @@ object UpdateCore {
 
     /** Install by itself now: the setting is on, a verified update waits, it is night, not postponed, and a client was
      *  told at least an hour ago (so the user had time to say "Later"). */
-    fun nightInstall(n: Night): Boolean =
-        n.auto && n.ready && n.hour in NIGHT && n.nowMs >= n.deferredUntilMs && told(n)
+    fun nightInstall(n: Night): Boolean = n.auto && n.ready && n.hour in NIGHT && n.nowMs >= n.deferredUntilMs && told(n)
 
     private fun told(n: Night) = n.toldAtMs > 0 && n.nowMs - n.toldAtMs >= HOUR_MS
 
@@ -73,19 +77,31 @@ object UpdateCore {
      * failing to start: installing it again would only repeat that. Otherwise this app's build ([fresh]) replaces a
      * different one.
      */
-    fun daemonSwap(installed: String?, rolledBack: String, fresh: String): DaemonSwap = when {
-        installed == null -> DaemonSwap.UNREADABLE
-        rolledBack == fresh -> DaemonSwap.ROLLED_BACK
-        installed != fresh -> DaemonSwap.REPLACE
-        else -> DaemonSwap.KEEP
-    }
+    fun daemonSwap(
+        installed: String?,
+        rolledBack: String,
+        fresh: String,
+    ): DaemonSwap =
+        when {
+            installed == null -> DaemonSwap.UNREADABLE
+            rolledBack == fresh -> DaemonSwap.ROLLED_BACK
+            installed != fresh -> DaemonSwap.REPLACE
+            else -> DaemonSwap.KEEP
+        }
 
     const val DETAIL_MAX = 120
 
     /** The failed step's own text for the phone: one line, at most [DETAIL_MAX] characters; empty without a fault. */
-    fun faultDetail(fault: UpdateFault, detail: String): String {
+    fun faultDetail(
+        fault: UpdateFault,
+        detail: String,
+    ): String {
         if (fault == UpdateFault.UPDATE_FAULT_UNSPECIFIED) return ""
-        return detail.map { if (it.isISOControl()) ' ' else it }.joinToString("")
-            .replace(Regex(" {2,}"), " ").trim().take(DETAIL_MAX)
+        return detail
+            .map { if (it.isISOControl()) ' ' else it }
+            .joinToString("")
+            .replace(Regex(" {2,}"), " ")
+            .trim()
+            .take(DETAIL_MAX)
     }
 }

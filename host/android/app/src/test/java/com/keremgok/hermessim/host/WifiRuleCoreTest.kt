@@ -9,8 +9,12 @@ import org.junit.Test
 /** The host Wi-Fi rule of protocol/v2/wire.proto `WifiRule` and protocol/README.md "Local network". */
 class WifiRuleCoreTest {
     private fun rule(
-        paired: Boolean = true, inCall: Boolean = false, hotspot: Boolean = false, setup: Boolean = false,
-        away: Boolean = false, useWifi: Boolean = true,
+        paired: Boolean = true,
+        inCall: Boolean = false,
+        hotspot: Boolean = false,
+        setup: Boolean = false,
+        away: Boolean = false,
+        useWifi: Boolean = true,
     ) = WifiRuleCore.decide(paired, inCall, hotspot, setup, away, useWifi)
 
     @Test fun `with the switch on the host stays on Wi-Fi while the phone is near, for the local network`() {

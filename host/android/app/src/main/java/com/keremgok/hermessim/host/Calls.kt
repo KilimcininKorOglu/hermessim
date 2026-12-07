@@ -30,26 +30,35 @@ object CallCore {
     fun phase(telecomState: Int): CallPhase = phases[telecomState] ?: CallPhase.CALL_PHASE_DIALING
 
     /** Every call is over or being hung up: only Android's own tone for the call's end is still to come. Pure. */
-    fun noCallLeft(states: Collection<Int>): Boolean =
-        states.none { it != Call.STATE_DISCONNECTED && it != Call.STATE_DISCONNECTING }
+    fun noCallLeft(states: Collection<Int>): Boolean = states.none { it != Call.STATE_DISCONNECTED && it != Call.STATE_DISCONNECTING }
 
-    private val phases = mapOf(
-        Call.STATE_RINGING to CallPhase.CALL_PHASE_RINGING, Call.STATE_ACTIVE to CallPhase.CALL_PHASE_ACTIVE,
-        Call.STATE_HOLDING to CallPhase.CALL_PHASE_HELD,
-        Call.STATE_DISCONNECTED to CallPhase.CALL_PHASE_ENDED, Call.STATE_DISCONNECTING to CallPhase.CALL_PHASE_ENDED,
-    )
+    private val phases =
+        mapOf(
+            Call.STATE_RINGING to CallPhase.CALL_PHASE_RINGING,
+            Call.STATE_ACTIVE to CallPhase.CALL_PHASE_ACTIVE,
+            Call.STATE_HOLDING to CallPhase.CALL_PHASE_HELD,
+            Call.STATE_DISCONNECTED to CallPhase.CALL_PHASE_ENDED,
+            Call.STATE_DISCONNECTING to CallPhase.CALL_PHASE_ENDED,
+        )
 
-    private val ends = mapOf(
-        DisconnectCause.LOCAL to CallEnd.CALL_END_LOCAL, DisconnectCause.REMOTE to CallEnd.CALL_END_REMOTE,
-        DisconnectCause.REJECTED to CallEnd.CALL_END_REJECTED, DisconnectCause.MISSED to CallEnd.CALL_END_MISSED,
-        DisconnectCause.BUSY to CallEnd.CALL_END_BUSY, DisconnectCause.ERROR to CallEnd.CALL_END_FAILED,
-    )
+    private val ends =
+        mapOf(
+            DisconnectCause.LOCAL to CallEnd.CALL_END_LOCAL,
+            DisconnectCause.REMOTE to CallEnd.CALL_END_REMOTE,
+            DisconnectCause.REJECTED to CallEnd.CALL_END_REJECTED,
+            DisconnectCause.MISSED to CallEnd.CALL_END_MISSED,
+            DisconnectCause.BUSY to CallEnd.CALL_END_BUSY,
+            DisconnectCause.ERROR to CallEnd.CALL_END_FAILED,
+        )
 
     /** How a call ended, from Telecom's DisconnectCause code (null: none given). */
     fun end(disconnectCode: Int?): CallEnd = ends[disconnectCode] ?: CallEnd.CALL_END_UNSPECIFIED
 
     /** True when a peer must hear of [now]: the first state of a call, another phase, or the far end's ringing changed. */
-    fun changed(before: CallState?, now: CallState): Boolean =
+    fun changed(
+        before: CallState?,
+        now: CallState,
+    ): Boolean =
         before == null || before.phase != now.phase || before.farEndRings != now.farEndRings || before.farEndKnown != now.farEndKnown
 
     /** A client ref as the text the host keeps it under. */
@@ -74,14 +83,17 @@ object CallRegistry {
     private const val TAG = "HermesSimHost"
     private val ids = ConcurrentHashMap<Call, Long>()
     private val byId = ConcurrentHashMap<Long, Call>()
-    private val clientRefs = ConcurrentHashMap<Long, String>()      // call id -> the client's ref of the call (hex)
-    private val lastSent = ConcurrentHashMap<Long, CallState>()         // send changes only
+    private val clientRefs = ConcurrentHashMap<Long, String>() // call id -> the client's ref of the call (hex)
+    private val lastSent = ConcurrentHashMap<Long, CallState>() // send changes only
     private val clock = CallStateClock<CallPhase>(System::currentTimeMillis)
-    @Volatile private var pendingDial: Pair<String, Long>? = null     // client ref, when requested
-    private val owned: MutableSet<Long> = ConcurrentHashMap.newKeySet()     // call ids the phone dialled or answered
+
+    @Volatile private var pendingDial: Pair<String, Long>? = null // client ref, when requested
+    private val owned: MutableSet<Long> = ConcurrentHashMap.newKeySet() // call ids the phone dialled or answered
     private lateinit var app: Context
 
-    fun init(ctx: Context) { app = ctx.applicationContext }
+    fun init(ctx: Context) {
+        app = ctx.applicationContext
+    }
 
     /** A call id this host never used before, also across restarts: a peer may still hold calls of an earlier run. */
     @Synchronized private fun newId(): Long {
@@ -93,18 +105,27 @@ object CallRegistry {
     // Ownership outlives a host restart mid-call (keep-alive, update, crash): keyed by Telecom's creation time, which
     // the same call keeps, in a small prefs set pruned of anything older than a day.
     private val prefs get() = app.getSharedPreferences("calls", Context.MODE_PRIVATE)
+
     private fun key(call: Call) = "${call.details.creationTimeMillis}"
-    private fun own(call: Call, id: Long) {
+
+    private fun own(
+        call: Call,
+        id: Long,
+    ) {
         owned.add(id)
         val now = System.currentTimeMillis()
         val keep = prefs.getStringSet("owned", emptySet()).orEmpty().filter { now - (it.toLongOrNull() ?: 0) < 86_400_000L }
         prefs.edit().putStringSet("owned", (keep + key(call)).toSet()).apply()
     }
+
     /** The iPhone dialled or answered it (a conference: any of its calls). */
     private fun isOwned(call: Call): Boolean =
         ids[call] in owned || call.children.any { ids[it] in owned } || call.parent?.let { ids[it] in owned } == true
 
-    private fun disown(call: Call, id: Long) {
+    private fun disown(
+        call: Call,
+        id: Long,
+    ) {
         owned.remove(id)
         prefs.edit().putStringSet("owned", prefs.getStringSet("owned", emptySet()).orEmpty() - key(call)).apply()
     }
@@ -115,12 +136,13 @@ object CallRegistry {
         byId[id] = call
         val pd = pendingDial
         if (call.details.callDirection == Call.Details.DIRECTION_OUTGOING && pd != null &&
-            System.currentTimeMillis() - pd.second < 15_000) {
+            System.currentTimeMillis() - pd.second < 15_000
+        ) {
             clientRefs[id] = pd.first
             pendingDial = null
             own(call, id)
         } else if (key(call) in prefs.getStringSet("owned", emptySet()).orEmpty()) {
-            owned.add(id)                                   // the iPhone's call, from before this process started
+            owned.add(id) // the iPhone's call, from before this process started
             Log.i(TAG, "call $id: the phone's, from before a host restart")
         }
         changed(call)
@@ -138,8 +160,10 @@ object CallRegistry {
         if (byId.values.any { it.stateCompat == Call.STATE_HOLDING }) CallAudioCheck.held()
         if (relayed) {
             BasicSilence.set(app, false)
-            Daemon.callActive(Daemon.profile()?.sessionForSlot(maxOf(slotOf(audible), 0)) ?: (maxOf(slotOf(audible), 0) + 1),
-                connected = audible.stateCompat == Call.STATE_ACTIVE)
+            Daemon.callActive(
+                Daemon.profile()?.sessionForSlot(maxOf(slotOf(audible), 0)) ?: (maxOf(slotOf(audible), 0) + 1),
+                connected = audible.stateCompat == Call.STATE_ACTIVE,
+            )
         } else {
             Daemon.callIdle(quiet = noCallLeft())
             // A call without relayed audio (Basic mode, or one the iPhone didn't dial or answer): the host stays quiet.
@@ -165,8 +189,12 @@ object CallRegistry {
         alertingIds.remove(id)
         if (!dialingPhase()) RootCallState.stop()
         disown(call, id)
-        if (byId.values.none { it.stateCompat == Call.STATE_ACTIVE || it.stateCompat == Call.STATE_DIALING }) Daemon.callIdle(quiet = noCallLeft())
-        HotspotPause.calls(relayed = false, live = liveCalls())     // a call that's still relayed says so at its next change
+        if (byId.values.none { it.stateCompat == Call.STATE_ACTIVE || it.stateCompat == Call.STATE_DIALING }) {
+            Daemon.callIdle(
+                quiet = noCallLeft(),
+            )
+        }
+        HotspotPause.calls(relayed = false, live = liveCalls()) // a call that's still relayed says so at its next change
     }
 
     /**
@@ -193,20 +221,26 @@ object CallRegistry {
     // it (alerting_known) only on a firmware where an alert was seen before, and not after this dial's watcher failed;
     // otherwise it rings back from the start of dialing, as before 0.12.14.
     private val alertingIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
     @Volatile private var watchLost = false
     private const val SAMSUNG_ALERTING = "com.samsung.telecom.Call.EVENT_SET_ALERTING"
 
     private val dialingStates = setOf(Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_SELECT_PHONE_ACCOUNT)
+
     /** An outgoing call is on its way (or the client's Dial is, before Telecom adds the call). */
-    private fun dialingPhase() = byId.values.any { it.stateCompat in dialingStates } ||
-        pendingDial?.let { System.currentTimeMillis() - it.second < 15_000 } == true
+    private fun dialingPhase() =
+        byId.values.any { it.stateCompat in dialingStates } ||
+            pendingDial?.let { System.currentTimeMillis() - it.second < 15_000 } == true
 
     private fun alertingKnown(call: Call): Boolean =
         call.details.callDirection == Call.Details.DIRECTION_OUTGOING && isOwned(call) && !watchLost &&
             prefs.getString("alerting_seen", null) == Build.FINGERPRINT
 
     /** Main thread: the far end of [call] rings. */
-    private fun alerting(call: Call, how: String) {
+    private fun alerting(
+        call: Call,
+        how: String,
+    ) {
         val id = ids[call] ?: return
         if (call.stateCompat !in dialingStates || !alertingIds.add(id)) return
         Log.i(TAG, "call $id alerting ($how)")
@@ -214,20 +248,28 @@ object CallRegistry {
         send(call)
     }
 
-    fun connectionEvent(call: Call, event: String) { if (event == SAMSUNG_ALERTING) alerting(call, "Samsung event") }
+    fun connectionEvent(
+        call: Call,
+        event: String,
+    ) {
+        if (event == SAMSUNG_ALERTING) alerting(call, "Samsung event")
+    }
 
     private fun watchAlerting() {
         watchLost = false
         RootCallState.watch(app, onState = { slot, state ->
-            if (state == RootCallState.ALERTING) byId.values.filter {
-                it.details.callDirection == Call.Details.DIRECTION_OUTGOING && slotOf(it).let { s -> s == slot || s < 0 }
-            }.forEach { alerting(it, "precise call state") }
+            if (state == RootCallState.ALERTING) {
+                byId.values
+                    .filter {
+                        it.details.callDirection == Call.Details.DIRECTION_OUTGOING && slotOf(it).let { s -> s == slot || s < 0 }
+                    }.forEach { alerting(it, "precise call state") }
+            }
         }, onLost = { why ->
             val dialing = byId.values.filter { it.stateCompat in dialingStates }
             if (dialing.any(::alertingKnown)) {
                 Diag.event("alerting_watch_lost", org.json.JSONObject().put("what", why.take(60)), withLog = false)
             }
-            watchLost = true                                // the client rings back itself from now on
+            watchLost = true // the client rings back itself from now on
             dialing.forEach(::send)
         })
     }
@@ -239,30 +281,59 @@ object CallRegistry {
     fun snapshot(): List<CallState> = byId.values.map { event(it) }
 
     /** A peer's CallControl. CALL_VERB_END rejects a call that still rings and ends any other. */
-    fun control(id: Long, verb: CallVerb): Code {
+    fun control(
+        id: Long,
+        verb: CallVerb,
+    ): Code {
         val call = byId[id] ?: return Code.CODE_NO_SUCH_CALL
         Log.i(TAG, "client $verb on call $id")
         when (verb) {
-            CallVerb.CALL_VERB_ANSWER -> { own(call, id); call.answer(VideoProfile.STATE_AUDIO_ONLY) }
-            CallVerb.CALL_VERB_END -> if (call.stateCompat == Call.STATE_RINGING) call.reject(false, null) else call.disconnect()
-            CallVerb.CALL_VERB_HOLD -> call.hold()
-            CallVerb.CALL_VERB_RESUME -> call.unhold()
-            else -> return Code.CODE_BAD_VALUE
+            CallVerb.CALL_VERB_ANSWER -> {
+                own(call, id)
+                call.answer(VideoProfile.STATE_AUDIO_ONLY)
+            }
+
+            CallVerb.CALL_VERB_END -> {
+                if (call.stateCompat == Call.STATE_RINGING) call.reject(false, null) else call.disconnect()
+            }
+
+            CallVerb.CALL_VERB_HOLD -> {
+                call.hold()
+            }
+
+            CallVerb.CALL_VERB_RESUME -> {
+                call.unhold()
+            }
+
+            else -> {
+                return Code.CODE_BAD_VALUE
+            }
         }
         return Code.CODE_OK
     }
 
     /** A peer's SendTones: each digit as one key press on the call. */
-    fun tones(id: Long, digits: String): Code {
+    fun tones(
+        id: Long,
+        digits: String,
+    ): Code {
         val call = byId[id] ?: return Code.CODE_NO_SUCH_CALL
         if (!CallCore.validTones(digits)) return Code.CODE_BAD_VALUE
-        digits.forEach { call.playDtmfTone(it); call.stopDtmfTone() }
+        digits.forEach {
+            call.playDtmfTone(it)
+            call.stopDtmfTone()
+        }
         return Code.CODE_OK
     }
 
     /** A peer's Dial. [slot] below 0: the phone system's default line; [ref]: the client's ref of the call (hex). */
     @SuppressLint("MissingPermission") // CALL_PHONE / READ_PHONE_STATE granted by the Magisk module
-    fun dial(number: String, slot: Int, ref: String, test: Boolean): Code {
+    fun dial(
+        number: String,
+        slot: Int,
+        ref: String,
+        test: Boolean,
+    ): Code {
         if (number.isBlank()) return Code.CODE_BAD_VALUE
         if (dialingPhase()) return Code.CODE_BUSY
         val tm = app.getSystemService(TelecomManager::class.java)
@@ -288,9 +359,16 @@ object CallRegistry {
         return CallRuleStore.blocksCall(raw, d.handlePresentation != TelecomManager.PRESENTATION_ALLOWED || raw.isEmpty())
     }
 
-    private fun callIdOf(call: Call, id: Long?): Long = id ?: ids[call] ?: 0L
+    private fun callIdOf(
+        call: Call,
+        id: Long?,
+    ): Long = id ?: ids[call] ?: 0L
 
-    private fun event(call: Call, forceEnded: Boolean = false, id: Long? = null): CallState {
+    private fun event(
+        call: Call,
+        forceEnded: Boolean = false,
+        id: Long? = null,
+    ): CallState {
         val d = call.details
         val raw = d.handle?.schemeSpecificPart.orEmpty()
         val slot = slotOf(call)
@@ -298,16 +376,18 @@ object CallRegistry {
         val phase = if (forceEnded) CallPhase.CALL_PHASE_ENDED else CallCore.phase(call.stateCompat)
         val callId = callIdOf(call, id)
         val dialing = phase == CallPhase.CALL_PHASE_DIALING
-        val b = CallState.newBuilder()
-            .setCall(callId)
-            .setPhase(phase)
-            .setIncoming(d.callDirection == Call.Details.DIRECTION_INCOMING)
-            .setNumber(if (withheld) "" else raw)
-            .setNumberE164(if (withheld) "" else e164(raw, slot))
-            .setPhaseSinceMs(clock.since(callId.toString(), phase))
-            .setClientRef(CallCore.refBytes(clientRefs[callId].orEmpty()))
-            .setFarEndRings(dialing && callId in alertingIds)
-            .setFarEndKnown(dialing && alertingKnown(call))
+        val b =
+            CallState
+                .newBuilder()
+                .setCall(callId)
+                .setPhase(phase)
+                .setIncoming(d.callDirection == Call.Details.DIRECTION_INCOMING)
+                .setNumber(if (withheld) "" else raw)
+                .setNumberE164(if (withheld) "" else e164(raw, slot))
+                .setPhaseSinceMs(clock.since(callId.toString(), phase))
+                .setClientRef(CallCore.refBytes(clientRefs[callId].orEmpty()))
+                .setFarEndRings(dialing && callId in alertingIds)
+                .setFarEndKnown(dialing && alertingKnown(call))
         if (slot >= 0) b.line = slot
         if (phase == CallPhase.CALL_PHASE_ENDED) b.end = CallCore.end(d.disconnectCause?.code)
         return b.build()
@@ -322,7 +402,10 @@ object CallRegistry {
         }.getOrDefault(-1)
     }
 
-    private fun e164(raw: String, slot: Int): String = Sims.e164(app, raw, slot)
+    private fun e164(
+        raw: String,
+        slot: Int,
+    ): String = Sims.e164(app, raw, slot)
 
     @SuppressLint("MissingPermission")
     private fun accountForSlot(slot: Int): PhoneAccountHandle? {
@@ -349,6 +432,7 @@ val Call.stateCompat: Int get() = if (android.os.Build.VERSION.SDK_INT >= 31) de
 object BasicSilence {
     private const val TAG = "HermesSimHost"
     private const val KEY = "voice_volume"
+
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("basic_silence", Context.MODE_PRIVATE)
 
     /**
@@ -357,9 +441,15 @@ object BasicSilence {
      * the role, a call the client didn't dial or answer was taken on this phone by a person holding it (the role given
      * back, or changed by hand): muting its mic cut its owner off (Mi 11 Pro, 4 Nov 2026).
      */
-    fun wanted(clientsCall: Boolean, ourPhoneApp: Boolean) = clientsCall || ourPhoneApp
+    fun wanted(
+        clientsCall: Boolean,
+        ourPhoneApp: Boolean,
+    ) = clientsCall || ourPhoneApp
 
-    fun set(ctx: Context, on: Boolean) {
+    fun set(
+        ctx: Context,
+        on: Boolean,
+    ) {
         val am = ctx.getSystemService(android.media.AudioManager::class.java) ?: return
         val p = prefs(ctx)
         val saved = p.getInt(KEY, -1)
@@ -371,7 +461,11 @@ object BasicSilence {
                     return@runCatching
                 }
                 am.isMicrophoneMute = true
-                am.setStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL, am.getStreamMinVolume(android.media.AudioManager.STREAM_VOICE_CALL), 0)
+                am.setStreamVolume(
+                    android.media.AudioManager.STREAM_VOICE_CALL,
+                    am.getStreamMinVolume(android.media.AudioManager.STREAM_VOICE_CALL),
+                    0,
+                )
                 Log.i(TAG, "basic-mode call: host mic muted, call volume at minimum")
             } else if (!on && saved >= 0) {
                 am.isMicrophoneMute = false

@@ -13,5 +13,8 @@ class SilentInCallUi : InCallService()
 
 /** ACTION_DIAL (needed to qualify for the dialer role). A box has no screen to dial from. */
 class DialActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); finish() }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        finish()
+    }
 }

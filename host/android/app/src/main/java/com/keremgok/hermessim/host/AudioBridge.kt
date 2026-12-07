@@ -31,13 +31,17 @@ internal fun LocalSocket.closeNow() {
  * ([LeanAudio]).
  */
 @SuppressLint("MissingPermission")
-class AudioBridge(private val adapter: BluetoothAdapter, private val ble: BleLink) {
+class AudioBridge(
+    private val adapter: BluetoothAdapter,
+    private val ble: BleLink,
+) {
     companion object {
         private const val TAG = "HermesSimHost"
         private const val READ = 1024
     }
 
     private var server: BluetoothServerSocket? = null
+
     @Volatile private var acceptThread: Thread? = null
 
     fun start() {
@@ -50,22 +54,32 @@ class AudioBridge(private val adapter: BluetoothAdapter, private val ble: BleLin
     private fun acceptLoop() {
         var fails = 0
         while (acceptThread != null) {
-            if (!adapter.isEnabled) { Thread.sleep(2000); continue }   // radio off: wait quietly (BleLink rebuilds on STATE_ON)
-            if (!ble.allowed()) { Thread.sleep(2000); continue }       // no Bluetooth permission yet: self-repair grants it
-            val srv = try {
-                adapter.listenUsingL2capChannel()      // secure: needs the bonded, encrypted link
-            } catch (e: Exception) {
-                fails++
-                listenFailed(e, fails)
+            if (!adapter.isEnabled) {
+                Thread.sleep(2000)
                 continue
-            }
+            } // radio off: wait quietly (BleLink rebuilds on STATE_ON)
+            if (!ble.allowed()) {
+                Thread.sleep(2000)
+                continue
+            } // no Bluetooth permission yet: self-repair grants it
+            val srv =
+                try {
+                    adapter.listenUsingL2capChannel() // secure: needs the bonded, encrypted link
+                } catch (e: Exception) {
+                    fails++
+                    listenFailed(e, fails)
+                    continue
+                }
             fails = 0
             serve(srv)
         }
     }
 
     /** A controller without LE credit-based channels never succeeds: back off to a minute, report once. */
-    private fun listenFailed(e: Exception, fails: Int) {
+    private fun listenFailed(
+        e: Exception,
+        fails: Int,
+    ) {
         if (fails == 3) Diag.event("audio_channel_failed", org.json.JSONObject().put("what", e.javaClass.simpleName), withLog = false)
         if (fails <= 3 || fails % 30 == 0) Log.e(TAG, "L2CAP listen failed ($fails): $e")
         Thread.sleep(minOf(60_000L, 2_000L shl minOf(fails - 1, 5)))
@@ -78,7 +92,7 @@ class AudioBridge(private val adapter: BluetoothAdapter, private val ble: BleLin
         Log.i(TAG, "audio L2CAP listening psm=${srv.psm}")
         try {
             while (acceptThread != null) {
-                val sock = srv.accept()             // one phone audio connection at a time
+                val sock = srv.accept() // one phone audio connection at a time
                 Log.i(TAG, "audio L2CAP connected ${sock.remoteDevice?.address}")
                 bridge(sock)
                 Log.i(TAG, "audio L2CAP closed")
@@ -118,10 +132,21 @@ class AudioBridge(private val adapter: BluetoothAdapter, private val ble: BleLin
             // client got no caller audio for 15 s while its own audio still reached the host, 6 Nov 2026)
             if (now - stallLogged > 5000) {
                 stallLogged = now
-                Log.w(TAG, "audio to the phone: Bluetooth isn't taking it, dropping the oldest (${runCatching { CallAudioCheck.radio() }.getOrDefault("")})")
+                Log.w(
+                    TAG,
+                    "audio to the phone: Bluetooth isn't taking it, dropping the oldest (${runCatching {
+                        CallAudioCheck.radio()
+                    }.getOrDefault(
+                        "",
+                    )})",
+                )
             }
         }
-        val send = Thread({ pumpSend(l2cap, backlog, alive) }, "audio-send").apply { isDaemon = true; start() }
+        val send =
+            Thread({ pumpSend(l2cap, backlog, alive) }, "audio-send").apply {
+                isDaemon = true
+                start()
+            }
         try {
             pumpUp(l2cap, alive)
         } catch (_: Exception) {
@@ -139,7 +164,11 @@ class AudioBridge(private val adapter: BluetoothAdapter, private val ble: BleLin
     }
 
     /** backlog -> L2CAP: every packet waiting, up to the link's largest packet, in one write. */
-    private fun pumpSend(l2cap: BluetoothSocket, backlog: AudioBacklog, alive: AtomicBoolean) {
+    private fun pumpSend(
+        l2cap: BluetoothSocket,
+        backlog: AudioBacklog,
+        alive: AtomicBoolean,
+    ) {
         val out = l2cap.outputStream
         val most = AudioPacket.MAX + 2
         val maxTx = runCatching { l2cap.maxTransmitPacketSize }.getOrDefault(0).let { if (it in 64..4096) it else most }
@@ -150,14 +179,21 @@ class AudioBridge(private val adapter: BluetoothAdapter, private val ble: BleLin
                 if (n == 0) continue
                 val t0 = SystemClock.elapsedRealtime()
                 out.write(buf, 0, n)
-                backlog.wrote(frames, n, (SystemClock.elapsedRealtime() - t0).toInt(), t0)
+                backlog
+                    .wrote(frames, n, (SystemClock.elapsedRealtime() - t0).toInt(), t0)
                     ?.let { Log.i(TAG, "audio to the phone 5s: $it (max $maxTx B${if (backlog.lean) ", lean" else ""})") }
             }
-        } catch (_: Exception) {} finally { alive.set(false) }
+        } catch (_: Exception) {
+        } finally {
+            alive.set(false)
+        }
     }
 
     /** L2CAP -> router: the stream as it comes, each whole packet to the daemon. Bad bytes are skipped and counted. */
-    private fun pumpUp(l2cap: BluetoothSocket, alive: AtomicBoolean) {
+    private fun pumpUp(
+        l2cap: BluetoothSocket,
+        alive: AtomicBoolean,
+    ) {
         val din = l2cap.inputStream
         val buf = ByteArray(READ)
         var skipped = 0L

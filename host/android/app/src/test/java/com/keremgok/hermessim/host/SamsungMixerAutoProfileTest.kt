@@ -15,34 +15,54 @@ class SamsungMixerAutoProfileTest {
     /** Inventory lines ("numid\tname\ttype\tcount\trange|items") as hermessimd answers HAS for them. */
     private fun card(lines: List<String>): (String) -> String? {
         val byName = lines.map { it.split('\t') }.filter { it.size >= 4 }.associateBy { it[1] }
-        return { n -> byName[n]?.let { c -> "OK count=${c[3]}" + if (c[2] == "enum") " items=${c.getOrElse(4) { "" }}" else "" } ?: "ERR no such control" }
+        return { n ->
+            byName[n]?.let { c -> "OK count=${c[3]}" + if (c[2] == "enum") " items=${c.getOrElse(4) { "" }}" else "" }
+                ?: "ERR no such control"
+        }
     }
-    private val j7 = javaClass.getResource("/on7xelte-controls.txt")!!.readText().lines().filter { it.isNotBlank() }
+
+    private val j7 =
+        javaClass
+            .getResource("/on7xelte-controls.txt")!!
+            .readText()
+            .lines()
+            .filter { it.isNotBlank() }
+
     // /proc/asound/pcm on that phone: 00-00 i2s0-pri ... 00-07..10 eax0-3
     private val j7Pcms = mapOf("i2s0-pri" to 0, "i2s0-sec" to 1, "voice" to 2, "bluetooth" to 3, "eax0" to 7, "eax3" to 10)
 
-    private fun build(lines: List<String> = j7, pcms: Map<String, Int> = j7Pcms) =
-        SamsungMixerAutoProfile.build("on7xelte", card(lines), { pcms })
+    private fun build(
+        lines: List<String> = j7,
+        pcms: Map<String, Int> = j7Pcms,
+    ) = SamsungMixerAutoProfile.build("on7xelte", card(lines), { pcms })
 
     @Test fun buildsOnTheJ7Prime() {
         val (p, why) = build()
         assertTrue(why, p != null)
         val j = p!!.json
         assertEquals("exynos-audmixer", j.getString("router"))
-        assertFalse(j.optBoolean("experimental"))                   // proven on this phone, 2 Nov 2026
+        assertFalse(j.optBoolean("experimental")) // proven on this phone, 2 Nov 2026
         assertEquals(0, j.getJSONObject("capture").getInt("pcm"))
         assertEquals(10, j.getJSONObject("inject").getInt("pcm"))
         val c = j.getJSONObject("call_controls")
-        assertEquals(0, c.getInt("AudioMixer CH2 DOUT Select"))      // DMIX_OUT|AIF4IN|AIF3IN
-        assertEquals(2, c.getInt("AudioMixer CH1 DOUT Select"))      // DMIX_OUT|AIF4IN|RMIX_OUT
+        assertEquals(0, c.getInt("AudioMixer CH2 DOUT Select")) // DMIX_OUT|AIF4IN|AIF3IN
+        assertEquals(2, c.getInt("AudioMixer CH1 DOUT Select")) // DMIX_OUT|AIF4IN|RMIX_OUT
         assertEquals(1, c.getInt("AudioMixer RMIX1 En"))
         assertEquals(0, c.getInt("AudioMixer RMIX2 En"))
         assertEquals(0, c.getInt("AudioMixer CH2 Mixer En"))
         assertEquals(0, c.getInt("AudioMixer CH4 Mixer En"))
         assertEquals(1, c.getInt("AudioMixer CH1 Mixer En"))
         assertEquals(0, c.getInt("AudioMixer CH3 Rec En"))
-        for (out in listOf("EP EP On", "SPK SPK On", "HP HP On", "EP Mixer DACL Switch", "HPR Mixer DACR Switch")) assertEquals(out, 0, c.getInt(out))
-        assertFalse(c.has("AMP Enable Switch"))                      // no external amp on this model
+        for (out in listOf(
+            "EP EP On",
+            "SPK SPK On",
+            "HP HP On",
+            "EP Mixer DACL Switch",
+            "HPR Mixer DACR Switch",
+        )) {
+            assertEquals(out, 0, c.getInt(out))
+        }
+        assertFalse(c.has("AMP Enable Switch")) // no external amp on this model
         // Exactly what the daemon will be told: no Qualcomm defaults left over
         val lines = p.daemonSetLines()
         assertTrue(lines.contains("SET mute.tx -") && lines.contains("SET capture -") && lines.contains("SET inject.pcm 10"))
@@ -50,8 +70,24 @@ class SamsungMixerAutoProfileTest {
     }
 
     @Test fun optionNumbersComeFromTheCard() {
-        val swapped = j7.map { if ("\tAudioMixer CH1 DOUT Select\t" in it) it.replace("DMIX_OUT|AIF4IN|RMIX_OUT", "RMIX_OUT|DMIX_OUT|AIF4IN") else it }
-        assertEquals(0, build(swapped).first!!.json.getJSONObject("call_controls").getInt("AudioMixer CH1 DOUT Select"))
+        val swapped =
+            j7.map {
+                if ("\tAudioMixer CH1 DOUT Select\t" in
+                    it
+                ) {
+                    it.replace("DMIX_OUT|AIF4IN|RMIX_OUT", "RMIX_OUT|DMIX_OUT|AIF4IN")
+                } else {
+                    it
+                }
+            }
+        assertEquals(
+            0,
+            build(swapped)
+                .first!!
+                .json
+                .getJSONObject("call_controls")
+                .getInt("AudioMixer CH1 DOUT Select"),
+        )
     }
 
     @Test fun otherCardsAreLeftToTheOtherBuilders() {

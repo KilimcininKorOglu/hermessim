@@ -9,5 +9,8 @@ package com.keremgok.hermessim.host
  * HTTPS. Pure (RemoteRoomTest).
  */
 object RemoteRoom {
-    fun wanted(enabled: Boolean, phoneOnBluetooth: Boolean): Boolean = enabled && !phoneOnBluetooth
+    fun wanted(
+        enabled: Boolean,
+        phoneOnBluetooth: Boolean,
+    ): Boolean = enabled && !phoneOnBluetooth
 }

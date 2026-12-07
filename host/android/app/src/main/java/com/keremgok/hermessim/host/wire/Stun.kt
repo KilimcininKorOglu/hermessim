@@ -45,7 +45,13 @@ object Stun {
     private const val FAMILY_V6 = 2
 
     /** A decoded message; [integrityAt] is the offset of its MESSAGE-INTEGRITY attribute, -1 without one. */
-    class Message(val type: Int, val tid: ByteArray, val attrs: Map<Int, ByteArray>, val integrityAt: Int, val raw: ByteArray) {
+    class Message(
+        val type: Int,
+        val tid: ByteArray,
+        val attrs: Map<Int, ByteArray>,
+        val integrityAt: Int,
+        val raw: ByteArray,
+    ) {
         val method: Int get() = type and 0x3EEF
         val kind: Int get() = type and 0x0110
 
@@ -56,17 +62,29 @@ object Stun {
     }
 
     /** One attribute, ready to go in a message. */
-    class Attr(val type: Int, val value: ByteArray)
+    class Attr(
+        val type: Int,
+        val value: ByteArray,
+    )
 
     /** The message's bytes; with a [key], MESSAGE-INTEGRITY ends it. */
-    fun encode(type: Int, tid: ByteArray, attrs: List<Attr>, key: ByteArray? = null): ByteArray {
+    fun encode(
+        type: Int,
+        tid: ByteArray,
+        attrs: List<Attr>,
+        key: ByteArray? = null,
+    ): ByteArray {
         val body = attrs.fold(ByteArray(0)) { all, a -> all + attr(a) }
         if (key == null) return header(type, body.size, tid) + body
         val head = header(type, body.size + 4 + INTEGRITY_SIZE, tid)
         return head + body + attr(Attr(INTEGRITY, hmac(key, head + body)))
     }
 
-    fun decode(d: ByteArray, off: Int = 0, len: Int = d.size): Message? {
+    fun decode(
+        d: ByteArray,
+        off: Int = 0,
+        len: Int = d.size,
+    ): Message? {
         if (len < HEADER || (d[off].toInt() and 0xC0) != 0) return null
         val bb = ByteBuffer.wrap(d, off, len)
         val type = bb.short.toInt() and 0xffff
@@ -97,7 +115,10 @@ object Stun {
     }
 
     /** MESSAGE-INTEGRITY holds under [key]: HMAC-SHA1 over the message up to it, with the length ending after it. */
-    fun integrityOk(m: Message, key: ByteArray): Boolean {
+    fun integrityOk(
+        m: Message,
+        key: ByteArray,
+    ): Boolean {
         val at = m.integrityAt
         if (at < 0 || m.raw.size < at + 4 + INTEGRITY_SIZE) return false
         val head = m.raw.copyOf(at)
@@ -107,16 +128,23 @@ object Stun {
     }
 
     /** The long-term credential key: MD5(user:realm:password). */
-    fun longTermKey(user: String, realm: ByteArray, password: String): ByteArray =
-        MessageDigest.getInstance("MD5").digest("$user:${String(realm)}:$password".toByteArray())
+    fun longTermKey(
+        user: String,
+        realm: ByteArray,
+        password: String,
+    ): ByteArray = MessageDigest.getInstance("MD5").digest("$user:${String(realm)}:$password".toByteArray())
 
     /** An XOR address attribute's value; null for an unknown family or a short value. */
-    fun xorAddress(v: ByteArray, tid: ByteArray): InetSocketAddress? {
-        val size = when (v.getOrNull(1)?.toInt()) {
-            FAMILY_V4 -> 4
-            FAMILY_V6 -> 16
-            else -> return null
-        }
+    fun xorAddress(
+        v: ByteArray,
+        tid: ByteArray,
+    ): InetSocketAddress? {
+        val size =
+            when (v.getOrNull(1)?.toInt()) {
+                FAMILY_V4 -> 4
+                FAMILY_V6 -> 16
+                else -> return null
+            }
         if (v.size < 4 + size) return null
         val port = u16(v, 2) xor (MAGIC ushr 16)
         val mask = mask(tid)
@@ -124,31 +152,57 @@ object Stun {
         return InetSocketAddress(InetAddress.getByAddress(ip), port)
     }
 
-    fun xorValue(a: InetSocketAddress, tid: ByteArray): ByteArray {
+    fun xorValue(
+        a: InetSocketAddress,
+        tid: ByteArray,
+    ): ByteArray {
         val ip = a.address.address
         val mask = mask(tid)
-        return ByteBuffer.allocate(4 + ip.size).put(0).put((if (ip.size == 4) FAMILY_V4 else FAMILY_V6).toByte())
+        return ByteBuffer
+            .allocate(4 + ip.size)
+            .put(0)
+            .put((if (ip.size == 4) FAMILY_V4 else FAMILY_V6).toByte())
             .putShort((a.port xor (MAGIC ushr 16)).toShort())
-            .put(ByteArray(ip.size) { (ip[it].toInt() xor mask[it].toInt()).toByte() }).array()
+            .put(ByteArray(ip.size) { (ip[it].toInt() xor mask[it].toInt()).toByte() })
+            .array()
     }
 
     fun u32(v: Int): ByteArray = ByteBuffer.allocate(4).putInt(v).array()
 
     private fun mask(tid: ByteArray) = u32(MAGIC) + tid
 
-    private fun u16(d: ByteArray, at: Int) = ByteBuffer.wrap(d, at, 2).short.toInt() and 0xffff
+    private fun u16(
+        d: ByteArray,
+        at: Int,
+    ) = ByteBuffer.wrap(d, at, 2).short.toInt() and 0xffff
 
-    private fun header(type: Int, len: Int, tid: ByteArray): ByteArray {
+    private fun header(
+        type: Int,
+        len: Int,
+        tid: ByteArray,
+    ): ByteArray {
         val h = ByteArray(HEADER)
-        ByteBuffer.wrap(h).putShort(type.toShort()).putShort(len.toShort()).putInt(MAGIC)
+        ByteBuffer
+            .wrap(h)
+            .putShort(type.toShort())
+            .putShort(len.toShort())
+            .putInt(MAGIC)
         System.arraycopy(tid, 0, h, 8, tid.size)
         return h
     }
 
     private fun attr(a: Attr): ByteArray {
         val pad = (4 - a.value.size % 4) % 4
-        return ByteBuffer.allocate(4 + a.value.size + pad).putShort(a.type.toShort()).putShort(a.value.size.toShort()).put(a.value).array()
+        return ByteBuffer
+            .allocate(4 + a.value.size + pad)
+            .putShort(a.type.toShort())
+            .putShort(a.value.size.toShort())
+            .put(a.value)
+            .array()
     }
 
-    private fun hmac(key: ByteArray, data: ByteArray): ByteArray = Tunnel.mac("HmacSHA1", key, data)
+    private fun hmac(
+        key: ByteArray,
+        data: ByteArray,
+    ): ByteArray = Tunnel.mac("HmacSHA1", key, data)
 }

@@ -18,7 +18,11 @@ object LanFrames {
     /** [body] as one frame of the stream. */
     fun frame(body: ByteArray): ByteArray {
         require(body.isNotEmpty() && body.size <= MAX_BODY) { "a frame of ${body.size} bytes" }
-        return ByteBuffer.allocate(4 + body.size).putInt(body.size).put(body).array()
+        return ByteBuffer
+            .allocate(4 + body.size)
+            .putInt(body.size)
+            .put(body)
+            .array()
     }
 
     /** The first 8 bytes of sha256 of a peer's key: what its KEY frame names. */

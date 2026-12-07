@@ -16,9 +16,19 @@ import java.util.concurrent.atomic.AtomicLong
  */
 object CallAudioCheck {
     /** One call's bridge numbers (AudioBridge, any thread). */
-    data class Bridge(val sessions: Long, val framesIn: Long, val framesOut: Long, val writes: Long, val dropped: Long,
-                      val slowestMs: Long, val stalls: Long, val bytesOut: Long = 0, val blockedMs: Long = 0,
-                      val leanFromIn: Long = -1, val leanFromDropped: Long = 0) {
+    data class Bridge(
+        val sessions: Long,
+        val framesIn: Long,
+        val framesOut: Long,
+        val writes: Long,
+        val dropped: Long,
+        val slowestMs: Long,
+        val stalls: Long,
+        val bytesOut: Long = 0,
+        val blockedMs: Long = 0,
+        val leanFromIn: Long = -1,
+        val leanFromDropped: Long = 0,
+    ) {
         /**
          * What lean ([LeanAudio]) did, for a call's numbers: "no"; "from the start: 14 of 5598 dropped" (lean within the
          * channel's first [LEAN_AT_START] frames); or, when the host learned its link during the call, the frames
@@ -34,16 +44,28 @@ object CallAudioCheck {
         }
     }
 
-    private val sessions = AtomicLong(); private val framesIn = AtomicLong(); private val framesOut = AtomicLong()
-    private val writes = AtomicLong(); private val dropped = AtomicLong(); private val slowest = AtomicLong(); private val stalls = AtomicLong()
-    private val bytesOut = AtomicLong(); private val blockedMs = AtomicLong()
-    private val leanFromIn = AtomicLong(-1); private val leanFromDropped = AtomicLong()
+    private val sessions = AtomicLong()
+    private val framesIn = AtomicLong()
+    private val framesOut = AtomicLong()
+    private val writes = AtomicLong()
+    private val dropped = AtomicLong()
+    private val slowest = AtomicLong()
+    private val stalls = AtomicLong()
+    private val bytesOut = AtomicLong()
+    private val blockedMs = AtomicLong()
+    private val leanFromIn = AtomicLong(-1)
+    private val leanFromDropped = AtomicLong()
+
     @Volatile private var internet = false
+
     @Volatile private var held = false
+
     @Volatile private var hotspotAtStart = "off"
 
     /** The last relayed call's numbers ("what": "ok" or [judge]'s verdict) and when it ended (elapsedRealtime). */
-    @Volatile var last: JSONObject? = null; private set
+    @Volatile var last: JSONObject? = null
+        private set
+
     @Volatile private var lastAt = 0L
 
     /** What the radios were doing, for a stall's log line and a call's numbers (Daemon.start sets it; any thread). */
@@ -55,43 +77,88 @@ object CallAudioCheck {
 
     /** A write at least this slow is a stall: the link stopped taking audio. */
     const val STALL_MS = 1000L
+
     /** A write this slow waited for the link (a frame comes every 10 ms): its time counts as blocked. */
     const val BLOCKED_MS = 40L
+
     /** Lean within this many frames of a call's Bluetooth audio (half a second) is lean from the start. */
     const val LEAN_AT_START = 50L
 
     /** A call's audio starts (CALL_START: the daemon's totals restart too). */
     fun begin(hotspot: String) {
         listOf(sessions, framesIn, framesOut, writes, dropped, slowest, stalls, bytesOut, blockedMs).forEach { it.set(0) }
-        leanFromIn.set(-1); leanFromDropped.set(0)
-        internet = false; held = false; hotspotAtStart = hotspot
+        leanFromIn.set(-1)
+        leanFromDropped.set(0)
+        internet = false
+        held = false
+        hotspotAtStart = hotspot
     }
 
     /** The call's Bluetooth audio went lean now ([LeanAudio]); the first time counts. */
-    fun leanOn() { if (leanFromIn.compareAndSet(-1, framesIn.get())) leanFromDropped.set(dropped.get()) }
+    fun leanOn() {
+        if (leanFromIn.compareAndSet(-1, framesIn.get())) leanFromDropped.set(dropped.get())
+    }
 
-    fun bridgeUp() { sessions.incrementAndGet() }
-    fun frameIn() { framesIn.incrementAndGet() }
-    fun dropped() { dropped.incrementAndGet() }
+    fun bridgeUp() {
+        sessions.incrementAndGet()
+    }
+
+    fun frameIn() {
+        framesIn.incrementAndGet()
+    }
+
+    fun dropped() {
+        dropped.incrementAndGet()
+    }
+
     /** One write: its frames, its bytes (each frame with its 2-byte length), how long the socket took it. */
-    fun wrote(frames: Int, bytes: Int, ms: Long) {
-        framesOut.addAndGet(frames.toLong()); writes.incrementAndGet(); bytesOut.addAndGet(bytes.toLong())
+    fun wrote(
+        frames: Int,
+        bytes: Int,
+        ms: Long,
+    ) {
+        framesOut.addAndGet(frames.toLong())
+        writes.incrementAndGet()
+        bytesOut.addAndGet(bytes.toLong())
         if (ms >= BLOCKED_MS) blockedMs.addAndGet(ms)
         slowest.accumulateAndGet(ms, ::maxOf)
         if (ms >= STALL_MS) stalls.incrementAndGet()
     }
-    fun internetUsed() { internet = true }
-    /** A call was put on hold: the client sends nothing then, so its side isn't judged. */
-    fun held() { held = true }
 
-    fun bridge() = Bridge(sessions.get(), framesIn.get(), framesOut.get(), writes.get(), dropped.get(), slowest.get(), stalls.get(),
-        bytesOut.get(), blockedMs.get(), leanFromIn.get(), leanFromDropped.get())
+    fun internetUsed() {
+        internet = true
+    }
+
+    /** A call was put on hold: the client sends nothing then, so its side isn't judged. */
+    fun held() {
+        held = true
+    }
+
+    fun bridge() =
+        Bridge(
+            sessions.get(),
+            framesIn.get(),
+            framesOut.get(),
+            writes.get(),
+            dropped.get(),
+            slowest.get(),
+            stalls.get(),
+            bytesOut.get(),
+            blockedMs.get(),
+            leanFromIn.get(),
+            leanFromDropped.get(),
+        )
 
     /**
      * What went wrong, or null: "both", "to_phone" (caller audio lost on its way to the phone), "from_phone" (the
      * phone's audio missing in the call) or "stall". Pure (CallAudioCheckTest). [d]: the daemon's AUDIO? totals.
      */
-    fun judge(seconds: Long, d: Map<String, Long>, b: Bridge, held: Boolean): String? {
+    fun judge(
+        seconds: Long,
+        d: Map<String, Long>,
+        b: Bridge,
+        held: Boolean,
+    ): String? {
         if (seconds < 10) return null
         val down = lostToPhone(d, b, held)
         val up = missingFromPhone(d, held)
@@ -105,14 +172,21 @@ object CallAudioCheck {
     }
 
     /** Caller audio lost on its way to the phone: 3% of what was sent (from 500 frames), or a short capture. */
-    private fun lostToPhone(d: Map<String, Long>, b: Bridge, held: Boolean): Boolean {
+    private fun lostToPhone(
+        d: Map<String, Long>,
+        b: Bridge,
+        held: Boolean,
+    ): Boolean {
         val toClient = (d["sent"] ?: 0) - (d["noclient"] ?: 0)
         val lostDown = (d["txdrop"] ?: 0) + b.dropped
         return (toClient >= 500 && lostDown * 100 >= toClient * 3) || shortCapture(d, held)
     }
 
     /** The phone's audio missing in the call: concealed or starved frames are 5% of the live ones (from 500), no hold. */
-    private fun missingFromPhone(d: Map<String, Long>, held: Boolean): Boolean {
+    private fun missingFromPhone(
+        d: Map<String, Long>,
+        held: Boolean,
+    ): Boolean {
         val live = d["live"] ?: 0
         return !held && live >= 500 && ((d["plc"] ?: 0) + (d["starved"] ?: 0)) * 100 >= live * 5
     }
@@ -123,7 +197,10 @@ object CallAudioCheck {
      * of 100 frames a second, 10 Nov 2026). Not judged with a hold in the call (the voice path stops then), nor with
      * under 5 s of capture or a daemon from before these totals.
      */
-    private fun shortCapture(d: Map<String, Long>, held: Boolean): Boolean {
+    private fun shortCapture(
+        d: Map<String, Long>,
+        held: Boolean,
+    ): Boolean {
         val cap = d["cap"] ?: 0
         val capMs = d["capms"] ?: 0
         if (held || capMs < 5000) return false
@@ -148,21 +225,37 @@ object CallAudioCheck {
      * A call's numbers: [what] went wrong ("ok": nothing), from [d] (AUDIO?) and the bridge's [b]; [look] is what the
      * Bluetooth stack said right after the call ([RadioLook.look]; null when not asked: no audio went over Bluetooth).
      */
-    fun detail(what: String, seconds: Long, d: Map<String, Long>, b: Bridge, reply: String, look: RadioLook.Look? = null): JSONObject {
-        return JSONObject().put("what", what).put("seconds", seconds)
+    fun detail(
+        what: String,
+        seconds: Long,
+        d: Map<String, Long>,
+        b: Bridge,
+        reply: String,
+        look: RadioLook.Look? = null,
+    ): JSONObject =
+        JSONObject()
+            .put("what", what)
+            .put("seconds", seconds)
             .put("via", via(b.sessions > 0, internet))
-            .lossNumbers(d, b).writeNumbers(b)
+            .lossNumbers(d, b)
+            .writeNumbers(b)
             // The rate the call ran on, not the idle one asked back as it ended
-            .put("ble_interval_ms", LinkPriority.reportedInterval(BleLink.callIntervalMs, BleLink.lastIntervalMs)).put("fast_link", BleLink.fastAsk)
+            .put(
+                "ble_interval_ms",
+                LinkPriority.reportedInterval(BleLink.callIntervalMs, BleLink.lastIntervalMs),
+            ).put("fast_link", BleLink.fastAsk)
             .radio(look)
-            .put("hotspot", hotspotAtStart).put("radio", runCatching { radio() }.getOrDefault(""))
+            .put("hotspot", hotspotAtStart)
+            .put("radio", runCatching { radio() }.getOrDefault(""))
             .put("daemon", reply.removePrefix("OK ").take(340))
             .put("bridge", "in=${b.framesIn} out=${b.framesOut} writes=${b.writes} dropped=${b.dropped}")
             .packetNumbers(b)
-    }
 
     /** Caller audio lost on its way to the phone, the phone's audio missing, and what the voice path handed over. */
-    private fun JSONObject.lossNumbers(d: Map<String, Long>, b: Bridge): JSONObject {
+    private fun JSONObject.lossNumbers(
+        d: Map<String, Long>,
+        b: Bridge,
+    ): JSONObject {
         val toClient = ((d["sent"] ?: 0) - (d["noclient"] ?: 0)).coerceAtLeast(1)
         val live = (d["live"] ?: 0).coerceAtLeast(1)
         return put("to_phone_lost_pct", ((d["txdrop"] ?: 0) + b.dropped) * 100 / toClient)
@@ -178,25 +271,32 @@ object CallAudioCheck {
 
     /** What the bridge's writes to the phone took. */
     private fun JSONObject.writeNumbers(b: Bridge): JSONObject =
-        put("slowest_write_ms", b.slowestMs).put("stalls", b.stalls)
+        put("slowest_write_ms", b.slowestMs)
+            .put("stalls", b.stalls)
             .put("frames_per_write", if (b.writes > 0) "%.2f".format(java.util.Locale.ROOT, b.framesOut.toDouble() / b.writes) else "-")
-            .put("bridges", b.sessions).put("held", held)
+            .put("bridges", b.sessions)
+            .put("held", held)
 
     /** How big a frame went out, how long writes waited for the link, and whether the link is small-packet or lean. */
     private fun JSONObject.packetNumbers(b: Bridge): JSONObject =
         // How big a frame went out on average and how long writes waited for the link in all: a limit in bytes shows
         // in the first (quiet stretches would pass), one in packets doesn't (a Galaxy A13, 11 Nov 2026)
-        put("bytes_per_frame", if (b.framesOut > 0) b.bytesOut / b.framesOut else -1).put("blocked_ms", b.blockedMs)
+        put("bytes_per_frame", if (b.framesOut > 0) b.bytesOut / b.framesOut else -1)
+            .put("blocked_ms", b.blockedMs)
             // Whether the link sends in small radio packets, and what going lean for it did ([LeanAudio])
-            .put("link_small", SmallPackets.text()).put("lean", b.lean())
+            .put("link_small", SmallPackets.text())
+            .put("lean", b.lean())
 
     /**
      * The link's radio mode (sending/receiving), what was asked and heard about it, the scans sharing the radio, what the
      * chip did with the call's last seconds and what the link agreed on ([HciRing]).
      */
     private fun JSONObject.radio(look: RadioLook.Look?): JSONObject =
-        put("phy", LinkRadio.inUse).put("phy_log", LinkRadio.history()).put("bt_scans", look?.scans.orEmpty())
-            .put("hci", look?.hci.orEmpty()).put("hci_link", look?.link.orEmpty())
+        put("phy", LinkRadio.inUse)
+            .put("phy_log", LinkRadio.history())
+            .put("bt_scans", look?.scans.orEmpty())
+            .put("hci", look?.hci.orEmpty())
+            .put("hci_link", look?.link.orEmpty())
 
     /**
      * [detail] as words, not JSON: the report's scrubber blanks quoted strings, and a JSON line then read
@@ -204,27 +304,39 @@ object CallAudioCheck {
      */
     fun line(detail: JSONObject): String {
         val what = detail.optString("what")
-        return "call audio ${if (what == "ok") "ok" else "poor ($what)"}: " + detail.keys().asSequence()
-            .filter { it != "what" && it != "daemon" }
-            .joinToString(" ") { k -> detail.opt(k).toString().let { v -> if (' ' in v) "$k=[$v]" else "$k=$v" } }
+        return "call audio ${if (what == "ok") "ok" else "poor ($what)"}: " +
+            detail
+                .keys()
+                .asSequence()
+                .filter { it != "what" && it != "daemon" }
+                .joinToString(" ") { k -> detail.opt(k).toString().let { v -> if (' ' in v) "$k=[$v]" else "$k=$v" } }
     }
 
-    private fun via(bluetooth: Boolean, internet: Boolean): String = when {
-        bluetooth && internet -> "bluetooth+internet"
-        bluetooth -> "bluetooth"
-        internet -> "internet"
-        else -> "none"
-    }
+    private fun via(
+        bluetooth: Boolean,
+        internet: Boolean,
+    ): String =
+        when {
+            bluetooth && internet -> "bluetooth+internet"
+            bluetooth -> "bluetooth"
+            internet -> "internet"
+            else -> "none"
+        }
 
     /** Daemon executor, at the call's end: [reply] is AUDIO?, [seconds] since the call connected, [look] as in [detail]. */
-    fun check(reply: String, seconds: Long, look: RadioLook.Look? = null) {
+    fun check(
+        reply: String,
+        seconds: Long,
+        look: RadioLook.Look? = null,
+    ) {
         if (!VoiceGate.fullVoice) return
         val d = totals(reply)
-        if (d["live"] == null) return                                      // a daemon from before these totals
+        if (d["live"] == null) return // a daemon from before these totals
         val b = bridge()
         val what = judge(seconds, d, b, held)
         val detail = detail(what ?: "ok", seconds, d, b, reply, look)
-        last = detail; lastAt = android.os.SystemClock.elapsedRealtime()
+        last = detail
+        lastAt = android.os.SystemClock.elapsedRealtime()
         if (what == null) android.util.Log.i("HermesSimHost", line(detail)) else android.util.Log.w("HermesSimHost", line(detail))
         reports(what != null, seconds, b.leanFromIn >= 0, look?.sending?.late).forEach { r ->
             val sent = JSONObject(detail.toString()).apply { r.what?.let { put("what", it) } }
@@ -233,14 +345,24 @@ object CallAudioCheck {
     }
 
     /** A report the call's end sends to the server: [what] replaces the detail's own when set. */
-    data class Report(val name: String, val what: String? = null, val withLog: Boolean = false, val oncePerVersion: Boolean = false)
+    data class Report(
+        val name: String,
+        val what: String? = null,
+        val withLog: Boolean = false,
+        val oncePerVersion: Boolean = false,
+    )
 
     /**
      * The reports for a call's end. A poor call: call_audio_poor with the host log. A fine call of 10 s or more:
      * call_audio_lean when it went lean (whether lean works is only known from a fine call), and call_radio when the
      * chip's record was read ([late]): every late one, a baseline once per version.
      */
-    fun reports(poor: Boolean, seconds: Long, wentLean: Boolean, late: Boolean?): List<Report> {
+    fun reports(
+        poor: Boolean,
+        seconds: Long,
+        wentLean: Boolean,
+        late: Boolean?,
+    ): List<Report> {
         if (poor) return listOf(Report("call_audio_poor", withLog = true))
         if (seconds < 10) return emptyList()
         return listOfNotNull(

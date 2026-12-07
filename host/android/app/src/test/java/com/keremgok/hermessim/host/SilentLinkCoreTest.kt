@@ -6,7 +6,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SilentLinkCoreTest {
-
     @Test
     fun `the steps run only for a silent bonded phone outside the pairing window`() {
         assertEquals(true, SilentLinkCore.mayHelp(stillSilent = true, pairingOpen = false, bonded = true))

@@ -24,17 +24,30 @@ class RelayFramesTest {
     @Test fun `the host builds the vectors' join and push`() {
         val cases = Vectors.cases("relay").associateBy { it.getString("name") }
         val token = ByteArray(32) { it.toByte() }
-        assertEquals(cases.getValue("a host joins room slot 3").getString("bytes"),
-            RelayFrames.join(3, RelayFrames.ROLE_HOST, token).bytes().hex())
+        assertEquals(
+            cases.getValue("a host joins room slot 3").getString("bytes"),
+            RelayFrames.join(3, RelayFrames.ROLE_HOST, token).bytes().hex(),
+        )
         val push = RelayFrame.parse(hex(cases.getValue("a text push").getString("bytes")))!!.body
         val collapse = String(push, 36, push[35].toInt())
         val sealed = push.copyOfRange(36 + collapse.length, push.size)
-        assertEquals(cases.getValue("a text push").getString("bytes"),
-            RelayFrames.push(7, token, RelayFrames.PUSH_KINDS.getValue("sms"), collapse, sealed).bytes().hex())
+        assertEquals(
+            cases.getValue("a text push").getString("bytes"),
+            RelayFrames.push(7, token, RelayFrames.PUSH_KINDS.getValue("sms"), collapse, sealed).bytes().hex(),
+        )
     }
 
     @Test fun `a push result names its request and outcome`() {
-        val frame = RelayFrame.parse(hex(Vectors.cases("relay").first { it.getString("name") == "no phone registered for the push" }.getString("bytes")))!!
+        val frame =
+            RelayFrame.parse(
+                hex(
+                    Vectors
+                        .cases("relay")
+                        .first {
+                            it.getString("name") == "no phone registered for the push"
+                        }.getString("bytes"),
+                ),
+            )!!
         assertEquals(8, frame.code())
         assertEquals(1, frame.pushResult())
         assertEquals(-1, RelayFrame(RelayFrames.PEER, 0, byteArrayOf(1)).pushResult())

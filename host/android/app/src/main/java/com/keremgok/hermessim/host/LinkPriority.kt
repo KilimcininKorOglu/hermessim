@@ -9,6 +9,7 @@ package com.keremgok.hermessim.host
 object LinkPriority {
     /** BluetoothGatt.CONNECTION_PRIORITY_HIGH. */
     const val HIGH = 1
+
     /** BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER. */
     const val LOW_POWER = 2
 
@@ -21,13 +22,21 @@ object LinkPriority {
      * link; [accepted]: Android took the request on it; [madeRole]: a new one could be made after a refusal (or when
      * there was none).
      */
-    fun fastAsk(hadRole: Boolean, accepted: Boolean, madeRole: Boolean): String = when {
-        hadRole && accepted -> "asked"
-        !madeRole -> "no client role"
-        hadRole -> "client role replaced"
-        else -> "new client role"
-    }
+    fun fastAsk(
+        hadRole: Boolean,
+        accepted: Boolean,
+        madeRole: Boolean,
+    ): String =
+        when {
+            hadRole && accepted -> "asked"
+            !madeRole -> "no client role"
+            hadRole -> "client role replaced"
+            else -> "new client role"
+        }
 
     /** The interval a call's record shows: the one the call ran on when it is known, else the last one reported. */
-    fun reportedInterval(callMs: Double, lastMs: Double): Double = if (callMs > 0) callMs else lastMs
+    fun reportedInterval(
+        callMs: Double,
+        lastMs: Double,
+    ): Double = if (callMs > 0) callMs else lastMs
 }

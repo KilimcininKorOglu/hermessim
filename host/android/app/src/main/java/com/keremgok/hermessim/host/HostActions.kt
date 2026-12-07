@@ -19,11 +19,15 @@ object HostActionCore {
      * Null when the action may run. A call up refuses a reconnect and a restart; a hotspot report is taken during a
      * call too (HotspotWatch makes its step wait); an unknown action is a bad value.
      */
-    fun refusal(verb: HostVerb, inCall: Boolean): Code? = when (verb) {
-        HostVerb.HOST_VERB_HOTSPOT_NO_INTERNET -> null
-        HostVerb.HOST_VERB_REGISTER_AGAIN, HostVerb.HOST_VERB_RESTART -> if (inCall) Code.CODE_IN_CALL else null
-        else -> Code.CODE_BAD_VALUE
-    }
+    fun refusal(
+        verb: HostVerb,
+        inCall: Boolean,
+    ): Code? =
+        when (verb) {
+            HostVerb.HOST_VERB_HOTSPOT_NO_INTERNET -> null
+            HostVerb.HOST_VERB_REGISTER_AGAIN, HostVerb.HOST_VERB_RESTART -> if (inCall) Code.CODE_IN_CALL else null
+            else -> Code.CODE_BAD_VALUE
+        }
 }
 
 /**
@@ -35,7 +39,12 @@ object HostActions {
     private const val TAG = "HostActions"
     private const val REBOOT_DELAY_MS = 1_000L
 
-    fun run(ctx: Context, verb: HostVerb, main: Handler, answer: (Code) -> Unit) {
+    fun run(
+        ctx: Context,
+        verb: HostVerb,
+        main: Handler,
+        answer: (Code) -> Unit,
+    ) {
         val refusal = HostActionCore.refusal(verb, CallRegistry.anyCall())
         if (refusal != null) {
             Log.i(TAG, "$verb refused: $refusal")
@@ -56,8 +65,10 @@ object HostActions {
             val ok = reply?.startsWith("OK") == true
             Log.i(TAG, "network reconnect: ${reply ?: "no daemon"}${if (hotspotWasOn) " (hotspot comes back on)" else ""}")
             answer(if (ok) Code.CODE_OK else Code.CODE_FAILED)
-            if (ok && hotspotWasOn) HostActionCore.HOTSPOT_RETRY_MS.forEach { delay ->
-                main.postDelayed({ hotspotBack(ctx) }, delay)
+            if (ok && hotspotWasOn) {
+                HostActionCore.HOTSPOT_RETRY_MS.forEach { delay ->
+                    main.postDelayed({ hotspotBack(ctx) }, delay)
+                }
             }
         }
     }

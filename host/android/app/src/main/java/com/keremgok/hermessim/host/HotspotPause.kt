@@ -19,11 +19,16 @@ class PauseCore {
 
     var setting = false
     var paused = false
-    var inCall = false; private set
-    var held = false; private set
+    var inCall = false
+        private set
+    var held = false
+        private set
 
     /** Calls changed: [relayed] a call's audio goes to the client now; [live] any call is still up. */
-    fun calls(relayed: Boolean, live: Boolean) {
+    fun calls(
+        relayed: Boolean,
+        live: Boolean,
+    ) {
         inCall = relayed || (inCall && live)
         if (!inCall) held = false
     }
@@ -43,18 +48,37 @@ class PauseCore {
     }
 
     /** What to do now. [onBluetooth]: the client is on Bluetooth and the call's audio isn't on the internet path. */
-    fun step(offered: Boolean, onBluetooth: Boolean, hotspotUp: Boolean): Action {
+    fun step(
+        offered: Boolean,
+        onBluetooth: Boolean,
+        hotspotUp: Boolean,
+    ): Action {
         val want = wants(offered, onBluetooth)
         return when {
-            want && !paused && hotspotUp -> { paused = true; Action.PAUSE }
-            !want && paused -> resume(offered, onBluetooth)
-            else -> Action.NONE
+            want && !paused && hotspotUp -> {
+                paused = true
+                Action.PAUSE
+            }
+
+            !want && paused -> {
+                resume(offered, onBluetooth)
+            }
+
+            else -> {
+                Action.NONE
+            }
         }
     }
 
-    private fun wants(offered: Boolean, onBluetooth: Boolean): Boolean = setting && offered && inCall && onBluetooth && !held
+    private fun wants(
+        offered: Boolean,
+        onBluetooth: Boolean,
+    ): Boolean = setting && offered && inCall && onBluetooth && !held
 
-    private fun resume(offered: Boolean, onBluetooth: Boolean): Action {
+    private fun resume(
+        offered: Boolean,
+        onBluetooth: Boolean,
+    ): Action {
         // The call goes on but its audio left Bluetooth (or the client did): the hotspot may carry the call now
         if (setting && offered && inCall && !onBluetooth) held = true
         paused = false
@@ -82,8 +106,10 @@ object HotspotPause {
     private val core = PauseCore()
     private var bleNear: () -> Boolean = { false }
     private var changed: () -> Unit = {}
+
     /** A pause restored from before this process: calls take a moment to be re-added (InCallService rebinding). */
     private var graceUntil = 0L
+
     /** The "off once unused" countdown a pause interrupted (or one asked for meanwhile): re-armed once the hotspot is up again. */
     private var unusedAfterResume = 0
     private var resumeGen = 0
@@ -91,26 +117,38 @@ object HotspotPause {
     private val prefs get() = app.getSharedPreferences("hotspot_pause", Context.MODE_PRIVATE)
 
     /** Off right now for a call (Hotspot.paused_for_call). Any thread. */
-    @Volatile var paused = false; private set
+    @Volatile var paused = false
+        private set
 
     /** Any call up, relayed or not (CallRegistry): Hotspot's "off once unused" waits for its end. Any thread. */
-    @Volatile var callUp = false; private set
+    @Volatile var callUp = false
+        private set
 
     /** The user's choice (Hotspot.call_pause), whatever this host offers. */
     val setting: Boolean get() = ::app.isInitialized && core.setting
 
-    fun init(ctx: Context, bleNear: () -> Boolean, changed: () -> Unit) {
+    fun init(
+        ctx: Context,
+        bleNear: () -> Boolean,
+        changed: () -> Unit,
+    ) {
         app = ctx.applicationContext
-        this.bleNear = bleNear; this.changed = changed
+        this.bleNear = bleNear
+        this.changed = changed
         val p = prefs
         core.setting = p.getBoolean("on", false)
         if (!p.getBoolean("paused", false)) return
         if (p.getInt("boot", -1) != bootCount()) {
-            p.edit().putBoolean("paused", false).remove("unused_s").apply()      // a restart starts with the hotspot off anyway
+            p
+                .edit()
+                .putBoolean("paused", false)
+                .remove("unused_s")
+                .apply() // a restart starts with the hotspot off anyway
             Log.i(TAG, "hotspot call pause: dropped, the phone restarted since")
             return
         }
-        core.paused = true; paused = true
+        core.paused = true
+        paused = true
         unusedAfterResume = p.getInt("unused_s", 0)
         graceUntil = SystemClock.elapsedRealtime() + RESTORE_GRACE_MS
         Log.i(TAG, "hotspot call pause: still paused from before this host restart")
@@ -118,7 +156,10 @@ object HotspotPause {
     }
 
     /** CallRegistry, at every call change. */
-    fun calls(relayed: Boolean, live: Boolean) = Bg.onMain {
+    fun calls(
+        relayed: Boolean,
+        live: Boolean,
+    ) = Bg.onMain {
         callUp = live
         val was = core.inCall
         core.calls(relayed, live)
@@ -134,7 +175,8 @@ object HotspotPause {
         if (!::app.isInitialized) return
         val wasPaused = core.paused
         core.userSwitched()
-        resumeGen++; unusedAfterResume = 0
+        resumeGen++
+        unusedAfterResume = 0
         if (wasPaused) {
             setPaused(false)
             Log.i(TAG, "hotspot call pause: you turned the hotspot ${if (on) "on" else "off"}, it stays so for this call")
@@ -146,13 +188,17 @@ object HotspotPause {
     fun hotspotChanged(on: Boolean) {
         if (!::app.isInitialized || !on) return
         if (core.cameOnElsewhere()) {
-            setPaused(false); unusedAfterResume = 0
+            setPaused(false)
+            unusedAfterResume = 0
             Log.i(TAG, "hotspot call pause: the hotspot came on elsewhere, it stays on for this call")
             changed()
             return
         }
         val unused = unusedAfterResume
-        if (unused > 0) { unusedAfterResume = 0; Hotspot.offWhenUnused(app, unused) }      // only once it's really up
+        if (unused > 0) {
+            unusedAfterResume = 0
+            Hotspot.offWhenUnused(app, unused)
+        } // only once it's really up
     }
 
     /** Hotspot.offWhenUnused while paused: the countdown starts once the hotspot is back. */
@@ -175,7 +221,9 @@ object HotspotPause {
     /** The host is being given back: no resume after this. */
     fun forget() {
         if (!::app.isInitialized) return
-        core.paused = false; resumeGen++; unusedAfterResume = 0
+        core.paused = false
+        resumeGen++
+        unusedAfterResume = 0
         setPaused(false)
     }
 
@@ -183,10 +231,16 @@ object HotspotPause {
         if (!::app.isInitialized) return
         val offered = Hotspot.callPauseOffered(app)
         val onBluetooth = bleNear() && !AudioRouter.overInternet
-        if (core.paused && !core.inCall && SystemClock.elapsedRealtime() < graceUntil) return    // the restored call isn't back yet
+        if (core.paused && !core.inCall && SystemClock.elapsedRealtime() < graceUntil) return // the restored call isn't back yet
         when (core.step(offered, onBluetooth, Hotspot.upOrStarting(app))) {
-            PauseCore.Action.PAUSE -> pause(why)
-            PauseCore.Action.RESUME -> resume(why, onBluetooth)
+            PauseCore.Action.PAUSE -> {
+                pause(why)
+            }
+
+            PauseCore.Action.RESUME -> {
+                resume(why, onBluetooth)
+            }
+
             PauseCore.Action.NONE -> {}
         }
     }
@@ -199,12 +253,17 @@ object HotspotPause {
         Hotspot.set(app, false) { ok, detail ->
             if (ok || !Hotspot.isOn(app) || !paused) return@set
             Log.w(TAG, "hotspot call pause: the hotspot didn't stop ($detail), left on")
-            core.cameOnElsewhere(); setPaused(false); changed()
+            core.cameOnElsewhere()
+            setPaused(false)
+            changed()
         }
         changed()
     }
 
-    private fun resume(why: String, onBluetooth: Boolean) {
+    private fun resume(
+        why: String,
+        onBluetooth: Boolean,
+    ) {
         setPaused(false)
         DataUsage.continueSession()
         Log.i(TAG, "hotspot back on after the call pause ($why${if (core.held && !onBluetooth) ": the call left Bluetooth" else ""})")
@@ -213,7 +272,10 @@ object HotspotPause {
     }
 
     /** Start it again; a start that fails is tried twice more, unless anything changed meanwhile. */
-    private fun start(gen: Int, attempt: Int) {
+    private fun start(
+        gen: Int,
+        attempt: Int,
+    ) {
         Hotspot.set(app, true) { ok, detail ->
             if (ok || gen != resumeGen || paused) return@set
             if (attempt >= 3) {
@@ -234,5 +296,10 @@ object HotspotPause {
     }
 
     private fun bootCount(): Int =
-        runCatching { android.provider.Settings.Global.getInt(app.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }.getOrDefault(-1)
+        runCatching {
+            android.provider.Settings.Global.getInt(
+                app.contentResolver,
+                android.provider.Settings.Global.BOOT_COUNT,
+            )
+        }.getOrDefault(-1)
 }

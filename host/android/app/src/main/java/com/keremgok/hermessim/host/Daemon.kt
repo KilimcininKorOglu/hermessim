@@ -22,18 +22,24 @@ object Daemon {
     private const val TAG = "HermesSimHost"
     private val exec = Bg.single("daemon-client", daemon = false)
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
     // A daemon stuck in one command (it joins audio threads at CALL_END: up to ~10 s) must not hold every later
     // command forever: the read gives up, the request reconnects (CALL_START is re-sent if a call is on).
     private const val READ_TIMEOUT_MS = 20_000
     private var sock: LocalSocket? = null
     private var reader: BufferedReader? = null
     private var out: OutputStream? = null
-    @Volatile private var profile: Profile? = null          // read from the call and setup threads too
+
+    @Volatile private var profile: Profile? = null
+
+        // read from the call and setup threads too
     @Volatile private var activeSession = 0
-    @Volatile private var chargeLimit = 0          // re-sent on reconnect (sysfs resets on reboot only, but cheap)
+
+    @Volatile private var chargeLimit = 0 // re-sent on reconnect (sysfs resets on reboot only, but cheap)
 
     @Volatile private var started = false
     private lateinit var appCtx: Context
+
     /** [start] ran (the host service is up): only then does a failed probe mean the daemon is down. */
     fun isStarted() = started
 
@@ -50,36 +56,53 @@ object Daemon {
     /** What the phone's radios are doing, in a few words: Bluetooth shares its antenna and its chip with them. */
     private fun radios(c: Context): String {
         val wifi = runCatching { c.getSystemService(android.net.wifi.WifiManager::class.java).isWifiEnabled }.getOrNull()
-        val phoneState = c.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        val net = if (!phoneState) null
-            else runCatching { c.getSystemService(android.telephony.TelephonyManager::class.java).voiceNetworkType }.getOrNull()
+        val phoneState =
+            c.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val net =
+            if (!phoneState) {
+                null
+            } else {
+                runCatching { c.getSystemService(android.telephony.TelephonyManager::class.java).voiceNetworkType }.getOrNull()
+            }
         return "wifi=${wifi?.let { if (it) "on" else "off" } ?: "?"} hotspot=${if (Hotspot.isOn(c)) "on" else "off"} " +
             "voice=${voiceGeneration(net)} ble=${BleLink.lastIntervalMs}ms"
     }
 
     /** A TelephonyManager network type as a short word ("?": unreadable). */
-    private fun voiceGeneration(net: Int?): String = when (net) {
-        null -> "?"
-        android.telephony.TelephonyManager.NETWORK_TYPE_GSM, android.telephony.TelephonyManager.NETWORK_TYPE_GPRS,
-        android.telephony.TelephonyManager.NETWORK_TYPE_EDGE -> "2g"
-        android.telephony.TelephonyManager.NETWORK_TYPE_UMTS, android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA,
-        android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA, android.telephony.TelephonyManager.NETWORK_TYPE_HSPA,
-        android.telephony.TelephonyManager.NETWORK_TYPE_HSPAP -> "3g"
-        android.telephony.TelephonyManager.NETWORK_TYPE_LTE -> "lte"
-        android.telephony.TelephonyManager.NETWORK_TYPE_NR -> "nr"
-        android.telephony.TelephonyManager.NETWORK_TYPE_IWLAN -> "wifi-calling"
-        else -> "type$net"
-    }
+    private fun voiceGeneration(net: Int?): String =
+        when (net) {
+            null -> "?"
+
+            android.telephony.TelephonyManager.NETWORK_TYPE_GSM, android.telephony.TelephonyManager.NETWORK_TYPE_GPRS,
+            android.telephony.TelephonyManager.NETWORK_TYPE_EDGE,
+            -> "2g"
+
+            android.telephony.TelephonyManager.NETWORK_TYPE_UMTS, android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA,
+            android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA, android.telephony.TelephonyManager.NETWORK_TYPE_HSPA,
+            android.telephony.TelephonyManager.NETWORK_TYPE_HSPAP,
+            -> "3g"
+
+            android.telephony.TelephonyManager.NETWORK_TYPE_LTE -> "lte"
+
+            android.telephony.TelephonyManager.NETWORK_TYPE_NR -> "nr"
+
+            android.telephony.TelephonyManager.NETWORK_TYPE_IWLAN -> "wifi-calling"
+
+            else -> "type$net"
+        }
 
     /** A call is ACTIVE (or still DIALING: [connected] false) on this voice session (1 or 2). Idempotent. */
-    fun callActive(session: Int, connected: Boolean = true) = exec.execute {
-        if (profile == null) return@execute                              // Basic mode: no audio routes to apply
+    fun callActive(
+        session: Int,
+        connected: Boolean = true,
+    ) = exec.execute {
+        if (profile == null) return@execute // Basic mode: no audio routes to apply
         // The audio check counts from the answer: a call that only ever dialled has no caller to hear, and was
         // reported as a failed call (audit, 20 Oct 2026)
         if (connected && connectedSince == 0L) connectedSince = android.os.SystemClock.elapsedRealtime()
         if (activeSession == session) return@execute
         activeSession = session
-        afterCall.over()                         // the daemon takes the held outputs over for this call
+        afterCall.over() // the daemon takes the held outputs over for this call
         CallAudioCheck.begin(hotspotState())
         halParam(true)
         callVolume(true)
@@ -94,11 +117,23 @@ object Daemon {
         val am = appCtx.getSystemService(android.media.AudioManager::class.java) ?: return
         val stream = android.media.AudioManager.STREAM_VOICE_CALL
         runCatching {
-            val raise = if (enter) CallVolumeCore.raiseTo(profile?.callVolumeMax == true, volumeBefore, am.getStreamMaxVolume(stream)) else null
+            val raise =
+                if (enter) {
+                    CallVolumeCore.raiseTo(
+                        profile?.callVolumeMax == true,
+                        volumeBefore,
+                        am.getStreamMaxVolume(stream),
+                    )
+                } else {
+                    null
+                }
             if (raise != null) {
                 volumeBefore = am.getStreamVolume(stream)
                 am.setStreamVolume(stream, raise, 0)
-                Log.i(TAG, "call volume $volumeBefore -> ${am.getStreamVolume(stream)} of $raise for the call (the recorded downlink passes it)")
+                Log.i(
+                    TAG,
+                    "call volume $volumeBefore -> ${am.getStreamVolume(stream)} of $raise for the call (the recorded downlink passes it)",
+                )
             } else if (!enter) {
                 CallVolumeCore.giveBack(volumeBefore)?.let { back ->
                     am.setStreamVolume(stream, back, 0)
@@ -114,34 +149,41 @@ object Daemon {
         val kv = profile?.halParams(enter) ?: return
         if (!::appCtx.isInitialized) return
         runCatching { appCtx.getSystemService(android.media.AudioManager::class.java).setParameters(kv) }
-            .onSuccess { Log.i(TAG, "audio service told: $kv") }.onFailure { Log.w(TAG, "audio service not told $kv: $it") }
+            .onSuccess { Log.i(TAG, "audio service told: $kv") }
+            .onFailure { Log.w(TAG, "audio service not told $kv: $it") }
     }
 
     /**
      * No active call any more. Idempotent. [quiet]: no call is left on the phone, so the outputs stay silent for the
      * tone Android plays once a call is over ([QuietAfterCall]); false where another call may need them.
      */
-    fun callIdle(quiet: Boolean = false) = exec.execute {
-        if (activeSession == 0) {
-            if (!quiet) afterCall.end("another call is on the phone")
-            return@execute
+    fun callIdle(quiet: Boolean = false) =
+        exec.execute {
+            if (activeSession == 0) {
+                if (!quiet) afterCall.end("another call is on the phone")
+                return@execute
+            }
+            activeSession = 0
+            val since = connectedSince
+            connectedSince = 0L
+            if (since != 0L) {
+                val reply = request("AUDIO?")
+                val seconds = (android.os.SystemClock.elapsedRealtime() - since) / 1000
+                reply?.let { sessionFollowed(it) }
+                checkCallAudio(reply, seconds)
+                callEnd(quiet)
+                halParam(false)
+                callVolume(false)
+                // After the call's routes are given back: the look at the Bluetooth stack is a root command (three seconds at
+                // most), and this executor is what the next call's start waits on
+                val look = if (VoiceGate.fullVoice && CallAudioCheck.bridge().sessions > 0) RadioLook.look() else null
+                reply?.let { runCatching { CallAudioCheck.check(it, seconds, look) }.onFailure { e -> Log.w(TAG, "call audio check: $e") } }
+            } else {
+                callEnd(quiet)
+                halParam(false)
+                callVolume(false)
+            }
         }
-        activeSession = 0
-        val since = connectedSince
-        connectedSince = 0L
-        if (since != 0L) {
-            val reply = request("AUDIO?")
-            val seconds = (android.os.SystemClock.elapsedRealtime() - since) / 1000
-            reply?.let { sessionFollowed(it) }
-            checkCallAudio(reply, seconds)
-            callEnd(quiet)
-            halParam(false); callVolume(false)
-            // After the call's routes are given back: the look at the Bluetooth stack is a root command (three seconds at
-            // most), and this executor is what the next call's start waits on
-            val look = if (VoiceGate.fullVoice && CallAudioCheck.bridge().sessions > 0) RadioLook.look() else null
-            reply?.let { runCatching { CallAudioCheck.check(it, seconds, look) }.onFailure { e -> Log.w(TAG, "call audio check: $e") } }
-        } else { callEnd(quiet); halParam(false); callVolume(false) }
-    }
 
     /** CALL_END; with [quiet] the daemon keeps the host's outputs silent and says how many it holds. */
     private fun callEnd(quiet: Boolean) {
@@ -153,9 +195,10 @@ object Daemon {
     private fun audio(): android.media.AudioManager? =
         if (::appCtx.isInitialized) appCtx.getSystemService(android.media.AudioManager::class.java) else null
 
-    private fun inCallMode(): Boolean = audio()?.mode.let {
-        it == android.media.AudioManager.MODE_IN_CALL || it == android.media.AudioManager.MODE_IN_COMMUNICATION
-    }
+    private fun inCallMode(): Boolean =
+        audio()?.mode.let {
+            it == android.media.AudioManager.MODE_IN_CALL || it == android.media.AudioManager.MODE_IN_COMMUNICATION
+        }
 
     /** The phone's audio leaving the call's mode, as a callback (Android 12 and later); null before. */
     private fun watchMode(changed: () -> Unit): (() -> Unit)? {
@@ -165,28 +208,34 @@ object Daemon {
 
     @android.annotation.TargetApi(31)
     private object ModeWatch {
-        fun add(am: android.media.AudioManager, executor: java.util.concurrent.Executor, changed: () -> Unit): () -> Unit {
+        fun add(
+            am: android.media.AudioManager,
+            executor: java.util.concurrent.Executor,
+            changed: () -> Unit,
+        ): () -> Unit {
             val listener = android.media.AudioManager.OnModeChangedListener { changed() }
             am.addOnModeChangedListener(executor, listener)
             return { am.removeOnModeChangedListener(listener) }
         }
     }
 
-    private val afterCall = QuietAfterCall(
-        inCall = { inCallMode() },
-        watch = { changed -> watchMode(changed) },
-        later = { ms, what -> main.postDelayed({ exec.execute(what) }, ms) },
-        giveBack = { request("QUIET_END") },
-        now = { android.os.SystemClock.elapsedRealtime() },
-        log = { Log.i(TAG, it) },
-    )
+    private val afterCall =
+        QuietAfterCall(
+            inCall = { inCallMode() },
+            watch = { changed -> watchMode(changed) },
+            later = { ms, what -> main.postDelayed({ exec.execute(what) }, ms) },
+            giveBack = { request("QUIET_END") },
+            now = { android.os.SystemClock.elapsedRealtime() },
+            log = { Log.i(TAG, it) },
+        )
 
     /** The hotspot as the call starts, for the end-of-call audio check: paused for the call, on or off. */
-    private fun hotspotState(): String = when {
-        HotspotPause.paused -> "paused"
-        ::appCtx.isInitialized && Hotspot.isOn(appCtx) -> "on"
-        else -> "off"
-    }
+    private fun hotspotState(): String =
+        when {
+            HotspotPause.paused -> "paused"
+            ::appCtx.isInitialized && Hotspot.isOn(appCtx) -> "on"
+            else -> "off"
+        }
 
     @Volatile private var connectedSince = 0L
 
@@ -197,25 +246,56 @@ object Daemon {
     private fun sessionFollowed(reply: String) {
         val (asked, used) = CallAudioCheck.sessionMoved(CallAudioCheck.totals(reply)) ?: return
         Log.w(TAG, "this call ran on voice session $used: the SIM's slot stands for $asked")
-        Diag.event("voice_session", org.json.JSONObject().put("slot_said", asked).put("phone_ran", used), withLog = false, onceFor = Diag.version())
+        Diag.event(
+            "voice_session",
+            org.json
+                .JSONObject()
+                .put("slot_said", asked)
+                .put("phone_ran", used),
+            withLog = false,
+            onceFor = Diag.version(),
+        )
     }
 
     /**
      * A full-voice call whose audio didn't flow one way (nothing captured from the caller, or nothing of the iPhone's
      * played into the call): the failure that matters most on phones we never measured ourselves.
      */
-    private fun checkCallAudio(reply: String?, seconds: Long) {
+    private fun checkCallAudio(
+        reply: String?,
+        seconds: Long,
+    ) {
         if (reply == null || seconds < 10 || !VoiceGate.fullVoice) return
-        fun num(k: String) = Regex("\\b$k=(-?\\d+)").find(reply)?.groupValues?.get(1)?.toLongOrNull() ?: 0
-        val cap = num("cap"); val played = num("played"); val voiced = num("voiced")
+
+        fun num(k: String) =
+            Regex("\\b$k=(-?\\d+)")
+                .find(reply)
+                ?.groupValues
+                ?.get(1)
+                ?.toLongOrNull() ?: 0
+        val cap = num("cap")
+        val played = num("played")
+        val voiced = num("voiced")
         // Captured but silent for a whole longer call: the caller's audio never reached us (20 Oct 2026: the far phone's
         // own host had unlinked its mic; a wrong capture route looks the same)
         val failure = audioFailure(cap, played, voiced, seconds) ?: return
-        Diag.event("call_audio_failed", org.json.JSONObject().put("what", failure).put("seconds", seconds).put("daemon", reply))
+        Diag.event(
+            "call_audio_failed",
+            org.json
+                .JSONObject()
+                .put("what", failure)
+                .put("seconds", seconds)
+                .put("daemon", reply),
+        )
     }
 
     /** What did not flow in a call of [seconds]: capture first, then playback, then a caller that was silent; null when audio flowed. */
-    private fun audioFailure(cap: Long, played: Long, voiced: Long, seconds: Long): String? {
+    private fun audioFailure(
+        cap: Long,
+        played: Long,
+        voiced: Long,
+        seconds: Long,
+    ): String? {
         val silent = cap > 0 && voiced == 0L && seconds >= 30
         return when {
             cap == 0L -> "no capture"
@@ -228,27 +308,40 @@ object Daemon {
     fun status() = exec.execute { request("STATUS") }
 
     fun hasProfile(): Boolean = profile != null
+
     fun profile(): Profile? = profile
+
     @Volatile private var autoTried = false
+
     @Volatile private var fitTried = false
+
     @Volatile private var inventoryTried = false
 
     /** Build the automatic profile now (debug: on a phone that has a shipped one too) and log it. */
-    fun tryAutoProfile(done: (Profile?) -> Unit) = exec.execute {
-        connect()
-        val p = AutoProfile.build { n -> runCatching { send("HAS $n") }.getOrNull() }
-        main.post { done(p) }
-    }
+    fun tryAutoProfile(done: (Profile?) -> Unit) =
+        exec.execute {
+            connect()
+            val p = AutoProfile.build { n -> runCatching { send("HAS $n") }.getOrNull() }
+            main.post { done(p) }
+        }
 
     /**
      * The daemon (re)started: reconnect now so silence controls and the charge limit are re-applied. Without a profile,
      * the new daemon gets its own auto profile try: after an app update the first try met the old build, whose HAS
      * didn't list an enum's options yet (2 Nov 2026), and the route stayed off until the next reboot.
      */
-    fun reconnect() = exec.execute { if (started) { if (profile == null) autoTried = false; close(); request("STATUS") } }
+    fun reconnect() =
+        exec.execute {
+            if (started) {
+                if (profile == null) autoTried = false
+                close()
+                request("STATUS")
+            }
+        }
 
     /** The caller's audio packets: 10 ms for Bluetooth, 20 ms for the internet path (AudioRouter). */
     fun frame(ms: Int) = exec.execute { request("FRAME $ms") }
+
     /** The encoder's expected loss in percent, from the phone's AudioReport. */
     fun loss(percent: Int) = exec.execute { request("LOSS $percent") }
 
@@ -257,22 +350,36 @@ object Daemon {
      * the daemon took it, on the daemon thread. The daemon lifts a cap by itself for a new audio client and 20 ms
      * packets; a new call keeps it, so lifting it (0) goes out after the call too.
      */
-    fun frameMax(bytes: Int, done: (Boolean) -> Unit = {}) = exec.execute {
-        if (bytes != 0 && activeSession == 0) return@execute               // the call is over: nothing left to cap
+    fun frameMax(
+        bytes: Int,
+        done: (Boolean) -> Unit = {},
+    ) = exec.execute {
+        if (bytes != 0 && activeSession == 0) return@execute // the call is over: nothing left to cap
         done(request("FRAME_MAX $bytes")?.startsWith("OK") == true)
     }
 
     fun screenOff() = exec.execute { request("SCREEN_OFF") }
+
     fun powerKey(block: Boolean) = exec.execute { request("POWERKEY ${if (block) 1 else 0}") }
-    fun netblock(uid: Int, on: Boolean) = exec.execute { request("NETBLOCK $uid ${if (on) 1 else 0}") }
+
+    fun netblock(
+        uid: Int,
+        on: Boolean,
+    ) = exec.execute { request("NETBLOCK $uid ${if (on) 1 else 0}") }
+
     fun wake() = exec.execute { request("WAKE") }
-    fun role(role: String, pkg: String) = exec.execute { request("ROLE $role $pkg") }
+
+    fun role(
+        role: String,
+        pkg: String,
+    ) = exec.execute { request("ROLE $role $pkg") }
 
     /** Charge cap. Box hears the daemon's answer, here and after every reconnect ([chargeAnswer]). */
-    fun charge(percent: Int) = exec.execute {
-        chargeLimit = percent
-        chargeAnswer(request("CHARGE $percent"))
-    }
+    fun charge(percent: Int) =
+        exec.execute {
+            chargeLimit = percent
+            chargeAnswer(request("CHARGE $percent"))
+        }
 
     /** The daemon's answer is the one truth on the cap; no answer (daemon not up yet, at boot) tells nothing: the
      *  reconnect sends it again. Read as "unsupported", it showed so until the next app restart (audit, 1 Nov 2026). */
@@ -282,7 +389,9 @@ object Daemon {
         main.post { Box.chargeAnswered(ok) }
     }
 
-    private val probing = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val probing =
+        java.util.concurrent.atomic
+            .AtomicBoolean(false)
 
     /**
      * Is the daemon there? One HELLO, no retries, at most one in flight: the setup screen asks every 2 s and must not
@@ -291,8 +400,10 @@ object Daemon {
     fun probe(done: (String?) -> Unit) {
         if (!probing.compareAndSet(false, true)) return
         exec.execute {
-            val r = runCatching { if (connect()) send("HELLO") else null }
-                .onFailure { e -> Log.w(TAG, "daemon probe failed: $e") }.getOrNull()
+            val r =
+                runCatching { if (connect()) send("HELLO") else null }
+                    .onFailure { e -> Log.w(TAG, "daemon probe failed: $e") }
+                    .getOrNull()
             if (r == null) Log.w(TAG, "daemon probe: no answer")
             // A daemon restart leaves the cached LocalSocket dead. Drop it here, or every probe keeps
             // failing on the same socket and the setup screen reports the daemon down while it is up.
@@ -303,7 +414,13 @@ object Daemon {
     }
 
     /** One request whose reply the caller needs (e.g. IFSTATS); [done] runs on main, never on the daemon thread. */
-    fun query(line: String, done: (String?) -> Unit) = exec.execute { val r = request(line); main.post { done(r) } }
+    fun query(
+        line: String,
+        done: (String?) -> Unit,
+    ) = exec.execute {
+        val r = request(line)
+        main.post { done(r) }
+    }
 
     private fun connect(): Boolean {
         if (sock != null) return true
@@ -321,7 +438,7 @@ object Daemon {
             fitShippedProfile(p)
             autoProfileOnce()
             profile?.daemonSetLines()?.forEach { send(it) }
-            if (Box.blocksPowerKey) send("POWERKEY 1")      // a restarted daemon has let go of the power key
+            if (Box.blocksPowerKey) send("POWERKEY 1") // a restarted daemon has let go of the power key
             if (chargeLimit > 0) chargeAnswer(send("CHARGE $chargeLimit"))
             sendInventoryOnce()
             if (activeSession != 0) send("CALL_START $activeSession")
@@ -338,8 +455,15 @@ object Daemon {
      * from a wrong control, most likely). It writes none this boot; we want to know which phone and profile.
      */
     private fun reportSafeMode(p: Profile?) {
-        if (send("STATUS")?.contains("safe=1") == true)
-            Diag.event("daemon_safe_mode", org.json.JSONObject().put("what", "crash while writing").put("profile", p?.id ?: ""))
+        if (send("STATUS")?.contains("safe=1") == true) {
+            Diag.event(
+                "daemon_safe_mode",
+                org.json
+                    .JSONObject()
+                    .put("what", "crash while writing")
+                    .put("profile", p?.id ?: ""),
+            )
+        }
     }
 
     /**
@@ -355,13 +479,26 @@ object Daemon {
         val (fit, why) = p.onThisCard({ n -> ask(n).startsWith("OK") }, AsoundPcm.byName())
         fitTried = true
         when {
-            fit != null -> profile = fit
+            fit != null -> {
+                profile = fit
+            }
+
             p.source == "family" -> {
                 profile = null
                 Log.w(TAG, "profile ${p.id} doesn't fit this phone ($why): trying its own audio files")
-                Diag.event("family_profile", org.json.JSONObject().put("what", "rejected").put("profile", p.id).put("why", why))
+                Diag.event(
+                    "family_profile",
+                    org.json
+                        .JSONObject()
+                        .put("what", "rejected")
+                        .put("profile", p.id)
+                        .put("why", why),
+                )
             }
-            else -> Log.w(TAG, "profile ${p.id}: $why (kept: this phone's own profile)")
+
+            else -> {
+                Log.w(TAG, "profile ${p.id}: $why (kept: this phone's own profile)")
+            }
         }
     }
 
@@ -374,12 +511,19 @@ object Daemon {
         if (profile == null && AutoProfile.daemonGone) throw java.io.IOException("auto profile: the daemon stopped answering")
         autoTried = true
         Log.i(TAG, "profile: ${profile?.let { "${it.id} (auto)" } ?: "none, Basic mode"}")
-        if (profile != null) Relay.voiceChanged()          // the phone's Host tab offers the call test now
+        if (profile != null) Relay.voiceChanged() // the phone's Host tab offers the call test now
         // What the auto profile found (or why not) is the one thing we can't learn from firmware dumps.
         // Once per firmware, app version and outcome: every start sent it again, 42 of the first 320 reports
-        Diag.event("auto_profile", org.json.JSONObject().put("what", if (profile != null) "built" else "none")
-            .put("profile", profile?.json ?: org.json.JSONObject.NULL).put("why", AutoProfile.why).put("audio", Discovery.audio()),
-            onceFor = "${android.os.Build.FINGERPRINT}|${BuildConfigInfo.version(appCtx)}|${profile?.id}")
+        Diag.event(
+            "auto_profile",
+            org.json
+                .JSONObject()
+                .put("what", if (profile != null) "built" else "none")
+                .put("profile", profile?.json ?: org.json.JSONObject.NULL)
+                .put("why", AutoProfile.why)
+                .put("audio", Discovery.audio()),
+            onceFor = "${android.os.Build.FINGERPRINT}|${BuildConfigInfo.version(appCtx)}|${profile?.id}",
+        )
     }
 
     /**
@@ -422,6 +566,8 @@ object Daemon {
 
     private fun close() {
         runCatching { sock?.close() }
-        sock = null; reader = null; out = null
+        sock = null
+        reader = null
+        out = null
     }
 }

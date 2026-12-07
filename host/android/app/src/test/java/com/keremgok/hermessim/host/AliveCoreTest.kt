@@ -20,6 +20,5 @@ class AliveCoreTest {
     fun `the host says it is on every 15 minutes`() = assertEquals(15 * 60 * 1000L, AliveCore.EVERY_MS)
 
     @Test
-    fun `the push replaces the phone's own unreachable notification`() =
-        assertEquals("notice-unreachable", AliveCore.COLLAPSE_NAME)
+    fun `the push replaces the phone's own unreachable notification`() = assertEquals("notice-unreachable", AliveCore.COLLAPSE_NAME)
 }

@@ -16,15 +16,16 @@ object WifiRuleCore {
         settingUp: Boolean,
         away: Boolean,
         useWifi: Boolean,
-    ): Pair<Boolean?, WifiRule> = when {
-        !paired -> null to WifiRule.WIFI_RULE_NOT_PAIRED
-        inCall -> null to WifiRule.WIFI_RULE_IN_CALL
-        hotspotOn -> false to WifiRule.WIFI_RULE_HOTSPOT
-        settingUp -> true to WifiRule.WIFI_RULE_SETUP
-        !useWifi -> false to (if (away) WifiRule.WIFI_RULE_SETTING_OFF else WifiRule.WIFI_RULE_PHONE_NEAR)
-        away -> true to WifiRule.WIFI_RULE_AWAY
-        else -> true to WifiRule.WIFI_RULE_LOCAL_NETWORK
-    }
+    ): Pair<Boolean?, WifiRule> =
+        when {
+            !paired -> null to WifiRule.WIFI_RULE_NOT_PAIRED
+            inCall -> null to WifiRule.WIFI_RULE_IN_CALL
+            hotspotOn -> false to WifiRule.WIFI_RULE_HOTSPOT
+            settingUp -> true to WifiRule.WIFI_RULE_SETUP
+            !useWifi -> false to (if (away) WifiRule.WIFI_RULE_SETTING_OFF else WifiRule.WIFI_RULE_PHONE_NEAR)
+            away -> true to WifiRule.WIFI_RULE_AWAY
+            else -> true to WifiRule.WIFI_RULE_LOCAL_NETWORK
+        }
 
     /** Rules under which the host looks for a saved network to join. */
     fun joins(rule: WifiRule): Boolean = rule == WifiRule.WIFI_RULE_AWAY || rule == WifiRule.WIFI_RULE_LOCAL_NETWORK

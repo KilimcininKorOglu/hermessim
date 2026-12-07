@@ -23,8 +23,10 @@ class LinkRadioTest {
     }
 
     @Test fun modeNames() {
-        assertEquals("1M", LinkRadio.phyName(1)); assertEquals("2M", LinkRadio.phyName(2))
-        assertEquals("coded", LinkRadio.phyName(3)); assertEquals("?", LinkRadio.phyName(0))
+        assertEquals("1M", LinkRadio.phyName(1))
+        assertEquals("2M", LinkRadio.phyName(2))
+        assertEquals("coded", LinkRadio.phyName(3))
+        assertEquals("?", LinkRadio.phyName(0))
     }
 
     // `dumpsys bluetooth_manager` on Android 14 (emulator, 10 Nov 2026), the scanner list as the host cuts it out
@@ -56,12 +58,18 @@ shim::legacy::stack Le scan:enabled duration_s:79.486 results:0
 """
 
     @Test fun scansOfTheAndroid14Dump() {
-        assertEquals("com.google.uid.shared: 21:50:04 LOW_LATENCY 6s + now BALANCED 79s + now OPPORTUNISTIC 80s | stack scan on",
-            LinkRadio.scans(dump))
+        assertEquals(
+            "com.google.uid.shared: 21:50:04 LOW_LATENCY 6s + now BALANCED 79s + now OPPORTUNISTIC 80s | stack scan on",
+            LinkRadio.scans(dump),
+        )
     }
 
     /** A scanner list with one app running one scan of [ms]; [mode] null leaves the scan's mode line out. */
-    private fun oneScan(app: String, ms: Int, mode: String?): String =
+    private fun oneScan(
+        app: String,
+        ms: Int,
+        mode: String?,
+    ): String =
         "GATT Scanner Map\n  $app (Registered)\n  Ongoing scans :\n    11-10 21:50:10 - ${ms}ms Filter 0 results (1) CB Regular Scan\n" +
             (mode?.let { "      └ Scan Config: [ ScanMode=$it, callbackType=ALL_MATCHES ]\n" } ?: "  Application ID : 2\n")
 
@@ -69,14 +77,19 @@ shim::legacy::stack Le scan:enabled duration_s:79.486 results:0
         assertEquals("another app: now LOW_POWER 4s", LinkRadio.scans(oneScan("com.example.fitness:10301", 4000, "LOW_POWER")))
 
     @Test fun thisHostAppIsNamed() =
-        assertEquals("com.keremgok.hermessim.host: now LOW_POWER 2s",
-            LinkRadio.scans(oneScan("com.keremgok.hermessim.host:10301", 2000, "LOW_POWER")))
+        assertEquals(
+            "com.keremgok.hermessim.host: now LOW_POWER 2s",
+            LinkRadio.scans(oneScan("com.keremgok.hermessim.host:10301", 2000, "LOW_POWER")),
+        )
 
     @Test fun aScanWithoutItsModeLineStillCounts() =
         assertEquals("com.samsung.android.easysetup: now ? 12s", LinkRadio.scans(oneScan("com.samsung.android.easysetup", 12000, null)))
 
     @Test fun nobodyScanning() {
-        assertEquals("no scans | stack scan off", LinkRadio.scans("GATT Scanner Map\n  Entries: 0\n\nGATT Advertiser Map\nshim::legacy::stack Le scan:disabled\n"))
+        assertEquals(
+            "no scans | stack scan off",
+            LinkRadio.scans("GATT Scanner Map\n  Entries: 0\n\nGATT Advertiser Map\nshim::legacy::stack Le scan:disabled\n"),
+        )
     }
 
     @Test fun aDumpWithoutTheListSaysNothing() {

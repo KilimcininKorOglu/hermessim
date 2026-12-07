@@ -17,10 +17,25 @@ class ScheduledCoreTest {
 
     private fun ref(n: Int): ByteString = ByteString.copyFrom(ByteArray(16) { n.toByte() })
 
-    private fun req(n: Int, at: Long, to: String = "+905321112233", body: String = "hi", line: Int? = null): ScheduleText {
-        val text = SendText.newBuilder().setClientRef(ref(n)).setTo(to).setBody(body)
+    private fun req(
+        n: Int,
+        at: Long,
+        to: String = "+905321112233",
+        body: String = "hi",
+        line: Int? = null,
+    ): ScheduleText {
+        val text =
+            SendText
+                .newBuilder()
+                .setClientRef(ref(n))
+                .setTo(to)
+                .setBody(body)
         if (line != null) text.line = line
-        return ScheduleText.newBuilder().setText(text).setSendAtMs(at).build()
+        return ScheduleText
+            .newBuilder()
+            .setText(text)
+            .setSendAtMs(at)
+            .build()
     }
 
     @Test fun `a text waits sorted by its time and keeps its line`() {
@@ -42,17 +57,20 @@ class ScheduledCoreTest {
 
     @Test fun `each bad request gets its code and the field it names`() {
         val core = ScheduledCore()
-        val refusals = listOf(
-            core.add(req(1, now + hour, to = " "), now, lineOff = false),
-            core.add(req(2, now + hour, body = ""), now, lineOff = false),
-            core.add(req(3, now), now, lineOff = false),
-            core.add(req(4, now + ScheduledCore.MAX_AHEAD_MS + 1), now, lineOff = false),
-            core.add(req(5, now + hour, line = 0), now, lineOff = true),
-        )
+        val refusals =
+            listOf(
+                core.add(req(1, now + hour, to = " "), now, lineOff = false),
+                core.add(req(2, now + hour, body = ""), now, lineOff = false),
+                core.add(req(3, now), now, lineOff = false),
+                core.add(req(4, now + ScheduledCore.MAX_AHEAD_MS + 1), now, lineOff = false),
+                core.add(req(5, now + hour, line = 0), now, lineOff = true),
+            )
         assertEquals(
             listOf(
-                ScheduledCore.Refusal(Code.CODE_BAD_VALUE, 1), ScheduledCore.Refusal(Code.CODE_BAD_VALUE, 1),
-                ScheduledCore.Refusal(Code.CODE_BAD_VALUE, 2), ScheduledCore.Refusal(Code.CODE_BAD_VALUE, 2),
+                ScheduledCore.Refusal(Code.CODE_BAD_VALUE, 1),
+                ScheduledCore.Refusal(Code.CODE_BAD_VALUE, 1),
+                ScheduledCore.Refusal(Code.CODE_BAD_VALUE, 2),
+                ScheduledCore.Refusal(Code.CODE_BAD_VALUE, 2),
                 ScheduledCore.Refusal(Code.CODE_LINE_OFF, 0),
             ),
             refusals,
@@ -78,11 +96,16 @@ class ScheduledCoreTest {
     }
 
     @Test fun `a text more than a day late is dropped, a later one still goes`() {
-        val core = ScheduledCore(
-            listOf(req(1, now + hour), req(2, now + 30 * hour)).map {
-                com.keremgok.hermessim.wire.ScheduledText.newBuilder().setClientRef(it.text.clientRef).setSendAtMs(it.sendAtMs).build()
-            },
-        )
+        val core =
+            ScheduledCore(
+                listOf(req(1, now + hour), req(2, now + 30 * hour)).map {
+                    com.keremgok.hermessim.wire.ScheduledText
+                        .newBuilder()
+                        .setClientRef(it.text.clientRef)
+                        .setSendAtMs(it.sendAtMs)
+                        .build()
+                },
+            )
         val late = now + 26 * hour
         assertEquals(listOf(ref(1)), core.tooLate(late).map { it.clientRef })
         assertEquals(listOf(ref(2)), core.due(now + 30 * hour).map { it.clientRef })

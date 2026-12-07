@@ -13,11 +13,15 @@ class DataLimitCoreTest {
 
     @Test fun eightyPercentWarnsAndAHundredCutsOnceAMonth() {
         val c = DataLimitCore(limitBytes = 10 * gb)
-        val heard = listOf(
-            "2026-11" to 7 * gb, "2026-11" to 8 * gb, "2026-11" to 9 * gb,
-            "2026-11" to 10 * gb, "2026-11" to 12 * gb,   // turned on again by the user: no second cut
-            "2026-12" to 9 * gb,                          // a new month starts over
-        ).map { (month, used) -> c.check(month, used, hotspotOn = true) }
+        val heard =
+            listOf(
+                "2026-11" to 7 * gb,
+                "2026-11" to 8 * gb,
+                "2026-11" to 9 * gb,
+                "2026-11" to 10 * gb,
+                "2026-11" to 12 * gb, // turned on again by the user: no second cut
+                "2026-12" to 9 * gb, // a new month starts over
+            ).map { (month, used) -> c.check(month, used, hotspotOn = true) }
         assertEquals(
             listOf(null to false, near to false, null to false, reached to true, null to false, near to false),
             heard.map { it.notice to it.cutOff },
@@ -31,7 +35,7 @@ class DataLimitCoreTest {
         assertEquals(listOf(true, false), listOf(c.setLimit(gb), c.setLimit(gb)))
         val over = c.check("2026-11", 2 * gb, hotspotOn = false)
         assertEquals(listOf<Any?>(reached, false, true, false), listOf(over.notice, over.cutOff, c.reached(gb), c.reached(gb - 1)))
-        c.setLimit(5 * gb)                                // a higher limit: its 80 % warns again
+        c.setLimit(5 * gb) // a higher limit: its 80 % warns again
         assertEquals(near, c.check("2026-11", 4 * gb, hotspotOn = true).notice)
     }
 }

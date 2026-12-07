@@ -12,22 +12,28 @@ import org.junit.Test
 class AudioPacketTest {
     private val audio = Vectors.cases("audio").single()
 
-    @Test fun eachStreamGivesItsPacketsItsSkippedBytesAndItsRest() = audio.list("stream").forEach { case ->
-        val bytes = hex(case.getString("bytes"))
-        val name = case.getString("name")
-        // Whole, then one byte at a time: a write may cut the stream anywhere.
-        for (cut in listOf(bytes.size, 1)) {
-            val packets = mutableListOf<String>()
-            val stream = AudioStream { b, off, len -> packets += b.copyOfRange(off, off + len).hex() }
-            bytes.indices.step(cut).forEach { stream.feed(bytes, it, minOf(cut, bytes.size - it)) }
-            assertEquals(name, strings(case, "packets"), packets)
-            assertEquals(name, case.getLong("skipped"), stream.skipped)
-            assertEquals(name, case.getString("rest"), stream.rest().hex())
+    @Test fun eachStreamGivesItsPacketsItsSkippedBytesAndItsRest() =
+        audio.list("stream").forEach { case ->
+            val bytes = hex(case.getString("bytes"))
+            val name = case.getString("name")
+            // Whole, then one byte at a time: a write may cut the stream anywhere.
+            for (cut in listOf(bytes.size, 1)) {
+                val packets = mutableListOf<String>()
+                val stream = AudioStream { b, off, len -> packets += b.copyOfRange(off, off + len).hex() }
+                bytes.indices.step(cut).forEach { stream.feed(bytes, it, minOf(cut, bytes.size - it)) }
+                assertEquals(name, strings(case, "packets"), packets)
+                assertEquals(name, case.getLong("skipped"), stream.skipped)
+                assertEquals(name, case.getString("rest"), stream.rest().hex())
+            }
         }
-    }
 
     @Test fun aPacketIsFramedWithItsMarkAndLength() {
-        val packets = audio.list("stream").first().let { strings(it, "packets") }.map(::hex)
+        val packets =
+            audio
+                .list("stream")
+                .first()
+                .let { strings(it, "packets") }
+                .map(::hex)
         val out = ByteArray(1024)
         var n = 0
         packets.forEach { n += AudioPacket.frame(it, it.size, out, n) }
@@ -65,7 +71,7 @@ class AudioPacketTest {
         val bytes = hex(d.getString("bytes"))
         val p2h = hex(keys.getString("p2h"))
         val h2p = hex(keys.getString("h2p"))
-        assertNull(AudioSeal(p2h, h2p).open(bytes, 0, bytes.size))            // the phone's own datagram reflected back
+        assertNull(AudioSeal(p2h, h2p).open(bytes, 0, bytes.size)) // the phone's own datagram reflected back
         bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 1).toByte()
         assertNull(AudioSeal(h2p, p2h).open(bytes, 0, bytes.size))
     }
@@ -74,19 +80,24 @@ class AudioPacketTest {
         val keys = audio.list("keys").single()
         val sender = AudioSeal(hex(keys.getString("h2p")), hex(keys.getString("p2h")))
         val receiver = AudioSeal(hex(keys.getString("p2h")), hex(keys.getString("h2p")))
-        val counters = listOf(AudioPacket.PROBE, AudioPacket.AUDIO, AudioPacket.PROBE).map { type ->
-            val d = sender.seal(type, AudioPacket.probe(AudioPacket.PROBE_ASK, 9))!!
-            receiver.open(d, 0, d.size)!!.counter
-        }
+        val counters =
+            listOf(AudioPacket.PROBE, AudioPacket.AUDIO, AudioPacket.PROBE).map { type ->
+                val d = sender.seal(type, AudioPacket.probe(AudioPacket.PROBE_ASK, 9))!!
+                receiver.open(d, 0, d.size)!!.counter
+            }
         assertEquals(listOf(0L, 1L, 2L), counters)
     }
 
-    @Test fun theCounterWindowFollowsThePushWindow() = Vectors.cases("push").single().list("window").forEach { case ->
-        val window = CounterWindow()
-        val counters = case.getJSONArray("counters").let { a -> List(a.length()) { a.getLong(it) } }
-        val accepted = case.getJSONArray("accepted").let { a -> List(a.length()) { a.getBoolean(it) } }
-        assertEquals(case.getString("name"), accepted, counters.map(window::take))
-    }
+    @Test fun theCounterWindowFollowsThePushWindow() =
+        Vectors.cases("push").single().list("window").forEach { case ->
+            val window = CounterWindow()
+            val counters = case.getJSONArray("counters").let { a -> List(a.length()) { a.getLong(it) } }
+            val accepted = case.getJSONArray("accepted").let { a -> List(a.length()) { a.getBoolean(it) } }
+            assertEquals(case.getString("name"), accepted, counters.map(window::take))
+        }
 
-    private fun strings(o: JSONObject, key: String): List<String> = o.getJSONArray(key).let { a -> List(a.length(), a::getString) }
+    private fun strings(
+        o: JSONObject,
+        key: String,
+    ): List<String> = o.getJSONArray(key).let { a -> List(a.length(), a::getString) }
 }

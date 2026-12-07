@@ -40,7 +40,10 @@ class LanFramesTest {
 
     @Test fun `a frame of length 0 or over the limit ends the stream`() {
         for (case in cases.filter { it.optBoolean("error") }) {
-            assertThrows(case.getString("name"), IllegalStateException::class.java) { LanFrames.Reader().feed(hex(case.getString("stream"))) }
+            assertThrows(
+                case.getString("name"),
+                IllegalStateException::class.java,
+            ) { LanFrames.Reader().feed(hex(case.getString("stream"))) }
         }
         assertThrows(IllegalArgumentException::class.java) { LanFrames.frame(ByteArray(0)) }
         assertThrows(IllegalArgumentException::class.java) { LanFrames.frame(ByteArray(LanFrames.MAX_BODY + 1)) }

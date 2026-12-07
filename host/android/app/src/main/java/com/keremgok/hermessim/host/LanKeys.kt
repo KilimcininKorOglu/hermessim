@@ -9,14 +9,19 @@ import java.security.SecureRandom
  * Each peer's key of the local network path, by its install id (protocol/README.md "Local network"). Pure: the
  * stored form is a map of install id to key, both in hex.
  */
-class LanKeyBook(private val keys: MutableMap<String, ByteArray>, private val random: (Int) -> ByteArray) {
+class LanKeyBook(
+    private val keys: MutableMap<String, ByteArray>,
+    private val random: (Int) -> ByteArray,
+) {
     /** The peer's key, made the first time it is asked for. */
     fun keyFor(peer: String): ByteArray = keys.getOrPut(peer) { random(KEY_BYTES) }
 
     /** The peer whose key a KEY frame names, or null for none of ours. */
     fun peerOf(keyId: ByteArray): String? = keys.entries.firstOrNull { LanFrames.keyId(it.value).contentEquals(keyId) }?.key
 
-    fun forget(peer: String) { keys.remove(peer) }
+    fun forget(peer: String) {
+        keys.remove(peer)
+    }
 
     fun all(): Map<String, ByteArray> = keys.toMap()
 
@@ -27,7 +32,8 @@ class LanKeyBook(private val keys: MutableMap<String, ByteArray>, private val ra
         const val PORT_COUNT = 20_000
 
         /** The kept port of the link: 40000 to 59999, from two random bytes. */
-        fun pickPort(random: ByteArray): Int = PORT_LOW + (((random[0].toInt() and 0xFF) shl 8) or (random[1].toInt() and 0xFF)) % PORT_COUNT
+        fun pickPort(random: ByteArray): Int =
+            PORT_LOW + (((random[0].toInt() and 0xFF) shl 8) or (random[1].toInt() and 0xFF)) % PORT_COUNT
     }
 }
 
@@ -44,19 +50,29 @@ object LanKeys {
 
     @Synchronized fun init(ctx: Context) {
         app = ctx.applicationContext
-        val stored = prefs().all.filterKeys { it.startsWith(PEER) }.mapNotNull { (k, v) ->
-            (v as? String)?.let { k.removePrefix(PEER) to RemoteCrypto.unhex(it) }
-        }.toMap(HashMap())
+        val stored =
+            prefs()
+                .all
+                .filterKeys { it.startsWith(PEER) }
+                .mapNotNull { (k, v) ->
+                    (v as? String)?.let { k.removePrefix(PEER) to RemoteCrypto.unhex(it) }
+                }.toMap(HashMap())
         book = LanKeyBook(stored) { n -> ByteArray(n).also(rng::nextBytes) }
     }
 
     /** 16 random hex characters, made once: names nothing about the host or its owner. */
-    /** The port the link listens on, made once and kept. */
-    @Synchronized fun port(): Int = prefs().getInt(PORT, 0).takeIf { it > 0 }
-        ?: LanKeyBook.pickPort(ByteArray(2).also(rng::nextBytes)).also { prefs().edit().putInt(PORT, it).apply() }
 
-    @Synchronized fun service(): String = prefs().getString(SERVICE, null)
-        ?: RemoteCrypto.hex(ByteArray(LanKeyBook.SERVICE_HEX / 2).also(rng::nextBytes)).also { prefs().edit().putString(SERVICE, it).apply() }
+    /** The port the link listens on, made once and kept. */
+    @Synchronized fun port(): Int =
+        prefs().getInt(PORT, 0).takeIf { it > 0 }
+            ?: LanKeyBook.pickPort(ByteArray(2).also(rng::nextBytes)).also { prefs().edit().putInt(PORT, it).apply() }
+
+    @Synchronized fun service(): String =
+        prefs().getString(SERVICE, null)
+            ?: RemoteCrypto
+                .hex(
+                    ByteArray(LanKeyBook.SERVICE_HEX / 2).also(rng::nextBytes),
+                ).also { prefs().edit().putString(SERVICE, it).apply() }
 
     @Synchronized fun keyFor(peer: String): ByteArray {
         val known = book.all().containsKey(peer)

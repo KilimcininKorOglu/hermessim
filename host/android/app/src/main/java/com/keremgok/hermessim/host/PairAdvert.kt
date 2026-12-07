@@ -9,6 +9,7 @@ package com.keremgok.hermessim.host
 object PairAdvert {
     /** The Bluetooth SIG's company identifier reserved for tests and unassigned use. */
     const val COMPANY_ID = 0xFFFF
+
     /** "HS": tells a HermesSIM host apart from other devices with the same company identifier. */
     val MARKER = byteArrayOf(0x48, 0x53)
     const val NAME_MAX_BYTES = 31 - 3 - (4 + 2) - 2

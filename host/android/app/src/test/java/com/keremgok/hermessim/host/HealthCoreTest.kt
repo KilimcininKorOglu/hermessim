@@ -25,17 +25,23 @@ class HealthCoreTest {
 
     @Test fun chargingOrPassingThirtyArmsItAgainAndABriefRiseDoesNot() {
         val c = HealthCore()
-        val heard = listOf(
-            15 to false, 20 to false, 15 to false,   // up a little without charging: no second warning
-            15 to true, 14 to false,                 // charged a moment: armed again
-            30 to false, 12 to false,                // passed 30 %: armed again
-            -1 to false, 4 to false,                 // an unknown level changes nothing
-        ).map { (percent, charging) -> c.battery(percent, charging) }
+        val heard =
+            listOf(
+                15 to false,
+                20 to false,
+                15 to false, // up a little without charging: no second warning
+                15 to true,
+                14 to false, // charged a moment: armed again
+                30 to false,
+                12 to false, // passed 30 %: armed again
+                -1 to false,
+                4 to false, // an unknown level changes nothing
+            ).map { (percent, charging) -> c.battery(percent, charging) }
         assertEquals(listOf(low, null, null, null, low, null, low, null, critical), heard)
     }
 
     @Test fun aSimWarnsWhenItNewlyLocksAndAgainAfterAnUnlock() {
-        val c = HealthCore(lockedSlots = setOf(1))       // slot 1 was locked before the restart
+        val c = HealthCore(lockedSlots = setOf(1)) // slot 1 was locked before the restart
         val heard = listOf(setOf(0, 1), setOf(0, 1), setOf(1), setOf(0, 1)).map { c.newlyLocked(it) }
         assertEquals(listOf(listOf(0), emptyList(), emptyList(), listOf(0)), heard)
     }
@@ -44,18 +50,20 @@ class HealthCoreTest {
     private fun HealthCore.roaming(vararg sims: Pair<Int, Boolean>): List<String> {
         val lines = sims.map { (slot, data) -> SimLine(slot, roaming = true, dataRoaming = data) }
         return notices(HealthView(80, charging = false, lines = lines), now = 1)
-            .filter { it.kind == NoticeKind.NOTICE_KIND_ROAMING }.map { "${it.line}:${it.value}" }
+            .filter { it.kind == NoticeKind.NOTICE_KIND_ROAMING }
+            .map { "${it.line}:${it.value}" }
     }
 
     @Test fun aSimTellsWhenItStartsRoamingWithItsDataRoamingAndAgainAfterItStops() {
-        val c = HealthCore(roamingSlots = setOf(0))      // slot 0 was roaming before the restart
-        val heard = listOf(
-            c.roaming(0 to false),
-            c.roaming(0 to false, 1 to true),
-            c.roaming(0 to false, 1 to true),
-            c.roaming(),
-            c.roaming(0 to false),
-        )
+        val c = HealthCore(roamingSlots = setOf(0)) // slot 0 was roaming before the restart
+        val heard =
+            listOf(
+                c.roaming(0 to false),
+                c.roaming(0 to false, 1 to true),
+                c.roaming(0 to false, 1 to true),
+                c.roaming(),
+                c.roaming(0 to false),
+            )
         assertEquals(listOf(emptyList(), listOf("1:1"), emptyList(), emptyList(), listOf("0:0")), heard)
     }
 
@@ -67,9 +75,16 @@ class HealthCoreTest {
 
     @Test fun aStuckChargeLimitTellsOnceAndAgainOnlyAfterItHeld() {
         val c = HealthCore()
-        val heard = listOf(ChargeState.CHARGE_STATE_HELD, ChargeState.CHARGE_STATE_STUCK, ChargeState.CHARGE_STATE_STUCK,
-            ChargeState.CHARGE_STATE_UNSPECIFIED, ChargeState.CHARGE_STATE_STUCK,   // an unknown state changes nothing
-            ChargeState.CHARGE_STATE_DRAINING, ChargeState.CHARGE_STATE_STUCK).map { c.newlyStuck(it) }
+        val heard =
+            listOf(
+                ChargeState.CHARGE_STATE_HELD,
+                ChargeState.CHARGE_STATE_STUCK,
+                ChargeState.CHARGE_STATE_STUCK,
+                ChargeState.CHARGE_STATE_UNSPECIFIED,
+                ChargeState.CHARGE_STATE_STUCK, // an unknown state changes nothing
+                ChargeState.CHARGE_STATE_DRAINING,
+                ChargeState.CHARGE_STATE_STUCK,
+            ).map { c.newlyStuck(it) }
         assertEquals(listOf(false, true, false, false, false, false, true), heard)
     }
 

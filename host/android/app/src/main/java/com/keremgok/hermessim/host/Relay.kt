@@ -20,13 +20,13 @@ import com.keremgok.hermessim.host.wire.StreamChoice
 import com.keremgok.hermessim.host.wire.Wire
 import com.keremgok.hermessim.host.wire.WireException
 import com.keremgok.hermessim.host.wire.WireFault
+import com.keremgok.hermessim.wire.AudioPathClosed
 import com.keremgok.hermessim.wire.Bye
 import com.keremgok.hermessim.wire.ByeReason
 import com.keremgok.hermessim.wire.CallPhase
 import com.keremgok.hermessim.wire.CallState
 import com.keremgok.hermessim.wire.Code
 import com.keremgok.hermessim.wire.Event
-import com.keremgok.hermessim.wire.AudioPathClosed
 import com.keremgok.hermessim.wire.Hello
 import com.keremgok.hermessim.wire.HostInfo
 import com.keremgok.hermessim.wire.Notice
@@ -46,7 +46,9 @@ import com.keremgok.hermessim.wire.Welcome
 import java.util.concurrent.ConcurrentHashMap
 
 /** One transport to the phone and the session on it. Main thread, except [Channel.serving]. */
-sealed class Link(val id: String) {
+sealed class Link(
+    val id: String,
+) {
     val channel = Channel(SystemClock::elapsedRealtime) { java.security.SecureRandom().nextInt() }
 
     /** The role of the Hello the host took on this link. */
@@ -73,24 +75,39 @@ sealed class Link(val id: String) {
 
     /** The channel has something to send. */
     abstract fun kick()
+
     abstract fun drop()
 
-    class Ble(val device: BluetoothDevice, private val ble: BleLink) : Link(device.address) {
+    class Ble(
+        val device: BluetoothDevice,
+        private val ble: BleLink,
+    ) : Link(device.address) {
         override val kind = LinkKind.BLUETOOTH
+
         override fun kick() = ble.kick(device)
+
         override fun drop() = ble.disconnect(device)
     }
 
     /** A TCP connection on the local network whose tunnel is open; [peer] is the install id its key was made for. */
-    class Lan(val conn: LanLink.Conn, val peer: String, id: String) : Link(id) {
+    class Lan(
+        val conn: LanLink.Conn,
+        val peer: String,
+        id: String,
+    ) : Link(id) {
         override val kind = LinkKind.LAN
+
         override fun kick() {
             while (true) {
                 val bytes = channel.next(MESSAGE_BYTES)
                 if (bytes.isEmpty()) return
-                if (!conn.send(bytes)) { conn.close(); return }
+                if (!conn.send(bytes)) {
+                    conn.close()
+                    return
+                }
             }
         }
+
         override fun drop() = conn.close()
     }
 
@@ -102,6 +119,7 @@ sealed class Link(val id: String) {
     /** The internet room: a link lasts while the host and the phone are both in it. */
     object Internet : Link("remote") {
         override val kind = LinkKind.INTERNET
+
         override fun kick() {
             while (true) {
                 val bytes = channel.next(MESSAGE_BYTES)
@@ -109,13 +127,23 @@ sealed class Link(val id: String) {
                 RemoteLink.send(bytes)
             }
         }
+
         override fun drop() {}
     }
 }
 
 /** One request of a peer and the way to answer it. The answer may come later and from any thread. */
-class Ask(val link: Link, val req: Request, val session: Int) {
-    fun answer(code: Code, vararg args: Long, fill: (Reply.Builder) -> Unit = {}) = Relay.reply(this, code, args, fill)
+class Ask(
+    val link: Link,
+    val req: Request,
+    val session: Int,
+) {
+    fun answer(
+        code: Code,
+        vararg args: Long,
+        fill: (Reply.Builder) -> Unit = {},
+    ) = Relay.reply(this, code, args, fill)
+
     fun ok() = answer(Code.CODE_OK)
 }
 
@@ -128,6 +156,7 @@ object Relay {
     private const val TAG = "HermesSimHost"
     private const val TICK_MS = 60_000L
     private const val PAIRING_WINDOW_MS = 5 * 60_000L
+
     /** How long a phone that was told it is not paired may stay on the link to pair. */
     private const val PAIR_GRACE_MS = 60_000L
     private const val HEARTBEAT_IDLE_MS = 3 * 60_000L
@@ -137,15 +166,17 @@ object Relay {
     private var audio: AudioBridge? = null
     private val main = Handler(Looper.getMainLooper())
     private val links = ConcurrentHashMap<String, Link.Ble>()
-    private val rejected = ConcurrentHashMap.newKeySet<String>()      // links told NOT_PAIRED since they connected
-    private val droppedOnce = ConcurrentHashMap.newKeySet<String>()   // links dropped for a missing Hello since their phone's last one
-    private val toldChanged = ConcurrentHashMap.newKeySet<String>()   // silent links told "our services changed", per connection
-    private val silentSteps = ConcurrentHashMap<String, Pair<SilentLinkCore.Step, Int>>()   // a silent link's last step, and on which link
-    private val linkNo = ConcurrentHashMap<String, Int>()             // a phone's links, counted as they come up
-    private val seenAt = ConcurrentHashMap<String, Long>()            // when a link came up, or this app first saw it (elapsedRealtime)
+    private val rejected = ConcurrentHashMap.newKeySet<String>() // links told NOT_PAIRED since they connected
+    private val droppedOnce = ConcurrentHashMap.newKeySet<String>() // links dropped for a missing Hello since their phone's last one
+    private val toldChanged = ConcurrentHashMap.newKeySet<String>() // silent links told "our services changed", per connection
+    private val silentSteps = ConcurrentHashMap<String, Pair<SilentLinkCore.Step, Int>>() // a silent link's last step, and on which link
+    private val linkNo = ConcurrentHashMap<String, Int>() // a phone's links, counted as they come up
+    private val seenAt = ConcurrentHashMap<String, Long>() // when a link came up, or this app first saw it (elapsedRealtime)
     private val desk = PairingDesk { n -> ByteArray(n).also(java.security.SecureRandom()::nextBytes) }
+
     @Volatile private var shownCode: String? = null
-    @Volatile private var pairingUntil = 0L                           // 0: open until a phone pairs
+
+    @Volatile private var pairingUntil = 0L // 0: open until a phone pairs
     private val pairExec = Bg.single("pairing")
     private val dirty = HashSet<Int>()
     private var lastHotspotOn = false
@@ -169,7 +200,7 @@ object Relay {
         app = ctx.applicationContext
         CallRegistry.init(app)
         VoiceGate.init(app)
-        Api.refreshSupportTable(app)          // newest phone tiers from hermessim.keremgok.tr (bundled copy as fallback)
+        Api.refreshSupportTable(app) // newest phone tiers from hermessim.keremgok.tr (bundled copy as fallback)
         startLinks()
         Push.start(app)
         Health.init(app)
@@ -183,19 +214,34 @@ object Relay {
         if (pinned() == null) openPairing(0)
         main.postDelayed(tick, TICK_MS)
         scheduleHeartbeat()
-        main.postDelayed({ guardSmsRole(); guardDialerRole() }, 20_000)   // after the daemon is up (service.sh claims SMS 90 s after boot too)
+        main.postDelayed({
+            guardSmsRole()
+            guardDialerRole()
+        }, 20_000) // after the daemon is up (service.sh claims SMS 90 s after boot too)
         main.post { pushMissed() }
         touch(*HostState.ALL.toIntArray())
         Log.i(TAG, "relay up; pinned client=${pinned()?.take(8) ?: "none"}")
         // A Bluetooth stack that goes deaf to a newer Android phone right after pairing gets its switch ([BtStackFix])
-        Thread({ BtStackFix.apply(unpaired = { pinned() == null }, busy = { (::ble.isInitialized && ble.connectedDevices().isNotEmpty()) || CallRegistry.anyCall() }) }, "bt-stack-fix")
-            .apply { isDaemon = true }.start()
+        Thread({
+            BtStackFix.apply(unpaired = { pinned() == null }, busy = {
+                (::ble.isInitialized && ble.connectedDevices().isNotEmpty()) ||
+                    CallRegistry.anyCall()
+            })
+        }, "bt-stack-fix")
+            .apply { isDaemon = true }
+            .start()
     }
 
     private fun startLinks() {
-        pairExec.execute { RemovedMacs.cleanup(app) }          // the bonds of the Macs an older host knew
-        ble = BleLink(app, ::onBytes, ::onLink, { device, max -> links[device.address]?.channel?.next(max) ?: ByteArray(0) },
-            ::pairable)
+        pairExec.execute { RemovedMacs.cleanup(app) } // the bonds of the Macs an older host knew
+        ble =
+            BleLink(
+                app,
+                ::onBytes,
+                ::onLink,
+                { device, max -> links[device.address]?.channel?.next(max) ?: ByteArray(0) },
+                ::pairable,
+            )
         ble.onServiceReady = { askForHello() }
         ble.onConnected = ::linkCameUp
         ble.start()
@@ -212,11 +258,17 @@ object Relay {
     private val lanLinks = HashMap<LanLink.Conn, Link.Lan>()
 
     /** Connection threads hand everything to main, like Bluetooth's binder threads. */
-    private val lanListener = object : LanLink.Listener {
-        override fun opened(conn: LanLink.Conn) = main.post { lanOpened(conn) }.let { }
-        override fun frames(conn: LanLink.Conn, bytes: ByteArray) = main.post { lanLinks[conn]?.let { receive(it, bytes) } }.let { }
-        override fun closed(conn: LanLink.Conn) = main.post { lanClosed(conn) }.let { }
-    }
+    private val lanListener =
+        object : LanLink.Listener {
+            override fun opened(conn: LanLink.Conn) = main.post { lanOpened(conn) }.let { }
+
+            override fun frames(
+                conn: LanLink.Conn,
+                bytes: ByteArray,
+            ) = main.post { lanLinks[conn]?.let { receive(it, bytes) } }.let { }
+
+            override fun closed(conn: LanLink.Conn) = main.post { lanClosed(conn) }.let { }
+        }
 
     private fun lanOpened(conn: LanLink.Conn) {
         val peer = conn.peer ?: return conn.close()
@@ -248,7 +300,15 @@ object Relay {
         val next = targets().singleOrNull() ?: return
         if (next.bluetooth) return
         Log.i(TAG, "the phone's link ended, ${next.id} serves: sending it what it lacks")
-        replay(next, StateMark.newBuilder().setEpoch(HostState.epoch).setSeq(next.stateSeq).build(), next.textSeq)
+        replay(
+            next,
+            StateMark
+                .newBuilder()
+                .setEpoch(HostState.epoch)
+                .setSeq(next.stateSeq)
+                .build(),
+            next.textSeq,
+        )
     }
 
     /** GetLanKey: the asking peer's own key and the name the host announces under. */
@@ -271,15 +331,35 @@ object Relay {
         Updater.start(app) { touch(StateBook.UPDATE, delayMs = 500) }
         HotspotPause.init(app, ::bleNear) { touch(StateBook.HOTSPOT, StateBook.HOTSPOT_LIMITS) }
         HotspotWatch.init(app) { touch(StateBook.HOTSPOT) }
-        Box.start(app) { hotspotMoved(); touch(StateBook.POWER, *lines) }
+        Box.start(app) {
+            hotspotMoved()
+            touch(StateBook.POWER, *lines)
+        }
         watchBattery()
         DataUsage.init(app) { touch(StateBook.HOTSPOT_USAGE, StateBook.HOTSPOT) }
         HotspotGuard.init(app) { touch(StateBook.HOTSPOT_CLIENTS) }
-        Hotspot.watch(app) { hotspotMoved(); touch(*hotspot) }
-        HostWifi.start(app, near = ::bleNear, inCall = CallRegistry::live, paired = { pinned() != null },
-            hotspotOn = { Hotspot.isOnOrStarting(app) }, changed = { touch(StateBook.WIFI, StateBook.NETWORK) })
-        Sims.watch(app, changed = { Sims.protectNewSims(app); Sims.volteOn(app); Sims.log(app); touch(*lines) },
-            radioChanged = { touch(*lines) })
+        Hotspot.watch(app) {
+            hotspotMoved()
+            touch(*hotspot)
+        }
+        HostWifi.start(
+            app,
+            near = ::bleNear,
+            inCall = CallRegistry::live,
+            paired = { pinned() != null },
+            hotspotOn = { Hotspot.isOnOrStarting(app) },
+            changed = { touch(StateBook.WIFI, StateBook.NETWORK) },
+        )
+        Sims.watch(
+            app,
+            changed = {
+                Sims.protectNewSims(app)
+                Sims.volteOn(app)
+                Sims.log(app)
+                touch(*lines)
+            },
+            radioChanged = { touch(*lines) },
+        )
         Sims.attemptsKnown = { touch(StateBook.LINES) }
         ScheduledTexts.init(app) { touch(StateBook.SCHEDULED, delayMs = 0) }
     }
@@ -287,15 +367,24 @@ object Relay {
     /** Battery level and charging reach the phone (app and widget) right away, not with the next other change. */
     private fun watchBattery() {
         var last = -1 to false
-        app.registerReceiver(object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                val charging = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_CHARGING
-                if ((level to charging) != last) { last = level to charging; touch(StateBook.POWER) }
-                // A held limit stops charging with the charger still in: the charge state needs "plugged", not "charging"
-                Box.batteryChanged(level, i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
-            }
-        }, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        app.registerReceiver(
+            object : android.content.BroadcastReceiver() {
+                override fun onReceive(
+                    c: Context,
+                    i: Intent,
+                ) {
+                    val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                    val charging = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_CHARGING
+                    if ((level to charging) != last) {
+                        last = level to charging
+                        touch(StateBook.POWER)
+                    }
+                    // A held limit stops charging with the charger still in: the charge state needs "plugged", not "charging"
+                    Box.batteryChanged(level, i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
+                }
+            },
+            android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+        )
     }
 
     /**
@@ -304,7 +393,10 @@ object Relay {
      */
     private fun hotspotMoved() {
         val radio = Hotspot.isOn(app)
-        if (radio != lastHotspotRadio) { lastHotspotRadio = radio; HotspotPause.hotspotChanged(radio) }
+        if (radio != lastHotspotRadio) {
+            lastHotspotRadio = radio
+            HotspotPause.hotspotChanged(radio)
+        }
         val on = radio || HotspotPause.paused
         if (on == lastHotspotOn) return
         lastHotspotOn = on
@@ -319,8 +411,12 @@ object Relay {
      */
     private fun pushMissed() {
         val log = Events.log(app)
-        if (!phoneNear()) CallRegistry.snapshot().filter { it.incoming && it.phase == CallPhase.CALL_PHASE_RINGING }
-            .forEach { Push.call(log.callCursor, it) }
+        if (!phoneNear()) {
+            CallRegistry
+                .snapshot()
+                .filter { it.incoming && it.phase == CallPhase.CALL_PHASE_RINGING }
+                .forEach { Push.call(log.callCursor, it) }
+        }
         val recent = System.currentTimeMillis() - 120_000
         log.textsAfter(0).forEach { (seq, bytes) ->
             val event = runCatching { Event.parseFrom(bytes) }.getOrNull()
@@ -351,10 +447,14 @@ object Relay {
     fun clientMac(): String? = if (pinned() != null) prefs().getString("client_mac", null) else null
 
     /** The internet link went up or down: the phone's Host tab shows it. */
-    fun remoteChanged() { if (started()) touch(StateBook.REMOTE) }
+    fun remoteChanged() {
+        if (started()) touch(StateBook.REMOTE)
+    }
 
     /** A call-audio profile appeared (built after a daemon restart): the phone can offer the call test. */
-    fun voiceChanged() { if (started()) touch(StateBook.VOICE, StateBook.HOTSPOT_LIMITS) }
+    fun voiceChanged() {
+        if (started()) touch(StateBook.VOICE, StateBook.HOTSPOT_LIMITS)
+    }
 
     // The setup screen can ask before the service has started (fresh install: crashed on the Redmi, 18 Oct).
     private fun pinned(): String? = if (!::app.isInitialized) null else prefs().getString("pinned_install_id", null)
@@ -376,21 +476,28 @@ object Relay {
      * Shows a new pairing code for [ms], or with 0 until a phone pairs (a host without a phone always shows one). The
      * host's own screen comes up with it: the code is nowhere else.
      */
-    fun openPairing(ms: Long = PAIRING_WINDOW_MS) = Bg.onMain {
-        desk.open()
-        pairingUntil = if (ms > 0) SystemClock.elapsedRealtime() + ms else 0
-        Log.i(TAG, "pairing code shown${if (ms > 0) " for ${ms / 1000} s" else ""}")
-        pairingChanged()
-        if (ms > 0) {
-            main.postDelayed({ closePairingWhenDue() }, ms + 500)
-            runCatching { app.startActivity(Intent(app, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("pairing", true)) }
-                .onFailure { Log.w(TAG, "pairing screen: $it") }
+    fun openPairing(ms: Long = PAIRING_WINDOW_MS) =
+        Bg.onMain {
+            desk.open()
+            pairingUntil = if (ms > 0) SystemClock.elapsedRealtime() + ms else 0
+            Log.i(TAG, "pairing code shown${if (ms > 0) " for ${ms / 1000} s" else ""}")
+            pairingChanged()
+            if (ms > 0) {
+                main.postDelayed({ closePairingWhenDue() }, ms + 500)
+                runCatching {
+                    app.startActivity(
+                        Intent(app, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("pairing", true),
+                    )
+                }.onFailure { Log.w(TAG, "pairing screen: $it") }
+            }
         }
-    }
 
     private fun closePairingWhenDue() {
         if (pairingUntil == 0L || SystemClock.elapsedRealtime() < pairingUntil) return
-        if (pinned() == null) { pairingUntil = 0; return }        // nobody paired: the code stays
+        if (pinned() == null) {
+            pairingUntil = 0
+            return
+        } // nobody paired: the code stays
         desk.close()
         pairingUntil = 0
         Log.i(TAG, "pairing code gone")
@@ -409,56 +516,102 @@ object Relay {
      * and the pinned install id still decide who is served; other requests are left to Android.
      */
     private fun watchPairingRequests() {
-        app.registerReceiver(object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                val code = i.getIntExtra(BluetoothDevice.EXTRA_PAIRING_KEY, -1)
-                i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)?.let { pairingRequest(it, code, i) }
-            }
-        }, android.content.IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST).apply { priority = 1000 })
+        app.registerReceiver(
+            object : android.content.BroadcastReceiver() {
+                override fun onReceive(
+                    c: Context,
+                    i: Intent,
+                ) {
+                    val code = i.getIntExtra(BluetoothDevice.EXTRA_PAIRING_KEY, -1)
+                    i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)?.let { pairingRequest(it, code, i) }
+                }
+            },
+            android.content.IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST).apply { priority = 1000 },
+        )
         PairWatch.place = { if (::ble.isInitialized) ble.serviceHandle else 0 }
         PairWatch.start(app)
     }
 
     /** [code]: the Bluetooth confirmation number the phone shows, or -1 when the request carries none. [request]: Android's broadcast. */
-    private fun pairingRequest(dev: BluetoothDevice, code: Int, request: Intent) {
+    private fun pairingRequest(
+        dev: BluetoothDevice,
+        code: Int,
+        request: Intent,
+    ) {
         val address = dev.address
         val known = pinned() != null && address == prefs().getString("client_mac", null)
         PairWatch.request(request, dev, pairable() || known)
         if (!pairable() && !known) return
-        if (pairable() && code >= 0) Bg.onMain {
-            // One number for the phone: the code on the host's screen becomes the one the phone shows
-            desk.adopt(code)
-            Log.i(TAG, "pairing code set to the Bluetooth code")
-            pairingChanged()
+        if (pairable() && code >= 0) {
+            Bg.onMain {
+                // One number for the phone: the code on the host's screen becomes the one the phone shows
+                desk.adopt(code)
+                Log.i(TAG, "pairing code set to the Bluetooth code")
+                pairingChanged()
+            }
         }
         if (known && !pairable()) Log.i(TAG, "pairing request from the paired phone (its keys were reset): accepting")
         pairExec.execute { PairWatch.confirmed(address, RootBt.confirm(app, address)) }
     }
 
-    private fun pairStart(link: Link, m: PairStart) {
+    private fun pairStart(
+        link: Link,
+        m: PairStart,
+    ) {
         if (!link.bluetooth) return refuse(link, Code.CODE_NOT_ALLOWED)
         val (hostKey, salt) = desk.offer(m.publicKey.toByteArray()) ?: return refuse(link, Code.CODE_PAIRING_CLOSED)
-        sendNow(link, Packet.newBuilder().setPairOffer(PairOffer.newBuilder().setPublicKey(ByteString.copyFrom(hostKey))
-            .setSalt(ByteString.copyFrom(salt)).setTriesLeft(desk.triesLeft)).build())
+        sendNow(
+            link,
+            Packet
+                .newBuilder()
+                .setPairOffer(
+                    PairOffer
+                        .newBuilder()
+                        .setPublicKey(ByteString.copyFrom(hostKey))
+                        .setSalt(ByteString.copyFrom(salt))
+                        .setTriesLeft(desk.triesLeft),
+                ).build(),
+        )
     }
 
-    private fun pairProof(link: Link, m: PairProof) {
+    private fun pairProof(
+        link: Link,
+        m: PairProof,
+    ) {
         val claimed = link.claimed
         if (!link.bluetooth || claimed == null) return refuse(link, Code.CODE_NOT_PAIRED)
         when (desk.check(m.proof.toByteArray(), claimed)) {
-            PairResult.PAIRED -> paired(link, claimed)
-            PairResult.CLOSED -> refuse(link, Code.CODE_PAIRING_CLOSED)
+            PairResult.PAIRED -> {
+                paired(link, claimed)
+            }
+
+            PairResult.CLOSED -> {
+                refuse(link, Code.CODE_PAIRING_CLOSED)
+            }
+
             PairResult.WRONG -> {
                 Log.w(TAG, "pairing: wrong proof from ${link.id}, ${desk.triesLeft} tries left")
-                pairingChanged()                                          // the third wrong proof made a new code
-                sendNow(link, Packet.newBuilder().setRefuse(Refuse.newBuilder().setCode(Code.CODE_PAIRING_WRONG)
-                    .setTriesLeft(desk.triesLeft)).build())
+                pairingChanged() // the third wrong proof made a new code
+                sendNow(
+                    link,
+                    Packet
+                        .newBuilder()
+                        .setRefuse(
+                            Refuse
+                                .newBuilder()
+                                .setCode(Code.CODE_PAIRING_WRONG)
+                                .setTriesLeft(desk.triesLeft),
+                        ).build(),
+                )
             }
         }
     }
 
     /** The proof was right: this install id is the phone from now on. A phone before it loses its keys. */
-    private fun paired(link: Link, installId: ByteArray) {
+    private fun paired(
+        link: Link,
+        installId: ByteArray,
+    ) {
         val id = installId.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
         if (pinned() != null && pinned() != id) forgetKeys()
         prefs().edit().putString("pinned_install_id", id).apply()
@@ -470,44 +623,58 @@ object Relay {
 
     // ------------------------------------------------------------- host -> phone
 
-    fun callEvent(e: CallState) = Bg.onMain {
-        if (!started()) return@onMain
-        val live = CallRegistry.live()
-        // Fast BLE link while any call is ringing/dialing/active (alert latency + audio), relaxed when idle.
-        runCatching { ble.setCallPriority(live) }
-        Log.i(TAG, "call ${e.call} ${e.phase} incoming=${e.incoming} line=${if (e.hasLine()) e.line else -1} end=${e.end}")
-        if (e.phase == CallPhase.CALL_PHASE_ENDED && !live) {
-            InternetPath.close("call ended")
-            main.post { HostWifi.evaluate("call ended") }
+    fun callEvent(e: CallState) =
+        Bg.onMain {
+            if (!started()) return@onMain
+            val live = CallRegistry.live()
+            // Fast BLE link while any call is ringing/dialing/active (alert latency + audio), relaxed when idle.
+            runCatching { ble.setCallPriority(live) }
+            Log.i(TAG, "call ${e.call} ${e.phase} incoming=${e.incoming} line=${if (e.hasLine()) e.line else -1} end=${e.end}")
+            if (e.phase == CallPhase.CALL_PHASE_ENDED && !live) {
+                InternetPath.close("call ended")
+                main.post { HostWifi.evaluate("call ended") }
+            }
+            val seq = Events.log(app).nextCall()
+            broadcast(
+                event {
+                    setSeq(seq)
+                    call = e
+                },
+            )
+            // No phone on Bluetooth: the app may be closed, and its system only starts it for a push. One in the room gets
+            // the event above as well; it rings the same call once.
+            if (e.incoming && e.phase == CallPhase.CALL_PHASE_RINGING && !phoneNear()) Push.call(seq, e)
         }
-        val seq = Events.log(app).nextCall()
-        broadcast(event { setSeq(seq); call = e })
-        // No phone on Bluetooth: the app may be closed, and its system only starts it for a push. One in the room gets
-        // the event above as well; it rings the same call once.
-        if (e.incoming && e.phase == CallPhase.CALL_PHASE_RINGING && !phoneNear()) Push.call(seq, e)
-    }
 
     /**
      * A text came in ([event]: its stored `Event` bytes): to the phone now, and as a push if it does not store it.
      */
-    fun textIn(seq: Long, event: ByteArray) = Bg.onMain {
+    fun textIn(
+        seq: Long,
+        event: ByteArray,
+    ) = Bg.onMain {
         if (!started()) return@onMain
         textEvent(event)
         Push.text(seq, event)
     }
 
     /** A stored text event to the phone served now. It stays stored until an EventAck names it. */
-    fun textEvent(event: ByteArray) = Bg.onMain {
-        if (!started()) return@onMain
-        val seq = runCatching { Event.parseFrom(event).seq }.getOrDefault(0)
-        targets().forEach { link -> link.textSeq = maxOf(link.textSeq, seq); sendBytes(link, Fields.bytes(Packet.EVENT_FIELD_NUMBER, event)) }
-    }
+    fun textEvent(event: ByteArray) =
+        Bg.onMain {
+            if (!started()) return@onMain
+            val seq = runCatching { Event.parseFrom(event).seq }.getOrDefault(0)
+            targets().forEach { link ->
+                link.textSeq = maxOf(link.textSeq, seq)
+                sendBytes(link, Fields.bytes(Packet.EVENT_FIELD_NUMBER, event))
+            }
+        }
 
     /** What became of a text the host sent. A status no phone was there to hear is kept (SmsSender.untold). */
-    fun textStatus(status: TextStatus) = Bg.onMain {
-        if (!started()) return@onMain
-        if (broadcast(event { textStatus = status })) SmsSender.told(status.text)
-    }
+    fun textStatus(status: TextStatus) =
+        Bg.onMain {
+            if (!started()) return@onMain
+            if (broadcast(event { textStatus = status })) SmsSender.told(status.text)
+        }
 
     /** The host closed the internet audio path by itself (InternetPath). */
     fun audioPathClosed() = Bg.onMain { broadcast(event { audioPathClosed = AudioPathClosed.getDefaultInstance() }) }
@@ -536,13 +703,21 @@ object Relay {
         return to.isNotEmpty()
     }
 
-    private fun send(link: Link, packet: Packet, answers: Request.OpCase? = null) {
+    private fun send(
+        link: Link,
+        packet: Packet,
+        answers: Request.OpCase? = null,
+    ) {
         val bytes = packet.toByteArray()
         sendBytes(link, bytes, StreamChoice.of(packet, bytes.size, answers))
     }
 
     /** A serialized `Packet` to a link that is served; it leaves when the link's credit allows. */
-    private fun sendBytes(link: Link, packet: ByteArray, stream: Int = if (packet.size > Wire.BULK_FROM) Wire.BULK else Wire.NORMAL): Int {
+    private fun sendBytes(
+        link: Link,
+        packet: ByteArray,
+        stream: Int = if (packet.size > Wire.BULK_FROM) Wire.BULK else Wire.NORMAL,
+    ): Int {
         if (!link.channel.serving) return stream
         link.channel.send(packet, stream)
         link.kick()
@@ -550,16 +725,31 @@ object Relay {
     }
 
     /** To a link before its Hello was accepted: the answers of the session's start and of pairing. */
-    private fun sendNow(link: Link, packet: Packet) = with(link) {
+    private fun sendNow(
+        link: Link,
+        packet: Packet,
+    ) = with(link) {
         channel.send(packet.toByteArray(), Wire.URGENT)
         kick()
     }
 
     /** A request's reply (Ask.answer, any thread). The last reply of a request is kept for a peer that asks again. */
-    internal fun reply(ask: Ask, code: Code, args: LongArray, fill: (Reply.Builder) -> Unit) = Bg.onMain {
+    internal fun reply(
+        ask: Ask,
+        code: Code,
+        args: LongArray,
+        fill: (Reply.Builder) -> Unit,
+    ) = Bg.onMain {
         val channel = ask.link.channel
-        if (channel.sessionId != ask.session) return@onMain            // the session ended: its ids mean nothing now
-        val reply = Reply.newBuilder().setId(ask.req.id).setCode(code).addAllArgs(args.toList()).also(fill).build()
+        if (channel.sessionId != ask.session) return@onMain // the session ended: its ids mean nothing now
+        val reply =
+            Reply
+                .newBuilder()
+                .setId(ask.req.id)
+                .setCode(code)
+                .addAllArgs(args.toList())
+                .also(fill)
+                .build()
         val packet = Packet.newBuilder().setReply(reply).build()
         val bytes = packet.toByteArray()
         if (!reply.hasLog() || reply.log.last) ask.link.running.remove(ask.req.id)
@@ -569,53 +759,76 @@ object Relay {
     }
 
     /** The kept reply of a request that came again. */
-    internal fun resend(link: Link, reply: ByteArray, op: Request.OpCase) {
+    internal fun resend(
+        link: Link,
+        reply: ByteArray,
+        op: Request.OpCase,
+    ) {
         sendBytes(link, reply, StreamChoice.of(Packet.getDefaultInstance(), reply.size, op))
     }
 
     // ------------------------------------------------------------- state
 
     /** The parts behind [groups] changed: they are read again shortly and what differs goes to the phone. Any thread. */
-    internal fun touch(vararg groups: Int, delayMs: Long = 250) = Bg.onMain {
+    internal fun touch(
+        vararg groups: Int,
+        delayMs: Long = 250,
+    ) = Bg.onMain {
         dirty.addAll(groups.toList())
         main.removeCallbacks(flush)
         main.postDelayed(flush, delayMs)
     }
 
     /** As [touch], after the phone system had time to settle. */
-    internal fun touchLater(afterMs: Long, vararg groups: Int) { main.postDelayed({ touch(*groups) }, afterMs) }
+    internal fun touchLater(
+        afterMs: Long,
+        vararg groups: Int,
+    ) {
+        main.postDelayed({ touch(*groups) }, afterMs)
+    }
 
     // Runs on the main thread after every change: a failure here must cost one update, not the process.
-    private val flush = Runnable {
-        Bg.guard("state") {
-            val groups = dirty.toSet()
-            dirty.clear()
-            val (reading, signalWait) = HostState.refresh(app, groups)
-            signalWait?.let { touchLater(it + 50, StateBook.SIGNAL) }
-            sendChanges()
-            if (StateBook.POWER in groups || StateBook.LINES in groups)
-                Health.notices(HealthView(reading.battery, reading.charging, reading.sims, Box.chargeState, Box.chargeLimit)).forEach(::notice)
-            if (StateBook.HOTSPOT_USAGE in groups) dataLimit(reading)
+    private val flush =
+        Runnable {
+            Bg.guard("state") {
+                val groups = dirty.toSet()
+                dirty.clear()
+                val (reading, signalWait) = HostState.refresh(app, groups)
+                signalWait?.let { touchLater(it + 50, StateBook.SIGNAL) }
+                sendChanges()
+                if (StateBook.POWER in groups || StateBook.LINES in groups) {
+                    Health
+                        .notices(
+                            HealthView(reading.battery, reading.charging, reading.sims, Box.chargeState, Box.chargeLimit),
+                        ).forEach(::notice)
+                }
+                if (StateBook.HOTSPOT_USAGE in groups) dataLimit(reading)
+            }
         }
-    }
 
     /** The `State` with what changed since the last one, to the links served now; [except] gets a base instead. */
     private fun sendChanges(except: Link? = null) {
         val state = HostState.book.next() ?: return
         val to = targets().filter { it !== except }
-        to.forEach { link -> link.stateSeq = HostState.book.seq; sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, state)) }
+        to.forEach { link ->
+            link.stateSeq = HostState.book.seq
+            sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, state))
+        }
         if (to.isNotEmpty()) Updater.informed()
     }
 
     /** GetState: the named groups read again and sent whole, with the book's current seq. */
-    internal fun sendState(link: Link, groups: List<Int>) {
+    internal fun sendState(
+        link: Link,
+        groups: List<Int>,
+    ) {
         val wanted = if (groups.isEmpty()) HostState.ALL else groups.toSet()
         val (reading, _) = HostState.refresh(app, wanted - StateBook.SIGNAL)
         if (StateBook.SIGNAL in wanted) {
             HostState.signal.asked(SystemClock.elapsedRealtime())
             HostState.signal(reading, force = true)
         }
-        sendChanges()                         // what the reading changed goes to every link first, with its own seq
+        sendChanges() // what the reading changed goes to every link first, with its own seq
         link.stateSeq = HostState.book.seq
         sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, HostState.book.whole(groups)))
     }
@@ -624,7 +837,14 @@ object Relay {
     private fun dataLimit(reading: HostState.Reading) {
         val out = DataLimit.check(reading.usage.month, reading.hotspot.on)
         val kind = out.notice ?: return
-        notice(Notice.newBuilder().setKind(kind).setValue(out.percent.toLong()).setAtMs(System.currentTimeMillis()).build())
+        notice(
+            Notice
+                .newBuilder()
+                .setKind(kind)
+                .setValue(out.percent.toLong())
+                .setAtMs(System.currentTimeMillis())
+                .build(),
+        )
         if (!out.cutOff) return
         Log.i(TAG, "monthly data limit used up: hotspot off")
         switchHotspot(false, 0) { code -> if (code != Code.CODE_OK) Log.w(TAG, "data limit: hotspot not turned off: $code") }
@@ -632,10 +852,16 @@ object Relay {
 
     // ------------------------------------------------------------- phone -> host
 
-    private fun onLink(d: BluetoothDevice, up: Boolean) = main.post {
+    private fun onLink(
+        d: BluetoothDevice,
+        up: Boolean,
+    ) = main.post {
         rejected.remove(d.address)
         val link = links.getOrPut(d.address) { Link.Ble(d, ble) }
-        if (!up) { toldChanged.remove(d.address); seenAt.remove(d.address) }   // per connection: the next one may need telling again
+        if (!up) {
+            toldChanged.remove(d.address)
+            seenAt.remove(d.address)
+        } // per connection: the next one may need telling again
         if (up) {
             link.channel.newLink()
             PairWatch.subscribed(d.address)
@@ -656,54 +882,80 @@ object Relay {
 
     /** The phone opened the tunnel or lost it: a link lasts while the tunnel is open. The phone says Hello on a new link. */
     private fun roomChanged(present: Boolean) {
-        if (present) { Link.Internet.channel.newLink(); return }
+        if (present) {
+            Link.Internet.channel.newLink()
+            return
+        }
         Link.Internet.channel.close()
         // A room blip mid-call doesn't touch the call's audio path (it has its own socket); it ends with the call.
         if (!CallRegistry.live()) InternetPath.close("the phone left the room")
     }
 
     /** BLE values arrive on binder threads: handled on main, and never let one take the process down. */
-    private fun onBytes(dev: BluetoothDevice, bytes: ByteArray) {
+    private fun onBytes(
+        dev: BluetoothDevice,
+        bytes: ByteArray,
+    ) {
         main.post { receive(links.getOrPut(dev.address) { Link.Ble(dev, ble) }, bytes) }
     }
 
-    private fun receive(link: Link, bytes: ByteArray) {
-        val arrived = try { link.channel.feed(bytes) } catch (e: WireException) {
-            Log.w(TAG, "link ${link.id}: ${e.message}, reset")
-            link.channel.reset(e.fault)
-            link.kick()
-            return
-        }
+    private fun receive(
+        link: Link,
+        bytes: ByteArray,
+    ) {
+        val arrived =
+            try {
+                link.channel.feed(bytes)
+            } catch (e: WireException) {
+                Log.w(TAG, "link ${link.id}: ${e.message}, reset")
+                link.channel.reset(e.fault)
+                link.kick()
+                return
+            }
         arrived.forEach { message ->
             runCatching { onPacket(link, message.packet) }.onFailure { Log.e(TAG, "message from ${link.id} failed: $it") }
         }
         link.kick()
         main.removeCallbacks(link.creditTick)
-        main.postDelayed(link.creditTick, 220)                 // the CREDIT that says the messages arrived
+        main.postDelayed(link.creditTick, 220) // the CREDIT that says the messages arrived
     }
 
-    private fun onPacket(link: Link, bytes: ByteArray) {
-        val p = runCatching { Packet.parseFrom(bytes) }.getOrElse {
-            Log.w(TAG, "link ${link.id}: not a packet, reset")
-            link.channel.reset(WireFault.BAD_PACKET)
-            return
-        }
+    private fun onPacket(
+        link: Link,
+        bytes: ByteArray,
+    ) {
+        val p =
+            runCatching { Packet.parseFrom(bytes) }.getOrElse {
+                Log.w(TAG, "link ${link.id}: not a packet, reset")
+                link.channel.reset(WireFault.BAD_PACKET)
+                return
+            }
         when {
             p.hasHello() -> hello(link, p.hello)
+
             p.hasPairStart() -> pairStart(link, p.pairStart)
+
             p.hasPairProof() -> pairProof(link, p.pairProof)
+
             // A host whose app restarted while the link stayed up: ask for a Hello (the phone would otherwise wait)
             !link.channel.serving -> link.channel.reset(WireFault.NO_SESSION)
+
             p.hasRequest() -> Requests.handle(app, main, link, p.request)
+
             p.hasEventAck() -> Events.log(app).ack(p.eventAck.textsUpTo)
+
             else -> Log.w(TAG, "unexpected ${p.kindCase} from ${link.id}")
         }
     }
 
-    private fun hello(link: Link, h: Hello) {
-        val refusal = HelloRules.refusal(h, pinned())
-            // A key opens the local network only for the peer it was made for
-            ?: Code.CODE_NOT_PAIRED.takeIf { link is Link.Lan && link.peer != HelloRules.id(h) }
+    private fun hello(
+        link: Link,
+        h: Hello,
+    ) {
+        val refusal =
+            HelloRules.refusal(h, pinned())
+                // A key opens the local network only for the peer it was made for
+                ?: Code.CODE_NOT_PAIRED.takeIf { link is Link.Lan && link.peer != HelloRules.id(h) }
         if (refusal != null) {
             link.role = Role.ROLE_UNSPECIFIED
             if (refusal == Code.CODE_NOT_PAIRED) notPaired(link, h)
@@ -713,9 +965,16 @@ object Relay {
         if (!resumed) link.running.clear()
         link.claimed = null
         link.role = h.role
-        val welcome = Welcome.newBuilder().setVersion(Wire.VERSION).setFeatures(HelloRules.FEATURES)
-            .setSessionId(link.channel.sessionId).setResumed(resumed).setEpoch(HostState.epoch).setHost(hostInfo())
-            .setAudioPsm(if (link.bluetooth) ble.audioPsm else 0)
+        val welcome =
+            Welcome
+                .newBuilder()
+                .setVersion(Wire.VERSION)
+                .setFeatures(HelloRules.FEATURES)
+                .setSessionId(link.channel.sessionId)
+                .setResumed(resumed)
+                .setEpoch(HostState.epoch)
+                .setHost(hostInfo())
+                .setAudioPsm(if (link.bluetooth) ble.audioPsm else 0)
         if (resumed) welcome.received = link.channel.received.toInt()
         send(link, Packet.newBuilder().setWelcome(welcome).build())
         val mark = if (h.hasStateMark()) h.stateMark else null
@@ -735,13 +994,22 @@ object Relay {
         return cursor
     }
 
-    private fun hostInfo(): HostInfo = HostInfo.newBuilder().setAppVersion(BuildConfigInfo.version(app))
-        .setDeviceModel("${Build.MANUFACTURER} ${Build.MODEL}").setFirmware(Build.FINGERPRINT)
-        .setMaxBlockedNumbers(CallRulesCore.MAX_NUMBERS)
-        .setMaxBlockedClients(HotspotGuardCore.MAX_BLOCKED).build()
+    private fun hostInfo(): HostInfo =
+        HostInfo
+            .newBuilder()
+            .setAppVersion(BuildConfigInfo.version(app))
+            .setDeviceModel("${Build.MANUFACTURER} ${Build.MODEL}")
+            .setFirmware(Build.FINGERPRINT)
+            .setMaxBlockedNumbers(CallRulesCore.MAX_NUMBERS)
+            .setMaxBlockedClients(HotspotGuardCore.MAX_BLOCKED)
+            .build()
 
     /** What the host does for a phone it serves from now on, apart from the protocol. */
-    private fun served(link: Link, h: Hello, resumed: Boolean) {
+    private fun served(
+        link: Link,
+        h: Hello,
+        resumed: Boolean,
+    ) {
         val via = link.kind.name.lowercase()
         Log.i(TAG, "Hello from ${h.deviceModel} app ${h.appVersion} via $via (session ${if (resumed) "resumed" else "new"})")
         val edit = prefs().edit().putString("client_model", h.deviceModel)
@@ -766,25 +1034,56 @@ object Relay {
      * All a phone lacks after its Hello: the state since [mark], every live call, the texts above [textCursor] and the
      * statuses nobody heard; then ReplayEnd, on the stream that carries the slowest of them, so it arrives last.
      */
-    private fun replay(link: Link, mark: StateMark?, textCursor: Long) {
+    private fun replay(
+        link: Link,
+        mark: StateMark?,
+        textCursor: Long,
+    ) {
         var lane = sendBase(link, mark)
         Updater.informed()
         val log = Events.log(app)
         val calls = CallRegistry.snapshot()
-        calls.forEach { live -> send(link, event { setSeq(log.callCursor); call = live }) }
-        log.textsAfter(textCursor).forEach { (_, event) -> lane = maxOf(lane, sendBytes(link, Fields.bytes(Packet.EVENT_FIELD_NUMBER, event))) }
+        calls.forEach { live ->
+            send(
+                link,
+                event {
+                    setSeq(log.callCursor)
+                    call = live
+                },
+            )
+        }
+        log.textsAfter(textCursor).forEach { (_, event) ->
+            lane =
+                maxOf(lane, sendBytes(link, Fields.bytes(Packet.EVENT_FIELD_NUMBER, event)))
+        }
         link.textSeq = log.textCursor
         SmsSender.untold().forEach { status ->
             send(link, event { textStatus = status })
             SmsSender.told(status.text)
         }
-        val end = ReplayEnd.newBuilder().setTextCursor(log.textCursor).setCallCursor(log.callCursor)
-            .addAllLiveCalls(calls.filter { it.phase != CallPhase.CALL_PHASE_ENDED }.map { it.call }).build()
-        sendBytes(link, Packet.newBuilder().setReplayEnd(end).build().toByteArray(), lane)
+        val end =
+            ReplayEnd
+                .newBuilder()
+                .setTextCursor(log.textCursor)
+                .setCallCursor(log.callCursor)
+                .addAllLiveCalls(calls.filter { it.phase != CallPhase.CALL_PHASE_ENDED }.map { it.call })
+                .build()
+        sendBytes(
+            link,
+            Packet
+                .newBuilder()
+                .setReplayEnd(end)
+                .build()
+                .toByteArray(),
+            lane,
+        )
     }
 
     /** Every group read again, what changed to the other links, then [link]'s base `State` since [mark]. Its stream. */
-    private fun sendBase(link: Link, mark: StateMark?): Int {
+    private fun sendBase(
+        link: Link,
+        mark: StateMark?,
+    ): Int {
         val (reading, _) = HostState.refresh(app, HostState.ALL - StateBook.SIGNAL)
         HostState.signal(reading, force = true)
         sendChanges(except = link)
@@ -793,7 +1092,10 @@ object Relay {
         return sendBytes(link, Fields.bytes(Packet.STATE_FIELD_NUMBER, base))
     }
 
-    private fun refuse(link: Link, code: Code) {
+    private fun refuse(
+        link: Link,
+        code: Code,
+    ) {
         Log.w(TAG, "refusing ${link.id}: $code")
         val refuse = Refuse.newBuilder().setCode(code)
         if (code == Code.CODE_VERSION) refuse.setMinVersion(Wire.VERSION).setMaxVersion(Wire.VERSION)
@@ -806,7 +1108,10 @@ object Relay {
      * pairing; a phone that does not pair is dropped, at once while the host shows no code: connectable advertising
      * stops while a phone is connected, and the paired phone must still find the host.
      */
-    private fun notPaired(link: Link, h: Hello) {
+    private fun notPaired(
+        link: Link,
+        h: Hello,
+    ) {
         link.claimed = h.installId.toByteArray()
         if (link !is Link.Ble) return
         rejected.add(link.id)
@@ -825,7 +1130,12 @@ object Relay {
     private fun forgetPin(): String? {
         pinned()?.let(::forgetLan)
         val address = prefs().getString("client_mac", null)
-        prefs().edit().remove("pinned_install_id").remove("client_model").remove("client_mac").apply()
+        prefs()
+            .edit()
+            .remove("pinned_install_id")
+            .remove("client_model")
+            .remove("client_mac")
+            .apply()
         forgetKeys()
         return address
     }
@@ -833,7 +1143,10 @@ object Relay {
     /** The phone's sessions end. */
     private fun closeSessions() {
         links.values.forEach { it.channel.close() }
-        lanLinks.values.forEach { it.channel.close(); it.drop() }
+        lanLinks.values.forEach {
+            it.channel.close()
+            it.drop()
+        }
         Link.Internet.channel.close()
     }
 
@@ -849,43 +1162,45 @@ object Relay {
             closeSessions()
             link.drop()
             if (address != null) pairExec.execute { RootBt.unbond(app, address) }
-            openPairing(0)                                          // ready for the next phone
+            openPairing(0) // ready for the next phone
             touch(StateBook.REMOTE)
-        }, 500)                                                     // time for the reply to reach the phone
+        }, 500) // time for the reply to reach the phone
     }
 
     /**
      * This phone stops being a host (Retire): the phone gets a Bye, which tells it the host is gone for good, then the
      * host forgets it as after ForgetHost and stops advertising. [done] runs off main.
      */
-    fun retire(done: () -> Unit) = main.post {
-        val bye = Packet.newBuilder().setBye(Bye.newBuilder().setReason(ByeReason.BYE_REASON_RETIRED)).build()
-        broadcast(bye)
-        main.postDelayed({
-            targets().forEach { it.drop() }
-            val address = forgetPin()
-            closeSessions()
-            desk.close()
-            shownCode = null
-            if (::ble.isInitialized) runCatching { ble.stop() }
-            Log.i(TAG, "RETIRED: the phone was told, pairing forgotten")
-            pairExec.execute {
-                listOfNotNull(address).forEach { RootBt.unbond(app, it) }
-                done()
-            }
-        }, 1500)                                               // time for the Bye to reach the phone
-    }
+    fun retire(done: () -> Unit) =
+        main.post {
+            val bye = Packet.newBuilder().setBye(Bye.newBuilder().setReason(ByeReason.BYE_REASON_RETIRED)).build()
+            broadcast(bye)
+            main.postDelayed({
+                targets().forEach { it.drop() }
+                val address = forgetPin()
+                closeSessions()
+                desk.close()
+                shownCode = null
+                if (::ble.isInitialized) runCatching { ble.stop() }
+                Log.i(TAG, "RETIRED: the phone was told, pairing forgotten")
+                pairExec.execute {
+                    listOfNotNull(address).forEach { RootBt.unbond(app, it) }
+                    done()
+                }
+            }, 1500) // time for the Bye to reach the phone
+        }
 
     /**
      * Retire failed after [retire]: Bluetooth back as a host's (GATT service and advertising), so the phone isn't left
      * deaf until someone restarts it. The pairing stays forgotten (the phone was told): it pairs again like a new host.
      */
-    fun unretire() = main.post {
-        if (!::ble.isInitialized) return@post
-        runCatching { ble.start() }.onFailure { Log.w(TAG, "unretire: $it") }
-        openPairing(0)
-        Log.i(TAG, "retire rolled back: advertising as an unpaired host")
-    }
+    fun unretire() =
+        main.post {
+            if (!::ble.isInitialized) return@post
+            runCatching { ble.start() }.onFailure { Log.w(TAG, "unretire: $it") }
+            openPairing(0)
+            Log.i(TAG, "retire rolled back: advertising as an unpaired host")
+        }
 
     // ------------------------------------------------------------- roles
 
@@ -893,9 +1208,17 @@ object Relay {
      *  role must not get a root command every minute for ever. Holding the role again resets it. */
     private val roleRetryAt = HashMap<String, Long>()
     private val roleRetryGap = HashMap<String, Long>()
-    @Synchronized private fun roleRequestDue(role: String, held: Boolean): Boolean {
+
+    @Synchronized private fun roleRequestDue(
+        role: String,
+        held: Boolean,
+    ): Boolean {
         val now = SystemClock.elapsedRealtime()
-        if (held) { roleRetryAt.remove(role); roleRetryGap.remove(role); return false }
+        if (held) {
+            roleRetryAt.remove(role)
+            roleRetryGap.remove(role)
+            return false
+        }
         if (now < (roleRetryAt[role] ?: 0L)) return false
         val gap = ((roleRetryGap[role] ?: 30_000L) * 2).coerceAtMost(3_600_000L)
         roleRetryGap[role] = gap
@@ -929,7 +1252,7 @@ object Relay {
      * back as root when lost.
      */
     private fun guardSmsRole() {
-        if (Retire.running) return                              // giving the phone back: the role goes to its old app
+        if (Retire.running) return // giving the phone back: the role goes to its old app
         val rm = app.getSystemService(android.app.role.RoleManager::class.java) ?: return
         if (!roleRequestDue("sms", rm.isRoleHeld(android.app.role.RoleManager.ROLE_SMS))) return
         Log.w(TAG, "not the default SMS app any more: taking the role back")
@@ -965,7 +1288,8 @@ object Relay {
      */
     private fun linkCameUp(d: BluetoothDevice) {
         links[d.address]?.channel?.takeIf { it.serving }?.let {
-            it.close(); Log.i(TAG, "link ${d.address} is new: its phone has to say Hello again")
+            it.close()
+            Log.i(TAG, "link ${d.address} is new: its phone has to say Hello again")
         }
         if (d.address != prefs().getString("client_mac", null)) return
         seenAt[d.address] = SystemClock.elapsedRealtime()
@@ -985,33 +1309,51 @@ object Relay {
     private fun watchSilent(d: BluetoothDevice?) {
         val now = SystemClock.elapsedRealtime()
         val bond = d?.let { bondOf(it) }
-        if (d == null || pairingOpen() || bond == BluetoothDevice.BOND_BONDING) { noHelloSince = 0; return }
-        if (noHelloSince == 0L) { noHelloSince = now; return }
+        if (d == null || pairingOpen() || bond == BluetoothDevice.BOND_BONDING) {
+            noHelloSince = 0
+            return
+        }
+        if (noHelloSince == 0L) {
+            noHelloSince = now
+            return
+        }
         val s = (now - noHelloSince) / 1000
         if (s < 90) return
         val subscribed = ble.subscribers().any { it.address == d.address }
-        Log.w(TAG, "link ${d.address} has been up for $s s without a Hello (bond $bond, " +
-            "subscribed $subscribed, dropped once ${d.address in droppedOnce})")
-        Diag.event("link_no_hello", org.json.JSONObject().put("what", "bluetooth").put("seconds", s)
-            .put("bond", bond).put("subscribed", subscribed).put("dropped_once", d.address in droppedOnce)
-            // Whether our service moved in the table since this phone last used it, and what was tried
-            .put("place", ble.serviceHandle).put("place_at_hello", ble.handleAtHello)
-            .put("tried", silentSteps[d.address]?.first?.wire ?: "nothing")
-            // What Android said of this phone's links and bond in the last ten minutes
-            .put("steps", org.json.JSONArray(PairWatch.steps())))
+        Log.w(
+            TAG,
+            "link ${d.address} has been up for $s s without a Hello (bond $bond, " +
+                "subscribed $subscribed, dropped once ${d.address in droppedOnce})",
+        )
+        Diag.event(
+            "link_no_hello",
+            org.json
+                .JSONObject()
+                .put("what", "bluetooth")
+                .put("seconds", s)
+                .put("bond", bond)
+                .put("subscribed", subscribed)
+                .put("dropped_once", d.address in droppedOnce)
+                // Whether our service moved in the table since this phone last used it, and what was tried
+                .put("place", ble.serviceHandle)
+                .put("place_at_hello", ble.handleAtHello)
+                .put("tried", silentSteps[d.address]?.first?.wire ?: "nothing")
+                // What Android said of this phone's links and bond in the last ten minutes
+                .put("steps", org.json.JSONArray(PairWatch.steps())),
+        )
     }
 
     private fun serving(d: BluetoothDevice): Boolean = links[d.address]?.channel?.serving == true
 
     private fun askForHello(d: BluetoothDevice) {
         Log.i(TAG, "link ${d.address} is up without a session: asking for a Hello")
-        seenAt.putIfAbsent(d.address, SystemClock.elapsedRealtime())     // a link that outlived this app's restart
+        seenAt.putIfAbsent(d.address, SystemClock.elapsedRealtime()) // a link that outlived this app's restart
         sendNoSession(d)
         // After an app restart the phone's subscription belongs to the old process: our request may never reach it
         // (18 Oct, after a self-update: 3 min of silence). No Hello in [SilentLinkCore.SILENT_MS]: the silent link's steps.
         // By alarm, not by the main thread's timer: that one stops while the host sleeps, and a host that restarts in
         // a drawer goes back to sleep at once (11 Nov 2026).
-        if (d.address in toldChanged || WakeAlarm.pending("hello-wait")) return     // this connection had its steps, or they are due
+        if (d.address in toldChanged || WakeAlarm.pending("hello-wait")) return // this connection had its steps, or they are due
         WakeAlarm.set(app, "hello-wait", SilentLinkCore.SILENT_MS) { silentLink()?.let { helpSilent(it) } }
     }
 
@@ -1024,8 +1366,8 @@ object Relay {
     private fun silentFor(d: BluetoothDevice): Long =
         (SystemClock.elapsedRealtime() - (seenAt[d.address] ?: SystemClock.elapsedRealtime())) / 1000
 
-    private fun stillSilent(d: BluetoothDevice): Boolean = SilentLinkCore.mayHelp(
-        silentLink()?.address == d.address, pairingOpen(), bondOf(d) == BluetoothDevice.BOND_BONDED)
+    private fun stillSilent(d: BluetoothDevice): Boolean =
+        SilentLinkCore.mayHelp(silentLink()?.address == d.address, pairingOpen(), bondOf(d) == BluetoothDevice.BOND_BONDED)
 
     /**
      * The paired phone's link has been up for [SilentLinkCore.SILENT_MS] without a Hello. In order, each only if the
@@ -1041,15 +1383,18 @@ object Relay {
     private fun helpSilent(d: BluetoothDevice) {
         if (!stillSilent(d)) return
         if (toldChanged.add(d.address)) {
-            sendNoSession(d)                // a phone that only has to say Hello again answers this at once
+            sendNoSession(d) // a phone that only has to say Hello again answers this at once
             val told = ble.tellServicesChanged()
             val step = if (told) SilentLinkCore.Step.SERVICES_CHANGED else SilentLinkCore.Step.SERVICES_CHANGED_REFUSED
             silentSteps[d.address] = step to (linkNo[d.address] ?: 0)
-            Log.i(TAG, "no Hello from ${d.address} ${silentFor(d)} s after its link came up: telling it our services " +
-                "changed (ours is at place ${ble.serviceHandle}, at ${ble.handleAtHello} when it last said Hello)" +
-                if (told) "" else ": Android refused")
+            Log.i(
+                TAG,
+                "no Hello from ${d.address} ${silentFor(d)} s after its link came up: telling it our services " +
+                    "changed (ours is at place ${ble.serviceHandle}, at ${ble.handleAtHello} when it last said Hello)" +
+                    if (told) "" else ": Android refused",
+            )
         }
-        if (!droppedOnce.add(d.address)) return                      // once until its next Hello, not every minute
+        if (!droppedOnce.add(d.address)) return // once until its next Hello, not every minute
         WakeAlarm.set(app, "hello-drop", SilentLinkCore.SILENT_MS) { dropSilentLink(d) }
     }
 
@@ -1065,13 +1410,25 @@ object Relay {
         val after = SilentLinkCore.recoveredBy(step?.first, step?.second ?: 0, linkNo[address] ?: 0) ?: return
         val s = (SystemClock.elapsedRealtime() - (seenAt[address] ?: SystemClock.elapsedRealtime())) / 1000
         Log.i(TAG, "Hello from $address after: ${after.wire} ($s s after its link came up)")
-        Diag.event("link_recovered", org.json.JSONObject().put("what", after.wire).put("seconds", s)
-            .put("place", ble.serviceHandle).put("place_at_hello", before), withLog = false)
+        Diag.event(
+            "link_recovered",
+            org.json
+                .JSONObject()
+                .put("what", after.wire)
+                .put("seconds", s)
+                .put("place", ble.serviceHandle)
+                .put("place_at_hello", before),
+            withLog = false,
+        )
     }
 
     /** The device's bond state; -1 when it can't be read (no BLUETOOTH_CONNECT, or the stack refused). */
     private fun bondOf(d: BluetoothDevice): Int {
-        if (app.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) return -1
+        if (app.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return -1
+        }
         return runCatching { d.bondState }.getOrDefault(-1)
     }
 
@@ -1123,26 +1480,27 @@ object Relay {
 
     private fun scheduleHeartbeat() = WakeAlarm.set(app, "heartbeat", if (bleNear()) TICK_MS else HEARTBEAT_IDLE_MS, ::heartbeat)
 
-    private val tick = object : Runnable {
-        override fun run() {
-            lastTickAt = SystemClock.elapsedRealtime()
-            Bg.guard("tick") {
-                askForHello()
-                links.values.filter { it.channel.serving }.forEach(::keepOrAsk)
-                if (Link.Internet.channel.serving) Link.Internet.kick()
-                lanLinks.values.filter { it.channel.serving }.forEach { if (it.channel.silent()) it.drop() else it.kick() }
-                HostWifi.evaluate("tick")
-                guardSmsRole()
-                guardDialerRole()
-                Onboarding.selfHeal(app)
-                Diag.retry()                                     // reports queued while offline
-                if (Box.blocksPowerKey) Daemon.powerKey(true)    // the daemon's dead-man: an unconfirmed block lapses in 15 min
-                // A change no part reported: everything is read again now and then, and only what differs is sent
-                if (++ticks % FULL_READ_TICKS == 0) touch(*HostState.ALL.toIntArray())
+    private val tick =
+        object : Runnable {
+            override fun run() {
+                lastTickAt = SystemClock.elapsedRealtime()
+                Bg.guard("tick") {
+                    askForHello()
+                    links.values.filter { it.channel.serving }.forEach(::keepOrAsk)
+                    if (Link.Internet.channel.serving) Link.Internet.kick()
+                    lanLinks.values.filter { it.channel.serving }.forEach { if (it.channel.silent()) it.drop() else it.kick() }
+                    HostWifi.evaluate("tick")
+                    guardSmsRole()
+                    guardDialerRole()
+                    Onboarding.selfHeal(app)
+                    Diag.retry() // reports queued while offline
+                    if (Box.blocksPowerKey) Daemon.powerKey(true) // the daemon's dead-man: an unconfirmed block lapses in 15 min
+                    // A change no part reported: everything is read again now and then, and only what differs is sent
+                    if (++ticks % FULL_READ_TICKS == 0) touch(*HostState.ALL.toIntArray())
+                }
+                main.postDelayed(this, TICK_MS)
             }
-            main.postDelayed(this, TICK_MS)
         }
-    }
 
     /** A served link gets its idle CREDIT; one that has been silent too long is asked for a Hello instead. */
     private fun keepOrAsk(link: Link.Ble) {
@@ -1160,20 +1518,30 @@ object Relay {
      * SetHotspot from the phone. on = false with [offWhenUnusedS] > 0: the host keeps the "off once unused"
      * timer. [done] hears CODE_OK or why it didn't happen.
      */
-    internal fun switchHotspot(on: Boolean, offWhenUnusedS: Int, done: (Code) -> Unit) {
-        if (!on && offWhenUnusedS > 0) { Hotspot.offWhenUnused(app, offWhenUnusedS); return done(Code.CODE_OK) }
+    internal fun switchHotspot(
+        on: Boolean,
+        offWhenUnusedS: Int,
+        done: (Code) -> Unit,
+    ) {
+        if (!on && offWhenUnusedS > 0) {
+            Hotspot.offWhenUnused(app, offWhenUnusedS)
+            return done(Code.CODE_OK)
+        }
         Hotspot.cancelOffWhenUnused()
         // Starting the hotspot can take the host off Wi-Fi, which may carry this internet call (18 Oct).
         if (on && !bleNear() && CallRegistry.live()) return done(Code.CODE_IN_CALL)
-        HotspotPause.userSwitched(on)        // the user's switch wins over a call pause
+        HotspotPause.userSwitched(on) // the user's switch wins over a call pause
         HostState.hotspotFailed = false
         Hotspot.set(app, on) { ok, detail ->
-            if (!ok) { if (on) HostState.hotspotFailed = true; Log.w(TAG, "hotspot switch: $detail") }
+            if (!ok) {
+                if (on) HostState.hotspotFailed = true
+                Log.w(TAG, "hotspot switch: $detail")
+            }
             done(if (ok) Code.CODE_OK else Code.CODE_FAILED)
             // The AP state change itself reports the hotspot (Hotspot.watch); this catches a settle without one.
             touchLater(1500, *hotspotGroups)
         }
-        touch(*hotspotGroups, delayMs = 0)      // "starting" / off right away, not after the AP settles
+        touch(*hotspotGroups, delayMs = 0) // "starting" / off right away, not after the AP settles
         // A start Android accepted can still die before the AP is up (no state change then): end "starting"
         // as soon as its 15 s window closes.
         if (on) touchLater(15_500, *hotspotGroups)
@@ -1181,6 +1549,5 @@ object Relay {
 }
 
 object BuildConfigInfo {
-    fun version(ctx: Context): String =
-        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
+    fun version(ctx: Context): String = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
 }

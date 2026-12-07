@@ -15,8 +15,9 @@ object UssdCode {
     private const val DIGITS_AND_MARKS = "0123456789*#"
 
     /** Starts with * or #, ends with #, only 0-9 * #, at most [MAX_LENGTH] characters. */
-    fun valid(code: String): Boolean = code.length in 2..MAX_LENGTH && code.first() in "*#" && code.last() == '#' &&
-        code.all { it in DIGITS_AND_MARKS }
+    fun valid(code: String): Boolean =
+        code.length in 2..MAX_LENGTH && code.first() in "*#" && code.last() == '#' &&
+            code.all { it in DIGITS_AND_MARKS }
 
     /** TelephonyManager.USSD_ERROR_SERVICE_UNAVAIL means the line can't run it now; anything else is the network's no. */
     fun failure(androidCode: Int): Code =
@@ -36,22 +37,36 @@ object Ussd {
 
     /** [slot] below 0: the phone system's default line for texts. */
     @SuppressLint("MissingPermission")
-    fun run(ctx: Context, slot: Int, code: String, main: Handler, answer: (Code, String) -> Unit) {
+    fun run(
+        ctx: Context,
+        slot: Int,
+        code: String,
+        main: Handler,
+        answer: (Code, String) -> Unit,
+    ) {
         if (!UssdCode.valid(code)) return answer(Code.CODE_BAD_VALUE, "")
         if (pending != null) return answer(Code.CODE_BUSY, "")
         val sub = Sims.subIdForSlot(ctx, slot)
         if (!SubscriptionManager.isValidSubscriptionId(sub)) return answer(Code.CODE_NO_SERVICE, "")
         val done = once(main, answer)
         val tm = ctx.getSystemService(TelephonyManager::class.java).createForSubscriptionId(sub)
-        val callback = object : TelephonyManager.UssdResponseCallback() {
-            override fun onReceiveUssdResponse(t: TelephonyManager, request: String, response: CharSequence) =
-                done(Code.CODE_OK, response.toString())
+        val callback =
+            object : TelephonyManager.UssdResponseCallback() {
+                override fun onReceiveUssdResponse(
+                    t: TelephonyManager,
+                    request: String,
+                    response: CharSequence,
+                ) = done(Code.CODE_OK, response.toString())
 
-            override fun onReceiveUssdResponseFailed(t: TelephonyManager, request: String, failureCode: Int) {
-                Log.i(TAG, "USSD on slot $slot failed: $failureCode")
-                done(UssdCode.failure(failureCode), "")
+                override fun onReceiveUssdResponseFailed(
+                    t: TelephonyManager,
+                    request: String,
+                    failureCode: Int,
+                ) {
+                    Log.i(TAG, "USSD on slot $slot failed: $failureCode")
+                    done(UssdCode.failure(failureCode), "")
+                }
             }
-        }
         runCatching { tm.sendUssdRequest(code, callback, main) }.onFailure {
             Log.w(TAG, "USSD could not start: $it")
             done(Code.CODE_FAILED, "")
@@ -59,7 +74,10 @@ object Ussd {
     }
 
     /** [answer] wrapped so it runs once, by whichever comes first: the network or the timeout. */
-    private fun once(main: Handler, answer: (Code, String) -> Unit): (Code, String) -> Unit {
+    private fun once(
+        main: Handler,
+        answer: (Code, String) -> Unit,
+    ): (Code, String) -> Unit {
         val timeout = Runnable { finish(answer, Code.CODE_TIMEOUT, "") }
         pending = answer
         main.postDelayed(timeout, TIMEOUT_MS)
@@ -69,7 +87,11 @@ object Ussd {
         }
     }
 
-    private fun finish(answer: (Code, String) -> Unit, code: Code, text: String) {
+    private fun finish(
+        answer: (Code, String) -> Unit,
+        code: Code,
+        text: String,
+    ) {
         if (pending !== answer) return
         pending = null
         answer(code, text)

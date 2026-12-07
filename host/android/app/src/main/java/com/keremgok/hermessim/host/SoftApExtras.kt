@@ -12,16 +12,22 @@ object AppleMarker {
     val BODY = PREFIX + byteArrayOf(0x01, 0x01, 0x03, 0x01, 0x00, 0x00)
 
     /** One information element: its id and its body (without the id and length bytes). */
-    class Element(val id: Int, val body: ByteArray)
+    class Element(
+        val id: Int,
+        val body: ByteArray,
+    )
 
-    private fun isMarker(e: Element) = e.id == ELEMENT_ID && e.body.size >= PREFIX.size &&
-        e.body.copyOfRange(0, PREFIX.size).contentEquals(PREFIX)
+    private fun isMarker(e: Element) =
+        e.id == ELEMENT_ID && e.body.size >= PREFIX.size &&
+            e.body.copyOfRange(0, PREFIX.size).contentEquals(PREFIX)
 
     fun present(elements: List<Element>): Boolean = elements.any(::isMarker)
 
     /** [elements] with the marker in or out; every other element stays as it was. */
-    fun applied(elements: List<Element>, on: Boolean): List<Element> =
-        elements.filterNot(::isMarker) + if (on) listOf(Element(ELEMENT_ID, BODY)) else emptyList()
+    fun applied(
+        elements: List<Element>,
+        on: Boolean,
+    ): List<Element> = elements.filterNot(::isMarker) + if (on) listOf(Element(ELEMENT_ID, BODY)) else emptyList()
 }
 
 /** The running hotspot's channel frequency from the SoftApInfo list Android reports (Hotspot.frequency_mhz). */

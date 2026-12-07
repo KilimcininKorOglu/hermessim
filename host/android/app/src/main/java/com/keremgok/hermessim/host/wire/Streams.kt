@@ -4,7 +4,11 @@ package com.keremgok.hermessim.host.wire
 import java.io.ByteArrayOutputStream
 
 /** A message that arrived whole: its stream, its bytes and its number in the direction's count. */
-class Arrived(val stream: Int, val packet: ByteArray, val number: Long)
+class Arrived(
+    val stream: Int,
+    val packet: ByteArray,
+    val number: Long,
+)
 
 /** Joins the DATA frames of one direction into messages; each stream has at most one message in progress. */
 class Assembler {
@@ -33,15 +37,23 @@ class Assembler {
     }
 
     /** A new session began with the message that just arrived: that Hello is its message 1. */
-    fun newSession() { received = 1 }
+    fun newSession() {
+        received = 1
+    }
 }
 
 /**
  * The messages waiting to be sent, as frames by stream. Urgent frames go first, then normal, then bulk, and a
  * DATA frame leaves only while the other side's byte limit allows it (SPEC.md "CREDIT").
  */
-class Outbox(private val maxBody: Int = Wire.MAX_BODY) {
-    private class Waiting(val frame: Frame, val last: Boolean, val tag: Any?)
+class Outbox(
+    private val maxBody: Int = Wire.MAX_BODY,
+) {
+    private class Waiting(
+        val frame: Frame,
+        val last: Boolean,
+        val tag: Any?,
+    )
 
     private val queues = Array(Wire.STREAMS) { ArrayDeque<Waiting>() }
     private val control = ArrayDeque<Frame>()
@@ -60,7 +72,11 @@ class Outbox(private val maxBody: Int = Wire.MAX_BODY) {
     /** Called with a message's tag and its number when its last frame leaves. */
     var onSent: (tag: Any?, number: Long) -> Unit = { _, _ -> }
 
-    fun queue(packet: ByteArray, stream: Int, tag: Any? = null) {
+    fun queue(
+        packet: ByteArray,
+        stream: Int,
+        tag: Any? = null,
+    ) {
         require(packet.size <= Wire.MAX_MESSAGE) { "message of ${packet.size} bytes" }
         val count = maxOf(1, (packet.size + maxBody - 1) / maxBody)
         for (i in 0 until count) {
@@ -71,12 +87,15 @@ class Outbox(private val maxBody: Int = Wire.MAX_BODY) {
     }
 
     /** A CREDIT or RESET frame: it goes before any DATA frame and needs no credit. */
-    fun queueControl(frame: Frame) { control.addLast(frame) }
+    fun queueControl(frame: Frame) {
+        control.addLast(frame)
+    }
 
     fun isEmpty(): Boolean = pendingAt == pending.size && control.isEmpty() && queues.all { it.isEmpty() }
 
     /** True when frames wait only because the other side's limit is used up. */
-    fun blocked(): Boolean = pendingAt == pending.size && control.isEmpty() && nextData(peek = true) == null && queues.any { it.isNotEmpty() }
+    fun blocked(): Boolean =
+        pendingAt == pending.size && control.isEmpty() && nextData(peek = true) == null && queues.any { it.isNotEmpty() }
 
     /** Up to [max] bytes for one notification or write: whole frames while they fit, else the next piece of one. */
     fun take(max: Int): ByteArray {
@@ -100,8 +119,10 @@ class Outbox(private val maxBody: Int = Wire.MAX_BODY) {
     fun newLink() {
         queues.forEach { it.clear() }
         control.clear()
-        pending = ByteArray(0); pendingAt = 0
-        limit = Wire.FIRST_LIMIT; sentBytes = 0
+        pending = ByteArray(0)
+        pendingAt = 0
+        limit = Wire.FIRST_LIMIT
+        sentBytes = 0
     }
 
     private fun load(): Boolean {
@@ -122,14 +143,21 @@ class Outbox(private val maxBody: Int = Wire.MAX_BODY) {
 }
 
 /** Decides when this side grants the other more bytes (SPEC.md "CREDIT"). */
-class Grant(private val window: Long = 16_384, private val quietMs: Long = 200, private val idleMs: Long = 60_000) {
+class Grant(
+    private val window: Long = 16_384,
+    private val quietMs: Long = 200,
+    private val idleMs: Long = 60_000,
+) {
     private var taken = 0L
     private var granted = Wire.FIRST_LIMIT
     private var lastSentAt = 0L
     private var unacked = false
 
     /** A DATA frame of [bodyBytes] arrived; [whole] when it completed a message. Throws when it passes the limit. */
-    fun arrived(bodyBytes: Int, whole: Boolean) {
+    fun arrived(
+        bodyBytes: Int,
+        whole: Boolean,
+    ) {
         taken += bodyBytes
         if (taken > granted) throw WireException(WireFault.LIMIT_PASSED, "$taken bytes of $granted")
         if (whole) unacked = true
@@ -143,12 +171,19 @@ class Grant(private val window: Long = 16_384, private val quietMs: Long = 200, 
     }
 
     /** The CREDIT frame for [received] messages; the limit moves a full window above what was taken. */
-    fun frame(received: Long, now: Long): Frame {
+    fun frame(
+        received: Long,
+        now: Long,
+    ): Frame {
         granted = taken + window
         lastSentAt = now
         unacked = false
         return FrameCodec.credit(received, granted)
     }
 
-    fun clear() { taken = 0; granted = Wire.FIRST_LIMIT; unacked = false }
+    fun clear() {
+        taken = 0
+        granted = Wire.FIRST_LIMIT
+        unacked = false
+    }
 }

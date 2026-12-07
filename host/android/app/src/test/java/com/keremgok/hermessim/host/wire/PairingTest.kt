@@ -8,6 +8,7 @@ import org.junit.Test
 
 class PairingTest {
     private val case = Vectors.cases("pairing").single()
+
     private fun bytes(key: String) = hex(case.getString(key))
 
     @Test
@@ -17,20 +18,29 @@ class PairingTest {
         assertEquals(case.getString("shared"), X25519.shared(bytes("host_secret"), bytes("phone_key")).hex())
         val key = PairProof.key(bytes("shared"), bytes("salt"))
         assertEquals(case.getString("key"), key.hex())
-        assertEquals(case.getString("proof"),
-            PairProof.proof(key, bytes("phone_key"), bytes("host_key"), case.getString("code"), bytes("install_id")).hex())
+        assertEquals(
+            case.getString("proof"),
+            PairProof.proof(key, bytes("phone_key"), bytes("host_key"), case.getString("code"), bytes("install_id")).hex(),
+        )
     }
 
     /** RFC 7748 section 5.2, first vector. */
     @Test
     fun x25519MatchesTheStandard() {
-        val got = X25519.shared(hex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"),
-            hex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"))
+        val got =
+            X25519.shared(
+                hex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"),
+                hex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"),
+            )
         assertEquals("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552", got.hex())
     }
 
     /** A phone that knows the code: it does what SPEC.md "Pairing" tells the phone to do. */
-    private fun phoneProof(desk: PairingDesk, code: String, installId: ByteArray): ByteArray {
+    private fun phoneProof(
+        desk: PairingDesk,
+        code: String,
+        installId: ByteArray,
+    ): ByteArray {
         val secret = ByteArray(32) { (it + 1).toByte() }
         val phoneKey = X25519.publicKey(secret)
         val (hostKey, salt) = desk.offer(phoneKey)!!

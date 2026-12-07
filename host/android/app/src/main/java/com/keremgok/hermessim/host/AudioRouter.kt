@@ -23,16 +23,20 @@ object AudioRouter {
     private const val RETRY_MS = 500L
 
     private val senders = ConcurrentHashMap<Via, (ByteArray, Int) -> Unit>()
+
     @Volatile private var last: Via? = null
+
     @Volatile private var active: Via? = null
     private val daemonLock = Any()
-    private var daemon: LocalSocket? = null                 // guarded by daemonLock
-    private var pump: Thread? = null                         // guarded by this
+    private var daemon: LocalSocket? = null // guarded by daemonLock
+    private var pump: Thread? = null // guarded by this
 
     /** Caller audio a path's queue had no room for. */
     val droppedSent = AtomicLong()
+
     /** Caller audio a path's transport refused. */
     val sendErrors = AtomicLong()
+
     /** Bluetooth stream bytes skipped to find a packet. */
     val skippedBytes = AtomicLong()
 
@@ -47,6 +51,7 @@ object AudioRouter {
     private val capDrops = AtomicInteger()
 
     private val choke = AudioPathCore.Choke()
+
     @Volatile private var chokedNow = false
 
     /**
@@ -60,13 +65,21 @@ object AudioRouter {
     }
 
     /** A path is ready to carry the caller's audio with [send]. */
-    fun attach(via: Via, send: (ByteArray, Int) -> Unit) {
+    fun attach(
+        via: Via,
+        send: (ByteArray, Int) -> Unit,
+    ) {
         if (via == Via.BLUETOOTH) choke.reset()
         senders[via] = send
         choose()
         synchronized(this) {
             if (pump != null) return
-            pump = Thread(::run, "audio-router").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
+            pump =
+                Thread(::run, "audio-router").apply {
+                    isDaemon = true
+                    priority = Thread.MAX_PRIORITY
+                    start()
+                }
         }
     }
 
@@ -78,8 +91,16 @@ object AudioRouter {
     }
 
     /** One packet of the phone's, from [via], to the daemon (SEQPACKET: one write is one packet). */
-    fun fromPhone(via: Via, b: ByteArray, off: Int, len: Int) {
-        if (last != via) { last = via; choose() }
+    fun fromPhone(
+        via: Via,
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ) {
+        if (last != via) {
+            last = via
+            choose()
+        }
         synchronized(daemonLock) {
             val out = daemon?.outputStream ?: return
             runCatching { out.write(b, off, len) }
@@ -108,7 +129,10 @@ object AudioRouter {
         now ?: return
         Log.i(TAG, "call audio to the phone over ${now.name.lowercase()}")
         Daemon.frame(if (now == Via.INTERNET) 20 else 10)
-        if (now == Via.INTERNET) { capDrops.incrementAndGet(); CallAudioCheck.internetUsed() }
+        if (now == Via.INTERNET) {
+            capDrops.incrementAndGet()
+            CallAudioCheck.internetUsed()
+        }
         HotspotPause.transportChanged("call audio over ${now.name.lowercase()}")
     }
 
@@ -116,7 +140,13 @@ object AudioRouter {
     private fun run() {
         val buf = ByteArray(MAX)
         while (true) {
-            synchronized(this) { if (senders.isEmpty()) { pump = null; Log.i(TAG, "call audio router stopped"); return } }
+            synchronized(this) {
+                if (senders.isEmpty()) {
+                    pump = null
+                    Log.i(TAG, "call audio router stopped")
+                    return
+                }
+            }
             val s = connect()
             if (s != null) {
                 capDrops.incrementAndGet()
@@ -129,7 +159,10 @@ object AudioRouter {
         }
     }
 
-    private fun forward(s: LocalSocket, buf: ByteArray) {
+    private fun forward(
+        s: LocalSocket,
+        buf: ByteArray,
+    ) {
         val din = s.inputStream
         while (senders.isNotEmpty()) {
             val n = din.read(buf)
@@ -140,12 +173,13 @@ object AudioRouter {
         }
     }
 
-    private fun connect(): LocalSocket? = runCatching {
-        LocalSocket(LocalSocket.SOCKET_SEQPACKET).apply {
-            connect(LocalSocketAddress("hermessimd-audio", LocalSocketAddress.Namespace.ABSTRACT))
+    private fun connect(): LocalSocket? =
+        runCatching {
+            LocalSocket(LocalSocket.SOCKET_SEQPACKET).apply {
+                connect(LocalSocketAddress("hermessimd-audio", LocalSocketAddress.Namespace.ABSTRACT))
+            }
+        }.onFailure { Log.w(TAG, "daemon audio socket: $it") }.getOrNull()?.also { s ->
+            synchronized(daemonLock) { daemon = s }
+            Log.i(TAG, "call audio router up (hermessimd)")
         }
-    }.onFailure { Log.w(TAG, "daemon audio socket: $it") }.getOrNull()?.also { s ->
-        synchronized(daemonLock) { daemon = s }
-        Log.i(TAG, "call audio router up (hermessimd)")
-    }
 }

@@ -2,7 +2,9 @@
 package com.keremgok.hermessim.host
 
 /** Ids seen before, the last [limit] of them: [first] is true once per id. Thread-safe and pure. */
-class FirstSeen(private val limit: Int) {
+class FirstSeen(
+    private val limit: Int,
+) {
     private val seen = LinkedHashSet<String>()
 
     @Synchronized

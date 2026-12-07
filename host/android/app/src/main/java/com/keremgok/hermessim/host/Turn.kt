@@ -13,7 +13,12 @@ import java.security.SecureRandom
  * allocation, the permissions and the channel alive. Every answer that carries MESSAGE-INTEGRITY must pass it, and a
  * success must carry it once the credentials are known; others are dropped. Long-term credentials come from /turn.
  */
-class Turn(val server: InetSocketAddress, private val user: String, private val pass: String, private val io: PathSocket) {
+class Turn(
+    val server: InetSocketAddress,
+    private val user: String,
+    private val pass: String,
+    private val io: PathSocket,
+) {
     private companion object {
         const val TAG = "HermesSimHost"
         const val LIFETIME_S = 600
@@ -30,19 +35,27 @@ class Turn(val server: InetSocketAddress, private val user: String, private val 
 
     private var realm = ByteArray(0)
     private var nonce = ByteArray(0)
+
     @Volatile private var key: ByteArray? = null
-    @Volatile var relay: InetSocketAddress? = null; private set
+
+    @Volatile var relay: InetSocketAddress? = null
+        private set
     private val permitted = LinkedHashSet<InetAddress>()
+
     /** The peer bound to [channel], if any. */
     @Volatile private var bound: Pair<InetSocketAddress, Int>? = null
 
     /** A relay of the family asked for; null when the server gave none (the reason is logged). */
     fun allocate(ipv6: Boolean): InetSocketAddress? {
         val family = (if (ipv6) FAMILY_V6 else FAMILY_V4).toByte()
-        val r = request(Stun.ALLOCATE) {
-            listOf(Stun.Attr(Stun.TRANSPORT, byteArrayOf(UDP.toByte(), 0, 0, 0)),
-                Stun.Attr(Stun.ADDRESS_FAMILY, byteArrayOf(family, 0, 0, 0)), Stun.Attr(Stun.LIFETIME, Stun.u32(LIFETIME_S)))
-        }
+        val r =
+            request(Stun.ALLOCATE) {
+                listOf(
+                    Stun.Attr(Stun.TRANSPORT, byteArrayOf(UDP.toByte(), 0, 0, 0)),
+                    Stun.Attr(Stun.ADDRESS_FAMILY, byteArrayOf(family, 0, 0, 0)),
+                    Stun.Attr(Stun.LIFETIME, Stun.u32(LIFETIME_S)),
+                )
+            }
         if (r?.kind != Stun.SUCCESS) return null.also { Log.w(TAG, "turn allocate failed: ${r?.error() ?: "no answer"}") }
         return r.address(Stun.XOR_RELAYED).also { relay = it }
     }
@@ -82,22 +95,37 @@ class Turn(val server: InetSocketAddress, private val user: String, private val 
     }
 
     /** [len] bytes of [data] to [peer] through the relay. */
-    fun send(peer: InetSocketAddress, data: ByteArray, len: Int): Boolean {
+    fun send(
+        peer: InetSocketAddress,
+        data: ByteArray,
+        len: Int,
+    ): Boolean {
         val b = bound
         if (b?.first == peer) {
             val out = ByteArray(4 + len)
-            out[0] = (b.second shr 8).toByte(); out[1] = b.second.toByte(); out[2] = (len shr 8).toByte(); out[3] = len.toByte()
+            out[0] = (b.second shr 8).toByte()
+            out[1] = b.second.toByte()
+            out[2] = (len shr 8).toByte()
+            out[3] = len.toByte()
             System.arraycopy(data, 0, out, 4, len)
             return io.send(out, out.size, server)
         }
         val tid = tid()
-        val bytes = Stun.encode(Stun.SEND or Stun.INDICATION, tid,
-            listOf(Stun.Attr(Stun.XOR_PEER, Stun.xorValue(peer, tid)), Stun.Attr(Stun.DATA, data.copyOf(len))))
+        val bytes =
+            Stun.encode(
+                Stun.SEND or Stun.INDICATION,
+                tid,
+                listOf(Stun.Attr(Stun.XOR_PEER, Stun.xorValue(peer, tid)), Stun.Attr(Stun.DATA, data.copyOf(len))),
+            )
         return io.send(bytes, bytes.size, server)
     }
 
     /** A ChannelData from the server: the bound peer and the data's length (it starts at byte 4); null otherwise. */
-    fun channelData(buf: ByteArray, n: Int, from: InetSocketAddress): Pair<InetSocketAddress, Int>? {
+    fun channelData(
+        buf: ByteArray,
+        n: Int,
+        from: InetSocketAddress,
+    ): Pair<InetSocketAddress, Int>? {
         val (peer, number) = bound ?: return null
         if (from != server || n < 4) return null
         val got = ((buf[0].toInt() and 0xff) shl 8) or (buf[1].toInt() and 0xff)
@@ -106,7 +134,10 @@ class Turn(val server: InetSocketAddress, private val user: String, private val 
     }
 
     /** A Data indication from the server: its peer and data; null for anything else. */
-    fun dataIndication(m: Stun.Message, from: InetSocketAddress): Pair<InetSocketAddress, ByteArray>? {
+    fun dataIndication(
+        m: Stun.Message,
+        from: InetSocketAddress,
+    ): Pair<InetSocketAddress, ByteArray>? {
         if (from != server || m.method != Stun.DATA_METHOD) return null
         val peer = m.address(Stun.XOR_PEER) ?: return null
         return peer to (m.attrs[Stun.DATA] ?: return null)
@@ -114,16 +145,23 @@ class Turn(val server: InetSocketAddress, private val user: String, private val 
 
     private fun createPermission(peers: Collection<InetAddress>): Boolean {
         if (peers.isEmpty()) return true
-        val r = request(Stun.CREATE_PERMISSION) { tid -> peers.map { Stun.Attr(Stun.XOR_PEER, Stun.xorValue(InetSocketAddress(it, 0), tid)) } }
+        val r =
+            request(Stun.CREATE_PERMISSION) { tid -> peers.map { Stun.Attr(Stun.XOR_PEER, Stun.xorValue(InetSocketAddress(it, 0), tid)) } }
         if (r?.kind != Stun.SUCCESS) Log.w(TAG, "turn permission failed: ${r?.error() ?: "no answer"}")
         return r?.kind == Stun.SUCCESS
     }
 
-    private fun channelBind(peer: InetSocketAddress, number: Int): Boolean {
-        val r = request(Stun.CHANNEL_BIND) { tid ->
-            listOf(Stun.Attr(Stun.CHANNEL_NUMBER, byteArrayOf((number shr 8).toByte(), number.toByte(), 0, 0)),
-                Stun.Attr(Stun.XOR_PEER, Stun.xorValue(peer, tid)))
-        }
+    private fun channelBind(
+        peer: InetSocketAddress,
+        number: Int,
+    ): Boolean {
+        val r =
+            request(Stun.CHANNEL_BIND) { tid ->
+                listOf(
+                    Stun.Attr(Stun.CHANNEL_NUMBER, byteArrayOf((number shr 8).toByte(), number.toByte(), 0, 0)),
+                    Stun.Attr(Stun.XOR_PEER, Stun.xorValue(peer, tid)),
+                )
+            }
         if (r?.kind != Stun.SUCCESS) Log.w(TAG, "turn channel bind failed: ${r?.error() ?: "no answer"}")
         return r?.kind == Stun.SUCCESS
     }
@@ -132,7 +170,10 @@ class Turn(val server: InetSocketAddress, private val user: String, private val 
      * One request with the credentials ([attrs] of its transaction id: XOR values depend on it). A 401 or a 438 brings
      * the realm and a nonce, and the request goes again with them.
      */
-    private fun request(method: Int, attrs: (ByteArray) -> List<Stun.Attr>): Stun.Message? {
+    private fun request(
+        method: Int,
+        attrs: (ByteArray) -> List<Stun.Attr>,
+    ): Stun.Message? {
         repeat(TRIES) {
             val tid = tid()
             val r = io.transact(server, Stun.encode(method, tid, withAuth(attrs(tid)), key), tid, ::trusted) ?: return null

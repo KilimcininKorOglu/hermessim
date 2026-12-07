@@ -20,16 +20,17 @@ class RemovedMacsTest {
 
     /** RootBt.unbond refuses any address that is not 17 upper-case hex and colon characters; a bad entry is never passed on. */
     @Test fun `an entry without a valid address is skipped`() {
-        val stored = listOf(
-            "id1|aa:bb:cc:dd:ee:03|lower case",
-            "id2|AA:BB:CC:DD:EE|too short",
-            "id3|AA:BB:CC:DD:EE:04:05|too long",
-            "id4|AA:BB:CC:DD:EE:0G|not hex",
-            "id5|$a",
-            "no separators at all",
-            "",
-            "id6|--mac-source; reboot|name",
-        )
+        val stored =
+            listOf(
+                "id1|aa:bb:cc:dd:ee:03|lower case",
+                "id2|AA:BB:CC:DD:EE|too short",
+                "id3|AA:BB:CC:DD:EE:04:05|too long",
+                "id4|AA:BB:CC:DD:EE:0G|not hex",
+                "id5|$a",
+                "no separators at all",
+                "",
+                "id6|--mac-source; reboot|name",
+            )
         assertEquals(emptyList<String>(), RemovedMacsCore.addresses(stored))
     }
 

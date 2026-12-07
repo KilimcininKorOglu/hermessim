@@ -39,7 +39,14 @@ internal class QuietAfterCall(
          * How many controls the daemon kept held, from its CALL_END reply ("OK quiet=<n>"). Zero for no reply, an
          * error, a reply without the count, or a count that is no whole number the host can hold: nothing is waited on.
          */
-        fun kept(reply: String?): Int = reply?.let { KEPT.find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
+        fun kept(reply: String?): Int =
+            reply?.let {
+                KEPT
+                    .find(it)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.toIntOrNull()
+            } ?: 0
     }
 
     /** Which wait this is; 0: nothing is held after a call. A late callback of an earlier wait finds another number. */
@@ -58,13 +65,23 @@ internal class QuietAfterCall(
         val mine = round
         if (!inCall()) return end("the phone's audio had left the call already")
         log("the host's outputs stay silent until the phone's audio has left the call ($kept controls held)")
-        fun look() { if (round == mine && !inCall()) end("the phone's audio left the call") }
+
+        fun look() {
+            if (round == mine && !inCall()) end("the phone's audio left the call")
+        }
         stop = watch { look() }
         if (stop == null) {
-            fun ask() { later(ASK_MS) { if (round == mine) { look(); if (round == mine) ask() } } }
+            fun ask() {
+                later(ASK_MS) {
+                    if (round == mine) {
+                        look()
+                        if (round == mine) ask()
+                    }
+                }
+            }
             ask()
         } else {
-            look()                                    // it may have left between the look above and the watch
+            look() // it may have left between the look above and the watch
         }
         later(MAX_MS) { if (round == mine) end("still in the call's audio mode after ${MAX_MS / 1000} s") }
     }

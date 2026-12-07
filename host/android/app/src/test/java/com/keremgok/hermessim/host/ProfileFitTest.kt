@@ -10,7 +10,9 @@ import java.io.File
 
 /** A shipped profile on another phone's card (Profile.onThisCard) and the tier the host reports (Compat.onThisPhone). */
 class ProfileFitTest {
-    private fun load(path: String) = JSONObject(File("../../../profiles/$path").readText()).let { Profile(it.getString("id"), it, "family") }
+    private fun load(path: String) =
+        JSONObject(File("../../../profiles/$path").readText()).let { Profile(it.getString("id"), it, "family") }
+
     private val redmi = load("candidates/mt6785-xiaomi-begonia.json")
     private val s20fe = load("qcom/sm8250-samsung-r8q.json")
     private val redmiPcms = mapOf("Playback_1" to 0, "Playback_2" to 2, "Capture_Mono_1" to 17)
@@ -28,7 +30,7 @@ class ProfileFitTest {
         val (fit, _) = redmi.onThisCard({ true }, mapOf("Playback_2" to 4, "Capture_Mono_1" to 19))
         assertEquals(19, fit!!.pcm("capture"))
         assertEquals(4, fit.pcm("inject"))
-        assertEquals(17, redmi.pcm("capture"))                  // the shipped profile itself is untouched
+        assertEquals(17, redmi.pcm("capture")) // the shipped profile itself is untouched
     }
 
     @Test fun aMissingControlOrPcmRejectsIt() {
@@ -45,11 +47,30 @@ class ProfileFitTest {
     }
 
     @Test fun aQualcommProfileLearnsTheCardsVoiceSessionPcms() {
-        val fit = s20fe.onThisCard({ true }, mapOf("MultiMedia1" to 0, "MultiMedia9" to 23, "VoiceMMode1" to 2, "VoiceMMode2" to 15)).first!!
+        val fit =
+            s20fe
+                .onThisCard(
+                    { true },
+                    mapOf("MultiMedia1" to 0, "MultiMedia9" to 23, "VoiceMMode1" to 2, "VoiceMMode2" to 15),
+                ).first!!
         assertTrue(fit.daemonSetLines().containsAll(listOf("SET voice.pcm.1 2", "SET voice.pcm.2 15")))
         // A MediaTek profile never does: its sessions aren't Qualcomm's
-        assertTrue(redmi.onThisCard({ true }, redmiPcms + mapOf("VoiceMMode1" to 2, "VoiceMMode2" to 15)).first!!.daemonSetLines().contains("SET voice.pcm.1 -1"))
-        assertTrue(s20fe.onThisCard({ true }, emptyMap()).first!!.daemonSetLines().contains("SET voice.pcm.2 -1"))
+        assertTrue(
+            redmi
+                .onThisCard({
+                    true
+                }, redmiPcms + mapOf("VoiceMMode1" to 2, "VoiceMMode2" to 15))
+                .first!!
+                .daemonSetLines()
+                .contains("SET voice.pcm.1 -1"),
+        )
+        assertTrue(
+            s20fe
+                .onThisCard({ true }, emptyMap())
+                .first!!
+                .daemonSetLines()
+                .contains("SET voice.pcm.2 -1"),
+        )
     }
 
     @Test fun theProfilesWordToTheAudioServiceIsReadAtACallsStartAndEnd() {
@@ -71,9 +92,18 @@ class ProfileFitTest {
 
     @Test fun everyControlIsChecked() {
         val names = s20fe.controlNames()
-        for (n in listOf("MultiMedia1 Mixer VOC_REC_DL", "Incall_Music Audio Mixer MultiMedia9", "Incall_Music_2 Audio Mixer MultiMedia9",
-                "Voice Tx Device Mute", "Voice Rx Device Mute", "Left AMP Mute", "Right AMP Mute")) assertTrue(n, n in names)
-        assertTrue("Voc Rec Config" !in names)                   // optional: older kernels lack it
+        for (n in listOf(
+            "MultiMedia1 Mixer VOC_REC_DL",
+            "Incall_Music Audio Mixer MultiMedia9",
+            "Incall_Music_2 Audio Mixer MultiMedia9",
+            "Voice Tx Device Mute",
+            "Voice Rx Device Mute",
+            "Left AMP Mute",
+            "Right AMP Mute",
+        )) {
+            assertTrue(n, n in names)
+        }
+        assertTrue("Voc Rec Config" !in names) // optional: older kernels lack it
         assertEquals(redmi.json.getJSONObject("call_controls").length(), redmi.controlNames().size)
     }
 

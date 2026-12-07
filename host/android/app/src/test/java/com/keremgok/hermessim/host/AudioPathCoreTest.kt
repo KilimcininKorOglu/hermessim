@@ -21,11 +21,27 @@ class AudioPathCoreTest {
     private val direct6 = candidate(CandidateKind.CANDIDATE_KIND_DIRECT, 16)
 
     // Any address size, a wrong one too: the phone's candidates are checked by refusal.
-    private fun candidate(kind: CandidateKind, size: Int, port: Int = 40000): Candidate =
-        AudioPathCore.candidate(kind, ByteArray(4), port).toBuilder().setAddress(ByteString.copyFrom(ByteArray(size) { 1 })).build()
+    private fun candidate(
+        kind: CandidateKind,
+        size: Int,
+        port: Int = 40000,
+    ): Candidate =
+        AudioPathCore
+            .candidate(kind, ByteArray(4), port)
+            .toBuilder()
+            .setAddress(ByteString.copyFrom(ByteArray(size) { 1 }))
+            .build()
 
-    private fun open(vararg c: Candidate, id: Int = 16, key: Int = 32) = OpenAudioPath.newBuilder()
-        .setAudioId(ByteString.copyFrom(ByteArray(id))).setKey(ByteString.copyFrom(ByteArray(key))).addAllCandidates(c.toList()).build()
+    private fun open(
+        vararg c: Candidate,
+        id: Int = 16,
+        key: Int = 32,
+    ) = OpenAudioPath
+        .newBuilder()
+        .setAudioId(ByteString.copyFrom(ByteArray(id)))
+        .setKey(ByteString.copyFrom(ByteArray(key)))
+        .addAllCandidates(c.toList())
+        .build()
 
     @Test fun aPathNeedsItsIdItsKeyAndOneToFourGoodCandidates() {
         assertNull(AudioPathCore.refusal(open(direct4, relay4)))
@@ -40,7 +56,7 @@ class AudioPathCoreTest {
 
     @Test fun aPathHasAtMostOneRelay() {
         assertEquals(Code.CODE_BAD_VALUE to 3, AudioPathCore.refusal(open(relay4, relay4)))
-        assertFalse(AudioPathCore.hostRelays(listOf(direct4, relay4)))     // the phone brought one: the host takes none
+        assertFalse(AudioPathCore.hostRelays(listOf(direct4, relay4))) // the phone brought one: the host takes none
         assertTrue(AudioPathCore.hostRelays(listOf(direct4)))
     }
 
@@ -74,9 +90,12 @@ class AudioPathCoreTest {
 
     @Test fun onlyPrivateIpv4AddressesAreLanCandidates() {
         fun a(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
-        val all = listOf(a(10, 0, 0, 5), a(172, 16, 1, 2), a(172, 32, 1, 2), a(192, 168, 43, 1), a(8, 8, 8, 8), a(192, 168, 43, 1), ByteArray(16))
-        assertEquals(listOf(listOf(10, 0, 0, 5), listOf(172, 16, 1, 2), listOf(192, 168, 43, 1)),
-            AudioPathCore.lanAddresses(all).map { it.map { b -> b.toInt() and 0xFF } })
+        val all =
+            listOf(a(10, 0, 0, 5), a(172, 16, 1, 2), a(172, 32, 1, 2), a(192, 168, 43, 1), a(8, 8, 8, 8), a(192, 168, 43, 1), ByteArray(16))
+        assertEquals(
+            listOf(listOf(10, 0, 0, 5), listOf(172, 16, 1, 2), listOf(192, 168, 43, 1)),
+            AudioPathCore.lanAddresses(all).map { it.map { b -> b.toInt() and 0xFF } },
+        )
     }
 
     @Test fun anIpv6OnlyPhoneGetsAnIpv6Relay() {
@@ -132,7 +151,16 @@ class AudioPathCoreTest {
     @Test fun theExpectedLossStaysBetweenFiveAndThirtyPercent() {
         // received, lost, the expected loss
         listOf(Triple(500, 0, 5), Triple(450, 50, 10), Triple(100, 400, 30), Triple(0, 0, null)).forEach { (received, lost, want) ->
-            assertEquals(want, AudioPathCore.loss(with(AudioReport.newBuilder()) { this.received = received; this.lost = lost; build() }))
+            assertEquals(
+                want,
+                AudioPathCore.loss(
+                    with(AudioReport.newBuilder()) {
+                        this.received = received
+                        this.lost = lost
+                        build()
+                    },
+                ),
+            )
         }
     }
 

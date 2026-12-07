@@ -73,7 +73,12 @@ class HostCoresTest {
     }
 
     @Test fun `a push carries the event as a packet, with a long text cut to fit`() {
-        val short = Event.newBuilder().setSeq(5).setTextIn(TextIn.newBuilder().setFrom("+90555").setBody("merhaba")).build()
+        val short =
+            Event
+                .newBuilder()
+                .setSeq(5)
+                .setTextIn(TextIn.newBuilder().setFrom("+90555").setBody("merhaba"))
+                .build()
         assertEquals(short, Packet.parseFrom(PushCore.packet(short)).event)
         val long = short.toBuilder().setTextIn(short.textIn.toBuilder().setBody("ş".repeat(2_000))).build()
         val pushed = Packet.parseFrom(PushCore.packet(long)).event
@@ -82,8 +87,18 @@ class HostCoresTest {
     }
 
     @Test fun `a newer notice replaces the older one of its kind and line`() {
-        val battery = Notice.newBuilder().setKind(NoticeKind.NOTICE_KIND_BATTERY_LOW).setValue(14).build()
-        val locked = Notice.newBuilder().setKind(NoticeKind.NOTICE_KIND_LINE_LOCKED).setLine(0).build()
+        val battery =
+            Notice
+                .newBuilder()
+                .setKind(NoticeKind.NOTICE_KIND_BATTERY_LOW)
+                .setValue(14)
+                .build()
+        val locked =
+            Notice
+                .newBuilder()
+                .setKind(NoticeKind.NOTICE_KIND_LINE_LOCKED)
+                .setLine(0)
+                .build()
         assertEquals("notice-1-x", PushCore.noticeId(battery))
         assertEquals("notice-3-0", PushCore.noticeId(locked))
     }
@@ -98,7 +113,12 @@ class HostCoresTest {
     }
 
     @Test fun `a peer hears of a call when its phase or the far end's ringing changes`() {
-        val dialing = CallState.newBuilder().setCall(1).setPhase(CallPhase.CALL_PHASE_DIALING).build()
+        val dialing =
+            CallState
+                .newBuilder()
+                .setCall(1)
+                .setPhase(CallPhase.CALL_PHASE_DIALING)
+                .build()
         assertTrue(CallCore.changed(null, dialing))
         assertFalse(CallCore.changed(dialing, dialing.toBuilder().setPhaseSinceMs(9).build()))
         assertTrue(CallCore.changed(dialing, dialing.toBuilder().setFarEndRings(true).build()))
@@ -117,7 +137,7 @@ class HostCoresTest {
         val line = StateCore.line(SimLine(slot = 1, carrier = "Turkcell", enabled = true, card = "0011223344556677", attemptsLeft = 3))
         assertEquals(8, line.card.size())
         assertEquals(0x77, line.card.byteAt(7).toInt())
-        assertFalse(line.hasTriesLeft())                              // the line is not locked
+        assertFalse(line.hasTriesLeft()) // the line is not locked
         assertEquals(0, StateCore.card("xyz").size())
         val locked = StateCore.line(SimLine(slot = 0, lock = com.keremgok.hermessim.wire.LineLock.LINE_LOCK_PIN, attemptsLeft = 2))
         assertEquals(2, locked.triesLeft)

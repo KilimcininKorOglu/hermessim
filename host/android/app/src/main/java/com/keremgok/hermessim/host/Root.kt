@@ -15,26 +15,43 @@ import java.util.concurrent.TimeUnit
 object Root {
     private const val TAG = "HermesSimHost"
 
-    data class Result(val code: Int, val out: String) {
+    data class Result(
+        val code: Int,
+        val out: String,
+    ) {
         val ok get() = code == 0
+
         /** The last non-empty output line (helpers end with "ok" / "error ..."). */
-        val last get() = out.lines().map { it.trim() }.lastOrNull { it.isNotEmpty() }.orEmpty()
+        val last get() =
+            out
+                .lines()
+                .map { it.trim() }
+                .lastOrNull { it.isNotEmpty() }
+                .orEmpty()
     }
 
-    fun sh(cmd: String, timeoutMs: Long = 30_000): Result = runCatching {
-        val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
-        val out = StringBuilder()
-        val reader = Thread { runCatching { p.inputStream.bufferedReader().forEachLine { synchronized(out) { out.appendLine(it) } } } }
-            .apply { isDaemon = true; start() }
-        if (!p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
-            p.destroyForcibly()
-            Log.w(TAG, "root: timed out after ${timeoutMs / 1000} s: ${logged(cmd)}")
-            reader.join(500)
-            return Result(-1, synchronized(out) { out.toString() } + "timeout")
-        }
-        reader.join(2000)
-        Result(p.exitValue(), synchronized(out) { out.toString() })
-    }.getOrElse { Result(-1, "su: $it") }
+    fun sh(
+        cmd: String,
+        timeoutMs: Long = 30_000,
+    ): Result =
+        runCatching {
+            val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+            val out = StringBuilder()
+            val reader =
+                Thread { runCatching { p.inputStream.bufferedReader().forEachLine { synchronized(out) { out.appendLine(it) } } } }
+                    .apply {
+                        isDaemon = true
+                        start()
+                    }
+            if (!p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                p.destroyForcibly()
+                Log.w(TAG, "root: timed out after ${timeoutMs / 1000} s: ${logged(cmd)}")
+                reader.join(500)
+                return Result(-1, synchronized(out) { out.toString() } + "timeout")
+            }
+            reader.join(2000)
+            Result(p.exitValue(), synchronized(out) { out.toString() })
+        }.getOrElse { Result(-1, "su: $it") }
 
     /** A command as it may appear in a log: cut before the first quoted word ([q]: SSIDs, passwords, paths). */
     private fun logged(cmd: String) = cmd.substringBefore('\'').take(60).trimEnd() + if ('\'' in cmd) " …" else ""
@@ -43,9 +60,17 @@ object Root {
     fun q(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 
     /** Run one of this app's classes as root (system APIs that check the caller's identity: RootWifi, RootBt). */
-    fun appProcess(ctx: Context, cls: String, vararg args: String, timeoutMs: Long = 30_000): Result =
+    fun appProcess(
+        ctx: Context,
+        cls: String,
+        vararg args: String,
+        timeoutMs: Long = 30_000,
+    ): Result =
         sh("CLASSPATH=${q(ctx.applicationInfo.sourceDir)} app_process /system/bin $cls ${args.joinToString(" ") { q(it) }}", timeoutMs)
 
     /** Fire and forget, off the caller's thread. */
-    fun background(cmd: String, timeoutMs: Long = 30_000) = Thread { sh(cmd, timeoutMs) }.apply { isDaemon = true }.start()
+    fun background(
+        cmd: String,
+        timeoutMs: Long = 30_000,
+    ) = Thread { sh(cmd, timeoutMs) }.apply { isDaemon = true }.start()
 }

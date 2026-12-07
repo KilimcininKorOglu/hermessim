@@ -12,8 +12,8 @@ import com.keremgok.hermessim.wire.NetworkCeiling
  * network type bitmasks, as the modem reports them in getSupportedRadioAccessFamily.
  */
 object NetworkModeCore {
-    const val NR = 1L shl 19                            // NETWORK_TYPE_BITMASK_NR
-    const val LTE = (1L shl 12) or (1L shl 18)          // NETWORK_TYPE_BITMASK_LTE | _LTE_CA
+    const val NR = 1L shl 19 // NETWORK_TYPE_BITMASK_NR
+    const val LTE = (1L shl 12) or (1L shl 18) // NETWORK_TYPE_BITMASK_LTE | _LTE_CA
 
     /** The choices a modem with [supported] offers: none when only one would make sense. */
     fun modes(supported: Long): List<NetworkCeiling> {
@@ -25,25 +25,38 @@ object NetworkModeCore {
     }
 
     /** The mask that allows [mode] and every generation below it. */
-    fun mask(mode: NetworkCeiling, supported: Long): Long = when (mode) {
-        NetworkCeiling.NETWORK_CEILING_4G -> supported and NR.inv()
-        NetworkCeiling.NETWORK_CEILING_3G -> supported and (NR or LTE).inv()
-        else -> supported
-    }
+    fun mask(
+        mode: NetworkCeiling,
+        supported: Long,
+    ): Long =
+        when (mode) {
+            NetworkCeiling.NETWORK_CEILING_4G -> supported and NR.inv()
+            NetworkCeiling.NETWORK_CEILING_3G -> supported and (NR or LTE).inv()
+            else -> supported
+        }
 
     /** The mode an allowed mask stands for: the highest generation it lets through. */
-    fun modeOf(allowed: Long, supported: Long): NetworkCeiling = when {
-        allowed and supported and LTE == 0L -> NetworkCeiling.NETWORK_CEILING_3G
-        supported and NR != 0L && allowed and NR == 0L -> NetworkCeiling.NETWORK_CEILING_4G
-        else -> NetworkCeiling.NETWORK_CEILING_NONE
-    }
+    fun modeOf(
+        allowed: Long,
+        supported: Long,
+    ): NetworkCeiling =
+        when {
+            allowed and supported and LTE == 0L -> NetworkCeiling.NETWORK_CEILING_3G
+            supported and NR != 0L && allowed and NR == 0L -> NetworkCeiling.NETWORK_CEILING_4G
+            else -> NetworkCeiling.NETWORK_CEILING_NONE
+        }
 
     /** Why a peer's choice is refused, or null. */
-    fun refusal(mode: NetworkCeiling, supported: Long, inCall: Boolean): Code? = when {
-        inCall -> Code.CODE_IN_CALL
-        mode !in modes(supported) -> Code.CODE_NOT_OFFERED
-        else -> null
-    }
+    fun refusal(
+        mode: NetworkCeiling,
+        supported: Long,
+        inCall: Boolean,
+    ): Code? =
+        when {
+            inCall -> Code.CODE_IN_CALL
+            mode !in modes(supported) -> Code.CODE_NOT_OFFERED
+            else -> null
+        }
 }
 
 /**
@@ -54,39 +67,55 @@ object NetworkModeCore {
  */
 object NetworkModes {
     private const val TAG = "HermesSimHost"
-    private const val REASON_USER = 0                   // TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER
+    private const val REASON_USER = 0 // TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER
     private val c = TelephonyManager::class.java
 
     fun supported(tm: TelephonyManager): Long =
         runCatching { c.getMethod("getSupportedRadioAccessFamily").invoke(tm) as Long }
-            .onFailure { Log.w(TAG, "network modes: supported types unknown: ${it.cause ?: it}") }.getOrDefault(0L)
+            .onFailure { Log.w(TAG, "network modes: supported types unknown: ${it.cause ?: it}") }
+            .getOrDefault(0L)
 
     /** The line's mode and its choices; null when the modem offers no choice or its mode cannot be read. */
     fun describe(tm: TelephonyManager): Pair<NetworkCeiling, List<NetworkCeiling>>? {
         val supported = supported(tm)
         val modes = NetworkModeCore.modes(supported)
         if (modes.isEmpty()) return null
-        val allowed = runCatching { allowed(tm) }
-            .onFailure { Log.w(TAG, "network modes: allowed types unknown: ${it.cause ?: it}") }.getOrNull() ?: return null
+        val allowed =
+            runCatching { allowed(tm) }
+                .onFailure { Log.w(TAG, "network modes: allowed types unknown: ${it.cause ?: it}") }
+                .getOrNull() ?: return null
         return NetworkModeCore.modeOf(allowed, supported) to modes
     }
 
     /** Sets [mode] on the line of [sub]; CODE_OK, or why not. */
-    fun set(ctx: Context, sub: Int, slot: Int, mode: NetworkCeiling, inCall: Boolean): Code {
+    fun set(
+        ctx: Context,
+        sub: Int,
+        slot: Int,
+        mode: NetworkCeiling,
+        inCall: Boolean,
+    ): Code {
         val tm = ctx.getSystemService(TelephonyManager::class.java).createForSubscriptionId(sub)
         val supported = supported(tm)
         NetworkModeCore.refusal(mode, supported, inCall)?.let { return it }
         val mask = NetworkModeCore.mask(mode, supported)
         return runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= 31)
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
                 c.getMethod("setAllowedNetworkTypesForReason", Int::class.java, Long::class.java).invoke(tm, REASON_USER, mask)
-            else c.getMethod("setPreferredNetworkTypeBitmask", Long::class.java).invoke(tm, mask)
+            } else {
+                c.getMethod("setPreferredNetworkTypeBitmask", Long::class.java).invoke(tm, mask)
+            }
             Log.i(TAG, "SIM slot $slot network mode $mode")
-        }.fold({ Code.CODE_OK }, { Log.w(TAG, "network mode, SIM slot $slot: ${it.cause ?: it}"); Code.CODE_FAILED })
+        }.fold({ Code.CODE_OK }, {
+            Log.w(TAG, "network mode, SIM slot $slot: ${it.cause ?: it}")
+            Code.CODE_FAILED
+        })
     }
 
     private fun allowed(tm: TelephonyManager): Long =
-        if (android.os.Build.VERSION.SDK_INT >= 31)
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
             c.getMethod("getAllowedNetworkTypesForReason", Int::class.java).invoke(tm, REASON_USER) as Long
-        else c.getMethod("getPreferredNetworkTypeBitmask").invoke(tm) as Long
+        } else {
+            c.getMethod("getPreferredNetworkTypeBitmask").invoke(tm) as Long
+        }
 }

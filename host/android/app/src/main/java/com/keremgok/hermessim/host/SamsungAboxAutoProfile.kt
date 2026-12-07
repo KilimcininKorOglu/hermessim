@@ -27,10 +27,11 @@ object SamsungAboxAutoProfile {
     private const val MODE = "CALLFWD"
 
     /** The paths, in the order Samsung's audio service applies them (older 7884 firmware says "master"). */
-    private val PATHS = listOf(
-        listOf("call_forwarding_primary", "call_forwarding_primary-mic"),
-        listOf("call_forwarding_master", "call_forwarding_master-mic"),
-    )
+    private val PATHS =
+        listOf(
+            listOf("call_forwarding_primary", "call_forwarding_primary-mic"),
+            listOf("call_forwarding_master", "call_forwarding_master-mic"),
+        )
 
     /** The downlink's way into a recording stream: only this one is known to end in WDMA1. */
     private const val DOWNLINK_IN = "ABOX NSRC0"
@@ -50,7 +51,9 @@ object SamsungAboxAutoProfile {
     private val STEP = Regex("""<ctl name="([^"]+)" value="([^"]*)"\s*/>|<path name="([^"]+)"\s*/>""")
 
     /** Why the phone gets no profile (the text goes to the auto_profile report). */
-    private class Refused(why: String) : Exception(why)
+    private class Refused(
+        why: String,
+    ) : Exception(why)
 
     private fun refuse(why: String): Nothing = throw Refused(why)
 
@@ -58,18 +61,36 @@ object SamsungAboxAutoProfile {
      * A named path of a mixer file as the controls it sets, in apply order, with the paths it names taken in (as
      * Android's audio_route does). Null when the file has no such path. Pure.
      */
-    fun expand(xml: String, name: String, depth: Int = 0): List<Pair<String, String>>? {
+    fun expand(
+        xml: String,
+        name: String,
+        depth: Int = 0,
+    ): List<Pair<String, String>>? {
         if (depth > 8) return emptyList()
-        val body = PATH.findAll(xml).firstOrNull { it.groupValues[1] == name }?.groupValues?.get(2) ?: return null
-        return STEP.findAll(body).flatMap { m ->
-            if (m.groupValues[1].isNotEmpty()) listOf(m.groupValues[1] to m.groupValues[2])
-            else expand(xml, m.groupValues[3], depth + 1).orEmpty()
-        }.toList()
+        val body =
+            PATH
+                .findAll(xml)
+                .firstOrNull { it.groupValues[1] == name }
+                ?.groupValues
+                ?.get(2) ?: return null
+        return STEP
+            .findAll(body)
+            .flatMap { m ->
+                if (m.groupValues[1].isNotEmpty()) {
+                    listOf(m.groupValues[1] to m.groupValues[2])
+                } else {
+                    expand(xml, m.groupValues[3], depth + 1).orEmpty()
+                }
+            }.toList()
     }
 
     /** The items of an enum control in a HAS reply ("OK count=1 items=A|B"); empty for a number or a switch. */
     private fun items(reply: String): List<String> =
-        reply.substringAfter(" items=", "").takeIf { it.isNotEmpty() }?.split('|').orEmpty()
+        reply
+            .substringAfter(" items=", "")
+            .takeIf { it.isNotEmpty() }
+            ?.split('|')
+            .orEmpty()
 
     /**
      * The phone's mixer files in the order its audio service reads them: the plain "mixer_paths.xml" first, because a
@@ -82,7 +103,13 @@ object SamsungAboxAutoProfile {
      * the phone's mixer path files, the one its audio service uses first. [pcms]: /proc/asound/pcm by name. Returns
      * the profile, or null and why (empty: not this family at all, so other builders may try).
      */
-    fun build(device: String, ask: (String) -> String?, mixers: List<String>, pcms: () -> Map<String, Int>, volumes: List<String> = emptyList()): Pair<Profile?, String> {
+    fun build(
+        device: String,
+        ask: (String) -> String?,
+        mixers: List<String>,
+        pcms: () -> Map<String, Int>,
+        volumes: List<String> = emptyList(),
+    ): Pair<Profile?, String> {
         val reply = { n: String -> ask(n)?.takeIf { it.startsWith("OK") } }
         val marker = reply(MARKER) ?: return null to ""
         return try {
@@ -92,8 +119,14 @@ object SamsungAboxAutoProfile {
         }
     }
 
-    private fun assemble(device: String, reply: (String) -> String?, markerItems: List<String>, mixers: List<String>,
-                         pcms: () -> Map<String, Int>, volumes: List<String>): Pair<Profile?, String> {
+    private fun assemble(
+        device: String,
+        reply: (String) -> String?,
+        markerItems: List<String>,
+        mixers: List<String>,
+        pcms: () -> Map<String, Int>,
+        volumes: List<String>,
+    ): Pair<Profile?, String> {
         if (MODE !in markerItems) refuse("Samsung ABOX: $MARKER has no $MODE ($markerItems)")
         val route = routeOf(mixers)
         val controls = JSONObject()
@@ -108,37 +141,62 @@ object SamsungAboxAutoProfile {
         holdInjectStream(controls, reply, inj)
         val profile = Profile("auto/$device", profileJson(device, cap, inj, pcm.getValue(inj), controls, outputs + quiet), "auto")
         return profile to "Samsung ABOX call forwarding: $CAPTURE_PCM (pcm $cap) <- downlink, $inj (pcm ${pcm[inj]}) -> uplink, " +
-            "${route.map { it.first }.distinct().size} route controls from the phone's own paths, ${outputs.size + quiet.size} outputs held off"
+            "${route.map {
+                it.first
+            }.distinct().size} route controls from the phone's own paths, ${outputs.size + quiet.size} outputs held off"
     }
 
     /** The first mixer file that has the route (the phone's audio service reads one), as the controls it sets. */
     private fun routeOf(mixers: List<String>): List<Pair<String, String>> {
-        val route = mixers.firstNotNullOfOrNull { x -> PATHS.firstNotNullOfOrNull { names -> expandAll(x, names) } }
-            ?: refuse("Samsung ABOX: no call_forwarding paths in the mixer files")
-        if (route.none { it.first == MARKER && it.second == MODE }) refuse("Samsung ABOX: the call_forwarding paths don't set $MARKER=$MODE")
-        if (route.none { it.first == DOWNLINK_IN }) refuse(
-            "Samsung ABOX: the downlink doesn't come in through $DOWNLINK_IN (${route.map { it.first }.distinct()}): a generation not built yet")
+        val route =
+            mixers.firstNotNullOfOrNull { x -> PATHS.firstNotNullOfOrNull { names -> expandAll(x, names) } }
+                ?: refuse("Samsung ABOX: no call_forwarding paths in the mixer files")
+        if (route.none { it.first == MARKER && it.second == MODE }) {
+            refuse(
+                "Samsung ABOX: the call_forwarding paths don't set $MARKER=$MODE",
+            )
+        }
+        if (route.none { it.first == DOWNLINK_IN }) {
+            refuse(
+                "Samsung ABOX: the downlink doesn't come in through $DOWNLINK_IN (${route.map {
+                    it.first
+                }.distinct()}): a generation not built yet",
+            )
+        }
         return route
     }
 
     /** Every named path of [names] taken from [xml], one after the other; null when one of them is missing. */
-    private fun expandAll(xml: String, names: List<String>): List<Pair<String, String>>? {
+    private fun expandAll(
+        xml: String,
+        names: List<String>,
+    ): List<Pair<String, String>>? {
         val parts = names.map { expand(xml, it) ?: return null }
         return parts.flatten()
     }
 
     /** True when the card has [name] and it is a number or a switch (no enum items). */
-    private fun isPlain(reply: (String) -> String?, name: String): Boolean = reply(name)?.let { items(it).isEmpty() } == true
+    private fun isPlain(
+        reply: (String) -> String?,
+        name: String,
+    ): Boolean = reply(name)?.let { items(it).isEmpty() } == true
 
     /** The codec's outputs and the host's own volumes the phone's files set, as far as this card has them: held at 0. */
-    private fun heldOff(reply: (String) -> String?, volumes: List<String>): Pair<List<String>, List<String>> {
+    private fun heldOff(
+        reply: (String) -> String?,
+        volumes: List<String>,
+    ): Pair<List<String>, List<String>> {
         val outputs = OUTPUTS.filter { isPlain(reply, it) }
         val quiet = volumes.filter { isPlain(reply, it) && it !in outputs }.take(12)
         return outputs to quiet
     }
 
     /** The value a route line sets, as the card's own number: an enum item by its index, a number as it is. */
-    private fun routeValue(reply: (String) -> String?, name: String, value: String): Long {
+    private fun routeValue(
+        reply: (String) -> String?,
+        name: String,
+        value: String,
+    ): Long {
         val options = items(reply(name) ?: refuse("Samsung ABOX: no $name"))
         if (options.isEmpty()) return value.toLongOrNull() ?: refuse("Samsung ABOX: $name=$value is no number")
         val index = options.indexOf(value)
@@ -147,12 +205,19 @@ object SamsungAboxAutoProfile {
     }
 
     /** The playback stream our voice goes in at: one that can be put on the mix the route sends to the uplink. */
-    private fun injectStream(reply: (String) -> String?, pcm: Map<String, Int>): String =
+    private fun injectStream(
+        reply: (String) -> String?,
+        pcm: Map<String, Int>,
+    ): String =
         INJECT_PCMS.firstOrNull { n -> pcm[n] != null && reply("ABOX SPUS OUT${n.removePrefix("RDMA")}")?.let { MIX in items(it) } == true }
             ?: refuse("Samsung ABOX: no playback stream of $INJECT_PCMS that can be put on $MIX")
 
     /** Our stream has to reach the mix the route sends on: its own output switch on that mix, held for the call. */
-    private fun holdInjectStream(controls: JSONObject, reply: (String) -> String?, inj: String) {
+    private fun holdInjectStream(
+        controls: JSONObject,
+        reply: (String) -> String?,
+        inj: String,
+    ) {
         val out = "ABOX SPUS OUT${inj.removePrefix("RDMA")}"
         controls.put(out, items(reply(out) ?: refuse("Samsung ABOX: no $out")).indexOf(MIX))
         val into = "ABOX SPUS IN${inj.removePrefix("RDMA")}"
@@ -160,13 +225,36 @@ object SamsungAboxAutoProfile {
         if (rdma >= 0) controls.put(into, rdma)
     }
 
-    private fun profileJson(device: String, capturePcm: Int, inj: String, injectPcm: Int, controls: JSONObject, held: List<String>): JSONObject =
-        JSONObject().put("id", "auto/$device").put("router", "exynos-abox").put("card", 0)
-            .put("capture", JSONObject().put("pcm", capturePcm).put("pcm_name", CAPTURE_PCM).put("rate", 48000).put("channels", 2)
-                .put("route", "-").put("rec_config", "-"))
-            .put("inject", JSONObject().put("pcm", injectPcm).put("pcm_name", inj).put("rate", 48000).put("channels", 2)
-                .put("route_by_session", JSONObject()))
-            .put("session_by_slot", JSONObject().put("0", 1).put("1", 1))
+    private fun profileJson(
+        device: String,
+        capturePcm: Int,
+        inj: String,
+        injectPcm: Int,
+        controls: JSONObject,
+        held: List<String>,
+    ): JSONObject =
+        JSONObject()
+            .put("id", "auto/$device")
+            .put("router", "exynos-abox")
+            .put("card", 0)
+            .put(
+                "capture",
+                JSONObject()
+                    .put("pcm", capturePcm)
+                    .put("pcm_name", CAPTURE_PCM)
+                    .put("rate", 48000)
+                    .put("channels", 2)
+                    .put("route", "-")
+                    .put("rec_config", "-"),
+            ).put(
+                "inject",
+                JSONObject()
+                    .put("pcm", injectPcm)
+                    .put("pcm_name", inj)
+                    .put("rate", 48000)
+                    .put("channels", 2)
+                    .put("route_by_session", JSONObject()),
+            ).put("session_by_slot", JSONObject().put("0", 1).put("1", 1))
             .put("call_controls", controls)
             // The outputs held off are the host's own silence, kept until the phone's audio has left the call (the
             // tones Android plays once a call is over); the route is given back at the call's end. One the route

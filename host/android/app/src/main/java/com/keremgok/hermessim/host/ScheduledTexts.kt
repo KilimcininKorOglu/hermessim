@@ -17,9 +17,14 @@ import com.keremgok.hermessim.wire.ScheduledTexts as ScheduledGroup
  * The texts the host keeps and sends at their time (protocol/v2/SPEC.md "Requests", `ScheduleText`). Pure: the
  * caller gives the clock and stores [texts].
  */
-class ScheduledCore(texts: List<ScheduledText> = emptyList()) {
+class ScheduledCore(
+    texts: List<ScheduledText> = emptyList(),
+) {
     /** Why a text is not taken: [code] and the number the reply carries in args[0]. */
-    data class Refusal(val code: Code, val arg: Long)
+    data class Refusal(
+        val code: Code,
+        val arg: Long,
+    )
 
     private val list = texts.sortedBy { it.sendAtMs }.toMutableList()
 
@@ -30,26 +35,53 @@ class ScheduledCore(texts: List<ScheduledText> = emptyList()) {
      * Takes [req] at [nowMs]; [lineOff] is true when the named line is off. Returns null when the text waits now,
      * also when a text with its ref already waits.
      */
-    fun add(req: ScheduleText, nowMs: Long, lineOff: Boolean): Refusal? {
+    fun add(
+        req: ScheduleText,
+        nowMs: Long,
+        lineOff: Boolean,
+    ): Refusal? {
         val text = req.text
         if (list.any { it.clientRef == text.clientRef }) return null
         refusal(req, nowMs, lineOff)?.let { return it }
-        val entry = ScheduledText.newBuilder().setClientRef(text.clientRef).setTo(text.to).setBody(text.body)
-            .setSendAtMs(req.sendAtMs)
+        val entry =
+            ScheduledText
+                .newBuilder()
+                .setClientRef(text.clientRef)
+                .setTo(text.to)
+                .setBody(text.body)
+                .setSendAtMs(req.sendAtMs)
         if (text.hasLine()) entry.line = text.line
         list += entry.build()
         list.sortBy { it.sendAtMs }
         return null
     }
 
-    private fun refusal(req: ScheduleText, nowMs: Long, lineOff: Boolean): Refusal? = when {
-        req.text.to.isBlank() || req.text.body.isEmpty() -> Refusal(Code.CODE_BAD_VALUE, ScheduleText.TEXT_FIELD_NUMBER.toLong())
-        req.sendAtMs <= nowMs || req.sendAtMs > nowMs + MAX_AHEAD_MS ->
-            Refusal(Code.CODE_BAD_VALUE, ScheduleText.SEND_AT_MS_FIELD_NUMBER.toLong())
-        lineOff -> Refusal(Code.CODE_LINE_OFF, 0)
-        list.size >= MAX_TEXTS -> Refusal(Code.CODE_LIMIT_REACHED, MAX_TEXTS.toLong())
-        else -> null
-    }
+    private fun refusal(
+        req: ScheduleText,
+        nowMs: Long,
+        lineOff: Boolean,
+    ): Refusal? =
+        when {
+            req.text.to.isBlank() || req.text.body.isEmpty() -> {
+                Refusal(Code.CODE_BAD_VALUE, ScheduleText.TEXT_FIELD_NUMBER.toLong())
+            }
+
+            req.sendAtMs <= nowMs || req.sendAtMs > nowMs + MAX_AHEAD_MS -> {
+                Refusal(Code.CODE_BAD_VALUE, ScheduleText.SEND_AT_MS_FIELD_NUMBER.toLong())
+            }
+
+            lineOff -> {
+                Refusal(Code.CODE_LINE_OFF, 0)
+            }
+
+            list.size >= MAX_TEXTS -> {
+                Refusal(Code.CODE_LIMIT_REACHED, MAX_TEXTS.toLong())
+            }
+
+            else -> {
+                null
+            }
+        }
 
     /** Removes and returns the text with [ref], or null when none waits. */
     fun take(ref: ByteString): ScheduledText? {
@@ -78,6 +110,7 @@ object ScheduledTexts {
     private const val TAG = "HermesSimHost"
     private const val ALARM = "scheduled-text"
     private const val KEY = "texts"
+
     /** The longest wait of one alarm: a clock change of the phone is caught up by the next one. */
     private const val MAX_WAIT_MS = 6L * 3600 * 1000
 
@@ -86,7 +119,10 @@ object ScheduledTexts {
     private var changed: () -> Unit = {}
 
     /** Loads the texts, drops those too late, sends those due and sets the alarm for the next one. */
-    fun init(ctx: Context, onChange: () -> Unit) {
+    fun init(
+        ctx: Context,
+        onChange: () -> Unit,
+    ) {
         app = ctx.applicationContext
         changed = onChange
         core = ScheduledCore(load())
@@ -107,7 +143,11 @@ object ScheduledTexts {
         val line = if (req.text.hasLine()) req.text.line else -1
         val lineOff = line >= 0 && Sims.active(app).none { it.simSlotIndex == line }
         val refusal = core.add(req, System.currentTimeMillis(), lineOff)
-        if (refusal == null) { save(); arm(); changed() }
+        if (refusal == null) {
+            save()
+            arm()
+            changed()
+        }
         return refusal
     }
 
@@ -123,7 +163,11 @@ object ScheduledTexts {
 
     private fun fire() {
         val due = core.due(System.currentTimeMillis())
-        if (due.isNotEmpty()) { save(); due.forEach(::send); changed() }
+        if (due.isNotEmpty()) {
+            save()
+            due.forEach(::send)
+            changed()
+        }
         arm()
     }
 
@@ -144,13 +188,18 @@ object ScheduledTexts {
         val stored = app.getSharedPreferences("scheduled", Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()
         return stored.split(',').filter { it.isNotEmpty() }.mapNotNull { entry ->
             runCatching { ScheduledText.parseFrom(Base64.decode(entry, Base64.NO_WRAP)) }
-                .onFailure { Log.w(TAG, "scheduled text unreadable: dropped ($it)") }.getOrNull()
+                .onFailure { Log.w(TAG, "scheduled text unreadable: dropped ($it)") }
+                .getOrNull()
         }
     }
 
-    @SuppressLint("ApplySharedPref")       // a text kept only in memory would be lost with the app
+    @SuppressLint("ApplySharedPref") // a text kept only in memory would be lost with the app
     private fun save() {
         val value = core.texts.joinToString(",") { Base64.encodeToString(it.toByteArray(), Base64.NO_WRAP) }
-        app.getSharedPreferences("scheduled", Context.MODE_PRIVATE).edit().putString(KEY, value).commit()
+        app
+            .getSharedPreferences("scheduled", Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY, value)
+            .commit()
     }
 }
