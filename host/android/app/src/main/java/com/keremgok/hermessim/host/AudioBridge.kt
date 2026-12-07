@@ -55,28 +55,38 @@ class AudioBridge(private val adapter: BluetoothAdapter, private val ble: BleLin
             val srv = try {
                 adapter.listenUsingL2capChannel()      // secure: needs the bonded, encrypted link
             } catch (e: Exception) {
-                // A controller without LE credit-based channels never succeeds: back off to a minute, report once
                 fails++
-                if (fails == 3) Diag.event("audio_channel_failed", org.json.JSONObject().put("what", e.javaClass.simpleName), withLog = false)
-                if (fails <= 3 || fails % 30 == 0) Log.e(TAG, "L2CAP listen failed ($fails): $e")
-                Thread.sleep(minOf(60_000L, 2_000L shl minOf(fails - 1, 5))); continue
+                listenFailed(e, fails)
+                continue
             }
             fails = 0
-            server = srv
-            ble.audioPsm = srv.psm
-            Log.i(TAG, "audio L2CAP listening psm=${srv.psm}")
-            try {
-                while (acceptThread != null) {
-                    val sock = srv.accept()             // one phone audio connection at a time
-                    Log.i(TAG, "audio L2CAP connected ${sock.remoteDevice?.address}")
-                    bridge(sock)
-                    Log.i(TAG, "audio L2CAP closed")
-                }
-            } catch (e: Exception) {
-                Log.i(TAG, "audio accept ended: $e")
-            } finally {
-                runCatching { srv.close() }
+            serve(srv)
+        }
+    }
+
+    /** A controller without LE credit-based channels never succeeds: back off to a minute, report once. */
+    private fun listenFailed(e: Exception, fails: Int) {
+        if (fails == 3) Diag.event("audio_channel_failed", org.json.JSONObject().put("what", e.javaClass.simpleName), withLog = false)
+        if (fails <= 3 || fails % 30 == 0) Log.e(TAG, "L2CAP listen failed ($fails): $e")
+        Thread.sleep(minOf(60_000L, 2_000L shl minOf(fails - 1, 5)))
+    }
+
+    /** One phone audio connection after another on [srv], until accepting fails or the bridge stops. */
+    private fun serve(srv: BluetoothServerSocket) {
+        server = srv
+        ble.audioPsm = srv.psm
+        Log.i(TAG, "audio L2CAP listening psm=${srv.psm}")
+        try {
+            while (acceptThread != null) {
+                val sock = srv.accept()             // one phone audio connection at a time
+                Log.i(TAG, "audio L2CAP connected ${sock.remoteDevice?.address}")
+                bridge(sock)
+                Log.i(TAG, "audio L2CAP closed")
             }
+        } catch (e: Exception) {
+            Log.i(TAG, "audio accept ended: $e")
+        } finally {
+            runCatching { srv.close() }
         }
     }
 
