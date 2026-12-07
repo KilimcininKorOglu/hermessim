@@ -195,12 +195,7 @@ object Box {
 
     private fun apply() {
         val orig = JSONObject(prefs.getString("orig", "{}")!!)
-        for ((ns, key, value) in plan()) {
-            val id = "$ns/$key"
-            val cur = original(id, read(ns, key)) ?: continue   // not on this phone: leave it alone
-            if (!orig.has(id)) orig.put(id, cur)
-            if (cur != value) write(ns, key, value)
-        }
+        writePlan(orig)
         // The phone app to give back at Retire, before the role is taken; never ourselves (the host already holds it
         // from its first start, and "us" was recorded as the phone's own; audit, 20 Oct 2026)
         val dialer = app.getSystemService(TelecomManager::class.java).defaultDialerPackage
@@ -218,6 +213,16 @@ object Box {
         Daemon.powerKey(true)                               // no wake-and-flash on a power press (19 Oct)
         if (app.getSystemService(PowerManager::class.java).isInteractive) Daemon.screenOff()
         Log.i(TAG, "box mode applied (${orig.length()} originals saved)")
+    }
+
+    /** Writes box mode's settings, each one's value before it kept in [orig] (the first time only). */
+    private fun writePlan(orig: JSONObject) {
+        for ((ns, key, value) in plan()) {
+            val id = "$ns/$key"
+            val cur = original(id, read(ns, key)) ?: continue   // not on this phone: leave it alone
+            if (!orig.has(id)) orig.put(id, cur)
+            if (cur != value) write(ns, key, value)
+        }
     }
 
     private fun restore() {
