@@ -60,24 +60,28 @@ object DataUsage {
         val rx = Regex("rx=(\\d+)").find(reply ?: "")?.groupValues?.get(1)?.toLongOrNull() ?: return@query
         val tx = Regex("tx=(\\d+)").find(reply ?: "")?.groupValues?.get(1)?.toLongOrNull() ?: return@query
         val p = prefs
-        val lastRx = p.getLong("last_rx_$iface", -1)
-        val lastTx = p.getLong("last_tx_$iface", -1)
         // tx on the hotspot interface = data sent to connected devices (their download).
-        val down = when { lastTx < 0 -> 0L; tx >= lastTx -> tx - lastTx; else -> tx }
-        val up = when { lastRx < 0 -> 0L; rx >= lastRx -> rx - lastRx; else -> rx }
+        val down = since(tx, p.getLong("last_tx_$iface", -1))
+        val up = since(rx, p.getLong("last_rx_$iface", -1))
         val e = p.edit().putLong("last_rx_$iface", rx).putLong("last_tx_$iface", tx)
-        if (down + up > 0) {
-            val day = LocalDate.now().toString()
-            val month = YearMonth.now().toString()
-            val todayBase = if (p.getString("day", null) == day) p.getLong("today", 0) else 0
-            val monthBase = if (p.getString("month_key", null) == month) p.getLong("month", 0) else 0
-            e.putLong("session_down", p.getLong("session_down", 0) + down)
-                .putLong("session_up", p.getLong("session_up", 0) + up)
-                .putString("day", day).putLong("today", todayBase + down + up)
-                .putString("month_key", month).putLong("month", monthBase + down + up)
-        }
+        if (down + up > 0) add(p, e, down, up)
         e.apply()
         if (down + up > 0) { Log.i(TAG, "hotspot data +${(down + up) / 1024} KiB"); main.post { onUpdate?.invoke() } }
+    }
+
+    /** Bytes counted since [last] (-1: none yet, so nothing); a counter below it started again from 0. */
+    private fun since(now: Long, last: Long): Long = when { last < 0 -> 0L; now >= last -> now - last; else -> now }
+
+    /** Adds [down] and [up] to the session, today's and this month's totals, in [e]. */
+    private fun add(p: android.content.SharedPreferences, e: android.content.SharedPreferences.Editor, down: Long, up: Long) {
+        val day = LocalDate.now().toString()
+        val month = YearMonth.now().toString()
+        val todayBase = if (p.getString("day", null) == day) p.getLong("today", 0) else 0
+        val monthBase = if (p.getString("month_key", null) == month) p.getLong("month", 0) else 0
+        e.putLong("session_down", p.getLong("session_down", 0) + down)
+            .putLong("session_up", p.getLong("session_up", 0) + up)
+            .putString("day", day).putLong("today", todayBase + down + up)
+            .putString("month_key", month).putLong("month", monthBase + down + up)
     }
 
     private fun forgetLast(iface: String) = Daemon.query("IFSTATS $iface") { reply ->
