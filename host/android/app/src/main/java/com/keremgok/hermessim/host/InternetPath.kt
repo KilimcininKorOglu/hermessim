@@ -237,12 +237,15 @@ object InternetPath {
             AudioRouter.fromPhone(Via.INTERNET, o.plain, 0, o.plain.size)
             return
         }
-        // A probe: the local network wins over another direct way, which wins over a relay; an ask is answered on
-        // the way it came.
+        probe(p, o.plain, route)
+    }
+
+    /** A probe: the local network wins over another direct way, which wins over a relay; an ask is answered on the way it came. */
+    private fun probe(p: Path, plain: ByteArray, route: PathSocket.Route) {
         val best = p.probeRoute
         if (best == null || p.rank(route) < p.rank(best)) p.probeRoute = route
-        if (o.plain.size == AudioPacket.PROBE_SIZE && o.plain[0].toInt() == AudioPacket.PROBE_ASK) {
-            val answer = o.plain.copyOf().also { it[0] = AudioPacket.PROBE_ANSWER.toByte() }
+        if (plain.size == AudioPacket.PROBE_SIZE && plain[0].toInt() == AudioPacket.PROBE_ASK) {
+            val answer = plain.copyOf().also { it[0] = AudioPacket.PROBE_ANSWER.toByte() }
             p.seal.seal(AudioPacket.PROBE, answer)?.let { transmit(p, it, route) }
         }
     }
