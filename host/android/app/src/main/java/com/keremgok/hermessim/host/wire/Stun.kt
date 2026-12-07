@@ -73,6 +73,15 @@ object Stun {
         val size = bb.short.toInt() and 0xffff
         if (bb.int != MAGIC || size % 4 != 0 || HEADER + size > len) return null
         val raw = d.copyOfRange(off, off + HEADER + size)
+        val (attrs, integrityAt) = attributes(raw) ?: return null
+        return Message(type, raw.copyOfRange(8, HEADER), attrs, integrityAt, raw)
+    }
+
+    /**
+     * The attributes of [raw] (the first of each type, none after MESSAGE-INTEGRITY) and where MESSAGE-INTEGRITY starts
+     * (-1: nowhere); null when an attribute runs past the end.
+     */
+    private fun attributes(raw: ByteArray): Pair<Map<Int, ByteArray>, Int>? {
         val attrs = HashMap<Int, ByteArray>()
         var integrityAt = -1
         var at = HEADER
@@ -84,7 +93,7 @@ object Stun {
             if (t == INTEGRITY && integrityAt < 0) integrityAt = at
             at += 4 + l + (4 - l % 4) % 4
         }
-        return Message(type, raw.copyOfRange(8, HEADER), attrs, integrityAt, raw)
+        return attrs to integrityAt
     }
 
     /** MESSAGE-INTEGRITY holds under [key]: HMAC-SHA1 over the message up to it, with the length ending after it. */
