@@ -163,25 +163,45 @@ object Requests {
     private fun setHotspotSetup(a: Ask) {
         val name = HostNameCore.requested(a.req.setHotspotSetup)
         if (name != null && name !is BtName.Check.Ok) return a.answer(Code.CODE_BAD_VALUE, SetHotspotSetup.NAME_FIELD_NUMBER.toLong())
-        val s = (name as? BtName.Check.Ok)?.let { a.req.setHotspotSetup.toBuilder().setName(it.name).build() } ?: a.req.setHotspotSetup
-        // Pausing during calls is only for hosts whose hotspot can only use 2.4 GHz
-        if (s.hasPauseInCalls() && s.pauseInCalls && !Hotspot.callPauseOffered(app)) return a.answer(Code.CODE_NOT_OFFERED)
-        if (s.hasWatch() && !WatchSettings.valid(s.watch)) return a.answer(Code.CODE_BAD_VALUE, SetHotspotSetup.WATCH_FIELD_NUMBER.toLong())
-        val now = Hotspot.info(app)
-        val wanted = HotspotCore.wanted(now, s)
-        val radio = HotspotCore.touchesRadio(s) && wanted != HotspotCore.wanted(now, SetHotspotSetup.getDefaultInstance())
+        val s = withName(a.req.setHotspotSetup, name)
+        hostRefusal(s)?.let { (code, args) -> return a.answer(code, *args) }
+        val (wanted, radio) = radioChange(s)
         if (radio) HotspotCore.refusal(wanted)?.let { (code, field) -> return a.answer(code, field.toLong()) }
         // Checked whole: now the name goes to Bluetooth; the hotspot takes it below, in the same save as the rest
         if (name is BtName.Check.Ok && !rename(name.name, hotspotSaved = radio)) return a.answer(Code.CODE_FAILED)
-        if (s.hasMonthLimitBytes() && DataLimit.set(s.monthLimitBytes)) Log.i(TAG, "hotspot month limit ${s.monthLimitBytes / 1_000_000} MB")
-        if (s.hasPauseInCalls()) HotspotPause.setSetting(s.pauseInCalls)
-        if (s.hasWatch()) HotspotWatch.setSetting(s.watch)
+        saveHostSettings(s)
         Relay.touch(StateBook.HOTSPOT)
         if (!radio) return a.ok()             // a running hotspot is not started again for these
         Hotspot.configure(app, wanted) { code ->
             a.answer(code)
             Relay.touchLater(1500, StateBook.HOTSPOT)
         }
+    }
+
+    /** [s] with the checked host [name] in place of the one asked for. */
+    private fun withName(s: SetHotspotSetup, name: BtName.Check?): SetHotspotSetup =
+        (name as? BtName.Check.Ok)?.let { s.toBuilder().setName(it.name).build() } ?: s
+
+    /** The hotspot settings [s] leads to, and whether they change the phone's own hotspot. */
+    private fun radioChange(s: SetHotspotSetup): Pair<ApWanted, Boolean> {
+        val now = Hotspot.info(app)
+        val wanted = HotspotCore.wanted(now, s)
+        return wanted to (HotspotCore.touchesRadio(s) && wanted != HotspotCore.wanted(now, SetHotspotSetup.getDefaultInstance()))
+    }
+
+    /** Why the host's own settings in [s] are refused (the code and its arguments), or null. */
+    private fun hostRefusal(s: SetHotspotSetup): Pair<Code, LongArray>? = when {
+        // Pausing during calls is only for hosts whose hotspot can only use 2.4 GHz
+        s.hasPauseInCalls() && s.pauseInCalls && !Hotspot.callPauseOffered(app) -> Code.CODE_NOT_OFFERED to LongArray(0)
+        s.hasWatch() && !WatchSettings.valid(s.watch) -> Code.CODE_BAD_VALUE to longArrayOf(SetHotspotSetup.WATCH_FIELD_NUMBER.toLong())
+        else -> null
+    }
+
+    /** The month limit, the call pause and the watch: the host's own settings, not the phone's hotspot. */
+    private fun saveHostSettings(s: SetHotspotSetup) {
+        if (s.hasMonthLimitBytes() && DataLimit.set(s.monthLimitBytes)) Log.i(TAG, "hotspot month limit ${s.monthLimitBytes / 1_000_000} MB")
+        if (s.hasPauseInCalls()) HotspotPause.setSetting(s.pauseInCalls)
+        if (s.hasWatch()) HotspotWatch.setSetting(s.watch)
     }
 
     /**
