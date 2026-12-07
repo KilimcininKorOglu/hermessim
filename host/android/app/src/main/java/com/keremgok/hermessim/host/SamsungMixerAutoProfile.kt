@@ -55,30 +55,47 @@ object SamsungMixerAutoProfile {
      * (empty: not this family at all, so other builders may try).
      */
     fun build(device: String, ask: (String) -> String?, pcms: () -> Map<String, Int>): Pair<Profile?, String> {
-        fun reply(n: String) = ask(n)?.takeIf { it.startsWith("OK") }
+        val reply = { n: String -> ask(n)?.takeIf { it.startsWith("OK") } }
         val marker = reply(MARKER) ?: return null to ""
         ABOX.firstOrNull { reply(it) != null }?.let { return null to "Samsung AudioMixer: an ABOX control ($it) too" }
-        fun count(r: String) = Regex("\\bcount=(\\d+)").find(r)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        fun items(r: String) = r.substringAfter(" items=", "").takeIf { it.isNotEmpty() }?.split('|').orEmpty()
         // A daemon from before 0.12.19 answers HAS without the options: the new one, swapped in after an app update, will
         if (items(marker).isEmpty()) return null to "Samsung AudioMixer: hermessimd lists no options (an older build)"
 
         val controls = JSONObject()
-        val outputs = OUTPUTS.filter { n -> reply(n)?.let { count(it) == 1 && items(it).isEmpty() } == true }
+        val outputs = switches(reply)
         if (EARPIECE.none { it in outputs } || SPEAKER.none { it in outputs })
             return null to "Samsung AudioMixer: no earpiece or speaker control to hold off (found $outputs)"
         outputs.forEach { controls.put(it, 0) }
-        val route = ROUTE + listOfNotNull((CH3_REC to "Off").takeIf { reply(CH3_REC) != null })
-        for ((name, option) in route) {
-            val r = reply(name) ?: return null to "Samsung AudioMixer: no $name"
-            val i = items(r).indexOf(option)
-            if (i < 0) return null to "Samsung AudioMixer: $name has no $option (${items(r)})"
-            controls.put(name, i)
-        }
+        routeMissing(reply, controls)?.let { return null to it }
         val pcm = pcms()
         val cap = pcm[CAPTURE_PCM]
         val inj = pcm[INJECT_PCM]
         if (cap == null || inj == null) return null to "Samsung AudioMixer: PCM $CAPTURE_PCM=$cap, $INJECT_PCM=$inj"
+        return profile(device, cap, inj, controls) to
+            "Samsung AudioMixer: $CAPTURE_PCM (pcm $cap) <- downlink, $INJECT_PCM (pcm $inj) -> uplink, ${outputs.size} outputs held off"
+    }
+
+    /** The [OUTPUTS] this card has as plain switches (one value, no options). */
+    private fun switches(reply: (String) -> String?): List<String> =
+        OUTPUTS.filter { n -> reply(n)?.let { count(it) == 1 && items(it).isEmpty() } == true }
+
+    private fun count(r: String) = Regex("\\bcount=(\\d+)").find(r)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+    private fun items(r: String) = r.substringAfter(" items=", "").takeIf { it.isNotEmpty() }?.split('|').orEmpty()
+
+    /** Puts each route control's option number in [controls]; why not, when a control or its option is missing. */
+    private fun routeMissing(reply: (String) -> String?, controls: JSONObject): String? {
+        val route = ROUTE + listOfNotNull((CH3_REC to "Off").takeIf { reply(CH3_REC) != null })
+        for ((name, option) in route) {
+            val r = reply(name) ?: return "Samsung AudioMixer: no $name"
+            val i = items(r).indexOf(option)
+            if (i < 0) return "Samsung AudioMixer: $name has no $option (${items(r)})"
+            controls.put(name, i)
+        }
+        return null
+    }
+
+    private fun profile(device: String, cap: Int, inj: Int, controls: JSONObject): Profile {
         // Rates: the AP side of the mixer runs at 48 kHz (its SRC converts the modem's 8/16 kHz); hermessimd negotiates.
         val json = JSONObject().put("id", "auto/$device").put("router", "exynos-audmixer").put("card", 0)
             .put("capture", JSONObject().put("pcm", cap).put("pcm_name", CAPTURE_PCM).put("rate", 48000).put("channels", 2)
@@ -87,7 +104,6 @@ object SamsungMixerAutoProfile {
                 .put("route_by_session", JSONObject()))
             .put("session_by_slot", JSONObject().put("0", 1).put("1", 1))
             .put("call_controls", controls)
-        return Profile(json.getString("id"), json, "auto") to
-            "Samsung AudioMixer: $CAPTURE_PCM (pcm $cap) <- downlink, $INJECT_PCM (pcm $inj) -> uplink, ${outputs.size} outputs held off"
+        return Profile(json.getString("id"), json, "auto")
     }
 }
