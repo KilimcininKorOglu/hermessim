@@ -141,42 +141,49 @@ object Hotspot {
         runCatching {
             val tm = ctx.getSystemService("tethering") ?: return
             val cbClass = Class.forName("android.net.TetheringManager\$TetheringEventCallback")
-            val cb = Proxy.newProxyInstance(cbClass.classLoader, arrayOf(cbClass)) { proxy, m, args ->
-                when (m.name) {
-                    // The framework puts the callback in maps: answer Object's methods properly.
-                    "hashCode" -> return@newProxyInstance System.identityHashCode(proxy)
-                    "equals" -> return@newProxyInstance proxy === args?.get(0)
-                    "toString" -> return@newProxyInstance "HermesSimTetheringCallback"
-                    "onClientsChanged" -> {
-                        val raw = (args?.get(0) as? Collection<*>).orEmpty()
-                        if (raw.isNotEmpty()) clients = raw.mapNotNull { c -> client(c) }   // usually empty on Android 13
-                        names = clients.filter { it.name.isNotEmpty() }.associate { it.mac to it.name }
-                        Log.i(TAG, "hotspot clients: ${clients.size} (raw ${raw.size}) ${clients.map { it.name.ifEmpty { "?" } }}")
-                        changed()
-                    }
-                    "onTetheredInterfacesChanged" -> {
-                        // Android 13 passes Set<TetheringInterface> (getInterface()); older ones List<String>.
-                        val ifaces = (args?.get(0) as? Collection<*>).orEmpty().map { e ->
-                            e as? String ?: runCatching { e!!.javaClass.getMethod("getInterface").invoke(e) as String }
-                                .getOrDefault(e.toString())
-                        }
-                        Log.i(TAG, "tethered interfaces: $ifaces")
-                        val wifi = ifaces.any(::isWifiAp)
-                        DataUsage.tetheringChanged(ifaces.filter(::isWifiAp))
-                        tethered = ifaces
-                        if (wifi != tetheredWifi) { tetheredWifi = wifi; Log.i(TAG, "hotspot tethered=$wifi $ifaces"); changed() }
-                        if (!wifi) whenDown?.invoke()
-                    }
-                }
-                when (m.returnType) {
-                    Boolean::class.javaPrimitiveType -> false
-                    Int::class.javaPrimitiveType -> 0
-                    else -> null
-                }
-            }
+            val cb = Proxy.newProxyInstance(cbClass.classLoader, arrayOf(cbClass)) { proxy, m, args -> tetheringEvent(proxy, m, args) }
             tm.javaClass.getMethod("registerTetheringEventCallback", java.util.concurrent.Executor::class.java, cbClass)
                 .invoke(tm, exec, cb)
         }.onFailure { Log.w(TAG, "tethering events unavailable: ${cause(it)}") }
+    }
+
+    /** The TetheringEventCallback proxy's answer to a call of [m]. */
+    private fun tetheringEvent(proxy: Any, m: java.lang.reflect.Method, args: Array<out Any?>?): Any? {
+        when (m.name) {
+            // The framework puts the callback in maps: answer Object's methods properly.
+            "hashCode" -> return System.identityHashCode(proxy)
+            "equals" -> return proxy === args?.get(0)
+            "toString" -> return "HermesSimTetheringCallback"
+            "onClientsChanged" -> clientsChanged(args?.get(0))
+            "onTetheredInterfacesChanged" -> interfacesChanged(args?.get(0))
+        }
+        return when (m.returnType) {
+            Boolean::class.javaPrimitiveType -> false
+            Int::class.javaPrimitiveType -> 0
+            else -> null
+        }
+    }
+
+    private fun clientsChanged(arg: Any?) {
+        val raw = (arg as? Collection<*>).orEmpty()
+        if (raw.isNotEmpty()) clients = raw.mapNotNull { c -> client(c) }   // usually empty on Android 13
+        names = clients.filter { it.name.isNotEmpty() }.associate { it.mac to it.name }
+        Log.i(TAG, "hotspot clients: ${clients.size} (raw ${raw.size}) ${clients.map { it.name.ifEmpty { "?" } }}")
+        changed()
+    }
+
+    private fun interfacesChanged(arg: Any?) {
+        // Android 13 passes Set<TetheringInterface> (getInterface()); older ones List<String>.
+        val ifaces = (arg as? Collection<*>).orEmpty().map { e ->
+            e as? String ?: runCatching { e!!.javaClass.getMethod("getInterface").invoke(e) as String }
+                .getOrDefault(e.toString())
+        }
+        Log.i(TAG, "tethered interfaces: $ifaces")
+        val wifi = ifaces.any(::isWifiAp)
+        DataUsage.tetheringChanged(ifaces.filter(::isWifiAp))
+        tethered = ifaces
+        if (wifi != tetheredWifi) { tetheredWifi = wifi; Log.i(TAG, "hotspot tethered=$wifi $ifaces"); changed() }
+        if (!wifi) whenDown?.invoke()
     }
 
     /**
@@ -272,22 +279,24 @@ object Hotspot {
         val now = android.os.SystemClock.elapsedRealtime()
         if (clients.isNotEmpty()) unusedSince = 0 else if (unusedSince == 0L) unusedSince = now
         val left = if (unusedSince == 0L) offUnusedMs else offUnusedMs - (now - unusedSince)
-        if (unusedSince != 0L && left <= 0) {
-            // Never in a call: a host that turned its unused hotspot off mid-call (its Wi-Fi then went off entirely)
-            // faded the call's Bluetooth audio 4 s later and the call moved to the internet (8 Nov 2026). Wi-Fi
-            // changes wait for the call's end, as a call pause's do (HotspotPause).
-            if (HotspotPause.callUp) {
-                if (!waitedForCall) { waitedForCall = true; Log.i(TAG, "hotspot unused: off once the call is over") }
-                WakeAlarm.set(ctx, UNUSED_ALARM, 20_000L) { checkUnused() }
-                return
-            }
-            waitedForCall = false
-            offUnusedMs = 0
-            Log.i(TAG, "hotspot off: unused for ${(now - unusedSince) / 1000} s (the phone is on another Wi-Fi)")
-            set(ctx, false) { _, _ -> }
+        if (unusedSince != 0L && left <= 0) return offUnused(ctx, now)
+        WakeAlarm.set(ctx, UNUSED_ALARM, if (unusedSince == 0L) 60_000L else maxOf(left, 5_000L)) { checkUnused() }
+    }
+
+    /** Main thread: unused long enough. */
+    private fun offUnused(ctx: Context, now: Long) {
+        // Never in a call: a host that turned its unused hotspot off mid-call (its Wi-Fi then went off entirely)
+        // faded the call's Bluetooth audio 4 s later and the call moved to the internet (8 Nov 2026). Wi-Fi
+        // changes wait for the call's end, as a call pause's do (HotspotPause).
+        if (HotspotPause.callUp) {
+            if (!waitedForCall) { waitedForCall = true; Log.i(TAG, "hotspot unused: off once the call is over") }
+            WakeAlarm.set(ctx, UNUSED_ALARM, 20_000L) { checkUnused() }
             return
         }
-        WakeAlarm.set(ctx, UNUSED_ALARM, if (unusedSince == 0L) 60_000L else maxOf(left, 5_000L)) { checkUnused() }
+        waitedForCall = false
+        offUnusedMs = 0
+        Log.i(TAG, "hotspot off: unused for ${(now - unusedSince) / 1000} s (the phone is on another Wi-Fi)")
+        set(ctx, false) { _, _ -> }
     }
 
     // TetheredClient -> (name, mac). Never drop a client because a field can't be read: the automatic
@@ -351,14 +360,22 @@ object Hotspot {
     private fun apConfig(ctx: Context, wait: Boolean = false): ApCfg? {
         val wm = ctx.getSystemService(WifiManager::class.java)
         val direct = runCatching { WifiManager::class.java.getMethod("getSoftApConfiguration").invoke(wm)!! }
-        direct.getOrNull()?.let { cfg ->
-            fun <T> get(name: String): T? = runCatching { @Suppress("UNCHECKED_CAST") (cfg.javaClass.getMethod(name).invoke(cfg) as T) }.getOrNull()
-            return ApCfg(get<String>("getSsid").orEmpty(), get<String>("getPassphrase").orEmpty(), get<Int>("getSecurityType") ?: SEC_WPA2,
-                get<Int>("getBand") ?: BAND_2GHZ, get<IntArray>("getBands"), get<Boolean>("isHiddenSsid") ?: false,
-                get<Int>("getMaxNumberOfClients") ?: 0, get<Boolean>("isAutoShutdownEnabled") ?: false, timeout(get<Long>("getShutdownTimeoutMillis")),
-                AppleMarker.present(SoftApWatch.elements(cfg)))
-        }
+        direct.getOrNull()?.let { return directCfg(it) }
         if (cause(direct.exceptionOrNull() ?: return null) !is SecurityException) return null
+        return rootApConfig(ctx, wait)
+    }
+
+    /** Android 12+: the settings as WifiManager gives them. */
+    private fun directCfg(cfg: Any): ApCfg {
+        fun <T> get(name: String): T? = runCatching { @Suppress("UNCHECKED_CAST") (cfg.javaClass.getMethod(name).invoke(cfg) as T) }.getOrNull()
+        return ApCfg(get<String>("getSsid").orEmpty(), get<String>("getPassphrase").orEmpty(), get<Int>("getSecurityType") ?: SEC_WPA2,
+            get<Int>("getBand") ?: BAND_2GHZ, get<IntArray>("getBands"), get<Boolean>("isHiddenSsid") ?: false,
+            get<Int>("getMaxNumberOfClients") ?: 0, get<Boolean>("isAutoShutdownEnabled") ?: false, timeout(get<Long>("getShutdownTimeoutMillis")),
+            AppleMarker.present(SoftApWatch.elements(cfg)))
+    }
+
+    /** Android 11: the root helper's copy, a minute old at most; only this object's executor waits for a fresh one ([wait]). */
+    private fun rootApConfig(ctx: Context, wait: Boolean): ApCfg? {
         val cached = rootCfg
         if (cached != null && android.os.SystemClock.elapsedRealtime() - cached.second < 60_000) return cached.first
         if (!wait) {
@@ -366,13 +383,18 @@ object Hotspot {
             return cached?.first
         }
         val m = RootWifi.run(ctx, "get") ?: return cached?.first
-        fun s(k: String) = String(android.util.Base64.decode(m[k].orEmpty(), android.util.Base64.NO_WRAP))
-        val c = ApCfg(s("ssid"), s("passphrase"), m["security"]?.toIntOrNull() ?: SEC_WPA2, m["band"]?.toIntOrNull() ?: BAND_2GHZ,
-            m["bands"]?.split(",")?.mapNotNull { it.toIntOrNull() }?.toIntArray(), m["hidden"] == "1", m["max"]?.toIntOrNull() ?: 0,
-            m["autoOff"] == "1", timeout(m["timeout"]?.toLongOrNull()))
+        val c = rootCfgOf(m)
         rootCfg = c to android.os.SystemClock.elapsedRealtime()
         if (cached == null || !cached.first.same(c)) changed()      // new settings (or the first): push status
         return c
+    }
+
+    /** The settings from the root helper's "get" answer. */
+    private fun rootCfgOf(m: Map<String, String>): ApCfg {
+        fun s(k: String) = String(android.util.Base64.decode(m[k].orEmpty(), android.util.Base64.NO_WRAP))
+        return ApCfg(s("ssid"), s("passphrase"), m["security"]?.toIntOrNull() ?: SEC_WPA2, m["band"]?.toIntOrNull() ?: BAND_2GHZ,
+            m["bands"]?.split(",")?.mapNotNull { it.toIntOrNull() }?.toIntArray(), m["hidden"] == "1", m["max"]?.toIntOrNull() ?: 0,
+            m["autoOff"] == "1", timeout(m["timeout"]?.toLongOrNull()))
     }
 
     fun info(ctx: Context, wait: Boolean = false): HotspotInfo = runCatching {
@@ -552,52 +574,63 @@ object Hotspot {
         val done: (Boolean, String) -> Unit = { ok, d -> main.post { reply(ok, d) } }     // answers come on main
         if (on) cancelOffWhenUnused()
         val now = android.os.SystemClock.elapsedRealtime()
-        val isOn = isOn(ctx)
-        if (on && (isOn || now - startingSince < 15_000)) {
-            Log.i(TAG, "hotspot start: already ${if (isOn) "on" else "starting"}, nothing to do")
-            done(true, if (isOn) "already on" else "starting"); return
-        }
-        if (!on && !isOn && now - startingSince >= 15_000) { done(true, "already off"); return }
+        if (alreadyThere(on, isOn(ctx), now, done)) return
         // (a stop while starting goes through: stopTethering cancels the pending start)
         runCatching {
             val tm = ctx.getSystemService("tethering") ?: error("no tethering service")
-            val tmClass = tm.javaClass
-            if (!on) {
-                startingSince = 0
-                tmClass.getMethod("stopTethering", Int::class.javaPrimitiveType).invoke(tm, TETHERING_WIFI)
-                Log.i(TAG, "hotspot stop requested")
-                done(true, "stopped")
-                return
-            }
-            MobileData.ensureOn(ctx)                    // the hotspot shares mobile data: it must be on
-            val builderClass = Class.forName("android.net.TetheringManager\$TetheringRequest\$Builder")
-            val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(TETHERING_WIFI)
-            builderClass.getMethod("setShouldShowEntitlementUi", Boolean::class.javaPrimitiveType).invoke(builder, false)
-            val request = builderClass.getMethod("build").invoke(builder)
-            val cbClass = Class.forName("android.net.TetheringManager\$StartTetheringCallback")
-            val cb = Proxy.newProxyInstance(cbClass.classLoader, arrayOf(cbClass)) { _, m, args ->
-                when (m.name) {
-                    // Fires when the request is accepted, ~2 s before the AP is up: keep the in-flight window open
-                    // (isWifiApEnabled covers it once up), or a second request in the gap fails with error 5.
-                    "onTetheringStarted" -> { Log.i(TAG, "hotspot started"); done(true, "started") }
-                    "onTetheringFailed" -> {
-                        startingSince = 0
-                        val upAnyway = isOn(ctx)
-                        Log.w(TAG, "hotspot start failed: error ${args?.get(0)}${if (upAnyway) " (but it is on: OK)" else ""}")
-                        if (!upAnyway) Diag.event("hotspot_failed", org.json.JSONObject().put("what", "error ${args?.get(0)}"))
-                        done(upAnyway, if (upAnyway) "started" else "error ${args?.get(0)}")
-                    }
-                }
-                null
-            }
-            startingSince = now
-            tmClass.getMethod("startTethering", request.javaClass, java.util.concurrent.Executor::class.java, cbClass)
-                .invoke(tm, request, exec, cb)
-            Log.i(TAG, "hotspot start requested")
+            if (on) startTethering(ctx, tm, now, done) else stopTethering(tm, done)
         }.onFailure {
             if (on) startingSince = 0
             Log.e(TAG, "hotspot ${if (on) "start" else "stop"} failed: ${cause(it)}")
             done(false, cause(it).toString())
+        }
+    }
+
+    /** True, with [done] answered, when the hotspot is already on or starting for an "on", or off for an "off". */
+    private fun alreadyThere(on: Boolean, isOn: Boolean, now: Long, done: (Boolean, String) -> Unit): Boolean {
+        if (on && (isOn || now - startingSince < 15_000)) {
+            Log.i(TAG, "hotspot start: already ${if (isOn) "on" else "starting"}, nothing to do")
+            done(true, if (isOn) "already on" else "starting")
+            return true
+        }
+        if (!on && !isOn && now - startingSince >= 15_000) { done(true, "already off"); return true }
+        return false
+    }
+
+    private fun stopTethering(tm: Any, done: (Boolean, String) -> Unit) {
+        startingSince = 0
+        tm.javaClass.getMethod("stopTethering", Int::class.javaPrimitiveType).invoke(tm, TETHERING_WIFI)
+        Log.i(TAG, "hotspot stop requested")
+        done(true, "stopped")
+    }
+
+    private fun startTethering(ctx: Context, tm: Any, now: Long, done: (Boolean, String) -> Unit) {
+        MobileData.ensureOn(ctx)                    // the hotspot shares mobile data: it must be on
+        val builderClass = Class.forName("android.net.TetheringManager\$TetheringRequest\$Builder")
+        val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(TETHERING_WIFI)
+        builderClass.getMethod("setShouldShowEntitlementUi", Boolean::class.javaPrimitiveType).invoke(builder, false)
+        val request = builderClass.getMethod("build").invoke(builder)
+        val cbClass = Class.forName("android.net.TetheringManager\$StartTetheringCallback")
+        val cb = Proxy.newProxyInstance(cbClass.classLoader, arrayOf(cbClass)) { _, m, args -> startEvent(ctx, m.name, args, done); null }
+        startingSince = now
+        tm.javaClass.getMethod("startTethering", request.javaClass, java.util.concurrent.Executor::class.java, cbClass)
+            .invoke(tm, request, exec, cb)
+        Log.i(TAG, "hotspot start requested")
+    }
+
+    /** A StartTetheringCallback event. */
+    private fun startEvent(ctx: Context, name: String, args: Array<out Any?>?, done: (Boolean, String) -> Unit) {
+        when (name) {
+            // Fires when the request is accepted, ~2 s before the AP is up: keep the in-flight window open
+            // (isWifiApEnabled covers it once up), or a second request in the gap fails with error 5.
+            "onTetheringStarted" -> { Log.i(TAG, "hotspot started"); done(true, "started") }
+            "onTetheringFailed" -> {
+                startingSince = 0
+                val upAnyway = isOn(ctx)
+                Log.w(TAG, "hotspot start failed: error ${args?.get(0)}${if (upAnyway) " (but it is on: OK)" else ""}")
+                if (!upAnyway) Diag.event("hotspot_failed", org.json.JSONObject().put("what", "error ${args?.get(0)}"))
+                done(upAnyway, if (upAnyway) "started" else "error ${args?.get(0)}")
+            }
         }
     }
 
