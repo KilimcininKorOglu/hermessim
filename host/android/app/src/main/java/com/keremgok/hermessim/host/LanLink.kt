@@ -144,15 +144,18 @@ object LanLink {
         return s.localPort
     }
 
+    // Plain TCP by design in open(): every frame on an accepted socket is sealed by the LAN tunnel (Tunnel.seal).
     private fun open(wanted: Int): ServerSocket? {
         if (wanted > 0) {
             try {
+                // nosemgrep: kotlin.lang.security.unencrypted-socket.unencrypted-socket
                 return ServerSocket(wanted)
             } catch (e: IOException) {
                 log("lan: port $wanted taken: ${e.message}")
             }
         }
         return try {
+            // nosemgrep: kotlin.lang.security.unencrypted-socket.unencrypted-socket
             ServerSocket(0)
         } catch (e: IOException) {
             log("lan: no server socket: ${e.message}")

@@ -132,7 +132,11 @@ object Stun {
         user: String,
         realm: ByteArray,
         password: String,
-    ): ByteArray = MessageDigest.getInstance("MD5").digest("$user:${String(realm)}:$password".toByteArray())
+    ): ByteArray {
+        // RFC 8489 section 9.2.2 defines this key as MD5; the TURN server derives the same key, so no other digest works.
+        // nosemgrep: kotlin.lang.security.use-of-md5.use-of-md5
+        return MessageDigest.getInstance("MD5").digest("$user:${String(realm)}:$password".toByteArray())
+    }
 
     /** An XOR address attribute's value; null for an unknown family or a short value. */
     fun xorAddress(

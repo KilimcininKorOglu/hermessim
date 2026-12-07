@@ -93,6 +93,8 @@
             android:stopWithTask="false" />
 
         <!-- Setup checklist: the host app's only screen (setup, and after the box-mode escape gesture). -->
+        <!-- Exported on purpose: the launcher must reach it. -->
+        <!-- nosemgrep: java.android.security.exported_activity.exported_activity -->
         <activity
             android:name=".SetupActivity"
             android:exported="true"
@@ -127,6 +129,8 @@
             </intent-filter>
         </service>
         <!-- Dialer role requirement: something answers ACTION_DIAL. Nothing to show on a box. -->
+        <!-- Exported on purpose: the dialer role needs ACTION_DIAL reachable from other apps. -->
+        <!-- nosemgrep: java.android.security.exported_activity.exported_activity -->
         <activity
             android:name=".DialActivity"
             android:exported="true"
@@ -175,6 +179,8 @@
                 <data android:mimeType="application/vnd.wap.mms-message" />
             </intent-filter>
         </receiver>
+        <!-- Exported on purpose: the SMS role needs SEND and SENDTO reachable from other apps. -->
+        <!-- nosemgrep: java.android.security.exported_activity.exported_activity -->
         <activity
             android:name=".ComposeSmsActivity"
             android:exported="true"
