@@ -47,6 +47,27 @@ class UpdateCoreTest {
         assertFalse(UpdateCore.nightInstall(due.copy(toldAtMs = now - UpdateCore.HOUR_MS + 1)))
     }
 
+    private val built = "a".repeat(64)
+    private val running = "b".repeat(64)
+
+    @Test fun anUnreadableDaemonIsLeftAsItIs() {
+        assertEquals(UpdateCore.DaemonSwap.UNREADABLE, UpdateCore.daemonSwap(installed = null, rolledBack = "", fresh = built))
+        assertEquals(UpdateCore.DaemonSwap.UNREADABLE, UpdateCore.daemonSwap(installed = null, rolledBack = built, fresh = built))
+    }
+
+    @Test fun aBuildTheModuleRolledBackIsNotInstalledAgain() {
+        assertEquals(UpdateCore.DaemonSwap.ROLLED_BACK, UpdateCore.daemonSwap(installed = running, rolledBack = built, fresh = built))
+    }
+
+    @Test fun aDifferentBuildReplacesTheRunningOne() {
+        assertEquals(UpdateCore.DaemonSwap.REPLACE, UpdateCore.daemonSwap(installed = running, rolledBack = "", fresh = built))
+        assertEquals(UpdateCore.DaemonSwap.REPLACE, UpdateCore.daemonSwap(installed = running, rolledBack = running, fresh = built))
+    }
+
+    @Test fun theSameBuildIsKept() {
+        assertEquals(UpdateCore.DaemonSwap.KEEP, UpdateCore.daemonSwap(installed = built, rolledBack = "", fresh = built))
+    }
+
     /** The phone shows the installer's own words under a failed update, on one line and at most 120 characters. */
     @Test
     fun `a failed step's text reaches the phone as one short line`() {

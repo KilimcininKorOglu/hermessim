@@ -65,6 +65,21 @@ object UpdateCore {
         return "test -f $dst && cp ${quote(apk)} $tmp && chmod 644 $tmp && mv -f $tmp $dst && sync && $restart"
     }
 
+    enum class DaemonSwap { UNREADABLE, ROLLED_BACK, REPLACE, KEEP }
+
+    /**
+     * What happens to the module's hermessimd after an app update, by sha256. [installed] is the module's build, null when
+     * it can't be read (no root): it is left as it is. [rolledBack] is the build service.sh went back from because it kept
+     * failing to start: installing it again would only repeat that. Otherwise this app's build ([fresh]) replaces a
+     * different one.
+     */
+    fun daemonSwap(installed: String?, rolledBack: String, fresh: String): DaemonSwap = when {
+        installed == null -> DaemonSwap.UNREADABLE
+        rolledBack == fresh -> DaemonSwap.ROLLED_BACK
+        installed != fresh -> DaemonSwap.REPLACE
+        else -> DaemonSwap.KEEP
+    }
+
     const val DETAIL_MAX = 120
 
     /** The failed step's own text for the phone: one line, at most [DETAIL_MAX] characters; empty without a fault. */

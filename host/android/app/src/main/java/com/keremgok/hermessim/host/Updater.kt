@@ -158,13 +158,20 @@ object Updater {
             .put("version", BuildConfigInfo.version(app)).put("code", myCode())
             .put("manufacturer", android.os.Build.MANUFACTURER).put("model", android.os.Build.MODEL)
             .put("sdk", android.os.Build.VERSION.SDK_INT))
-        if (r == null) {
-            // A failed check must not throw away an update already downloaded and verified (it would block the
-            // night install and "Update now" for a day).
-            if (available != null && apkFile.exists()) { set(UpdatePhase.UPDATE_PHASE_READY); return }
-            set(UpdatePhase.UPDATE_PHASE_FAILED, UpdateFault.UPDATE_FAULT_UNREACHABLE); return
-        }
+        if (r == null) return checkFailed()
         prefs().edit().putLong("checked", System.currentTimeMillis()).apply()
+        checked(r)
+    }
+
+    private fun checkFailed() {
+        // A failed check must not throw away an update already downloaded and verified (it would block the
+        // night install and "Update now" for a day).
+        if (available != null && apkFile.exists()) { set(UpdatePhase.UPDATE_PHASE_READY); return }
+        set(UpdatePhase.UPDATE_PHASE_FAILED, UpdateFault.UPDATE_FAULT_UNREACHABLE)
+    }
+
+    /** The server's answer [r] to a check: the newest releases' notes, then the newest one offered or downloaded. */
+    private fun checked(r: JSONObject) {
         val list = r.optJSONArray("releases")
         // The notes ride in the Update group: the newest 3 versions, each text capped.
         notes = (0 until minOf(list?.length() ?: 0, 3)).mapNotNull { list?.optJSONObject(it) }.map(::note)
@@ -284,37 +291,55 @@ object Updater {
             h.postDelayed({ swapDaemonIfNeeded() }, 60_000); return
         }
         val abi = Onboarding.daemonAbi ?: return                     // no build for this phone: the module never installed
-        runCatching {
-            val zip = File(app.cacheDir, "module.zip")
-            app.assets.open("module/hermessim-host-module.zip").use { i -> zip.outputStream().use { o -> i.copyTo(o) } }
-            val fresh = File(app.cacheDir, "hermessimd")
-            // The build customize.sh kept at install (bin/<abi>/hermessimd): a 32-bit phone must never get the 64-bit one
-            ZipFile(zip).use { z -> z.getInputStream(z.getEntry("bin/$abi/hermessimd")).use { i -> fresh.outputStream().use { o -> i.copyTo(o) } } }
-            // Only a real checksum: with root refused this was su's error text, so every app start "updated" a daemon it
-            // couldn't touch (APatch before its root switch, 4 Nov 2026)
-            val installedSha = Root.sh("sha256sum /data/adb/modules/hermessim-host/hermessimd").out.substringBefore(' ').trim()
-                .takeIf { it.matches(Regex("[0-9a-f]{64}")) }
-            val freshSha = sha256(fresh)
-            // service.sh went back to hermessimd.prev because this build kept failing to start, and wrote its sha256
-            // here: installing it again would only repeat that, at every app start (audit, 20 Oct 2026)
-            val rolledBack = Root.sh("cat /data/adb/hermessim/daemon-rolled-back 2>/dev/null").out
-                .trim().substringBefore(' ').substringBefore('\n').lowercase()
-            if (installedSha == null) {
-                Log.w(TAG, "hermessimd: the installed build can't be read (no root?): left as it is")
-            } else if (rolledBack == freshSha) {
+        runCatching { swapDaemon(abi) }.onFailure { Log.w(TAG, "hermessimd update check: $it") }
+    }
+
+    private fun swapDaemon(abi: String) {
+        val zip = File(app.cacheDir, "module.zip")
+        val fresh = File(app.cacheDir, "hermessimd")
+        unpack(abi, zip, fresh)
+        val installedSha = installedDaemonSha()
+        when (UpdateCore.daemonSwap(installedSha, rolledBackSha(), sha256(fresh))) {
+            UpdateCore.DaemonSwap.UNREADABLE -> Log.w(TAG, "hermessimd: the installed build can't be read (no root?): left as it is")
+            UpdateCore.DaemonSwap.ROLLED_BACK ->
                 Log.w(TAG, "hermessimd: this app's build was rolled back by the module after failing; keeping the running one")
-            } else if (installedSha != freshSha) {
-                val m = "/data/adb/modules/hermessim-host"
-                // The running build is kept as hermessimd.prev: service.sh goes back to it if the new one won't start
-                val r = Root.sh("cp $m/hermessimd $m/hermessimd.prev; cp ${Root.q(fresh.path)} $m/hermessimd.tmp && chmod 755 $m/hermessimd.tmp && " +
-                    "mv -f $m/hermessimd.tmp $m/hermessimd && kill -USR1 \$(pidof hermessimd)")
-                // USR1: the old daemon leaves the host silenced; the new one announces itself (DAEMON_UP -> reconnect)
-                if (r.ok) Log.i(TAG, "hermessimd updated from this app version (restarts in 2 s)")
-                else Log.w(TAG, "hermessimd update FAILED: ${r.out.takeLast(120).trim()}")
-            }
-            if (installedSha != null) refreshModuleFiles(zip)               // root calls too: not without root
-            fresh.delete(); zip.delete()
-        }.onFailure { Log.w(TAG, "hermessimd update check: $it") }
+            UpdateCore.DaemonSwap.REPLACE -> replaceDaemon(fresh)
+            UpdateCore.DaemonSwap.KEEP -> Unit
+        }
+        if (installedSha != null) refreshModuleFiles(zip)               // root calls too: not without root
+        fresh.delete(); zip.delete()
+    }
+
+    /** Copies the embedded module to [zip] and this phone's hermessimd out of it to [fresh]. */
+    private fun unpack(abi: String, zip: File, fresh: File) {
+        app.assets.open("module/hermessim-host-module.zip").use { i -> zip.outputStream().use { o -> i.copyTo(o) } }
+        // The build customize.sh kept at install (bin/<abi>/hermessimd): a 32-bit phone must never get the 64-bit one
+        ZipFile(zip).use { z -> z.getInputStream(z.getEntry("bin/$abi/hermessimd")).use { i -> fresh.outputStream().use { o -> i.copyTo(o) } } }
+    }
+
+    /**
+     * The module's hermessimd sha256, null when it can't be read. Only a real checksum: with root refused this was su's
+     * error text, so every app start "updated" a daemon it couldn't touch (APatch before its root switch, 4 Nov 2026).
+     */
+    private fun installedDaemonSha(): String? =
+        Root.sh("sha256sum /data/adb/modules/hermessim-host/hermessimd").out.substringBefore(' ').trim()
+            .takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+
+    /**
+     * The build service.sh went back from to hermessimd.prev because it kept failing to start (it wrote its sha256
+     * here): installing it again would only repeat that, at every app start (audit, 20 Oct 2026).
+     */
+    private fun rolledBackSha(): String = Root.sh("cat /data/adb/hermessim/daemon-rolled-back 2>/dev/null").out
+        .trim().substringBefore(' ').substringBefore('\n').lowercase()
+
+    private fun replaceDaemon(fresh: File) {
+        val m = "/data/adb/modules/hermessim-host"
+        // The running build is kept as hermessimd.prev: service.sh goes back to it if the new one won't start
+        val r = Root.sh("cp $m/hermessimd $m/hermessimd.prev; cp ${Root.q(fresh.path)} $m/hermessimd.tmp && chmod 755 $m/hermessimd.tmp && " +
+            "mv -f $m/hermessimd.tmp $m/hermessimd && kill -USR1 \$(pidof hermessimd)")
+        // USR1: the old daemon leaves the host silenced; the new one announces itself (DAEMON_UP -> reconnect)
+        if (r.ok) Log.i(TAG, "hermessimd updated from this app version (restarts in 2 s)")
+        else Log.w(TAG, "hermessimd update FAILED: ${r.out.takeLast(120).trim()}")
     }
 
     /**
