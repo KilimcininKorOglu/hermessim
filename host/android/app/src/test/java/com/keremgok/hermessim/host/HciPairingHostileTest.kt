@@ -40,29 +40,44 @@ class HciPairingHostileTest {
     private fun event(rnd: Random, t: Long, p: IntArray): HciRing.Rec {
         val code = codes[rnd.nextInt(codes.size)]
         val q = IntArray(maxOf(p.size, 16)) { if (it < p.size) p[it] else pool[rnd.nextInt(pool.size)] }
-        if (code == 0x3e) {
-            q[0] = metas[rnd.nextInt(metas.size)]; q[1] = if (rnd.nextInt(6) == 0) 0x3e else 0
-            q[2] = link(rnd); q[3] = 0; q[4] = rnd.nextInt(3); q[5] = rnd.nextInt(5)
-            if (rnd.nextBoolean()) q[11] = intArrayOf(0xc0, 0x40, 0x00, 0x7a)[rnd.nextInt(4)]
-            if (rnd.nextBoolean()) for (i in 0..3) q[6 + i] = addr[i]
-            if (q[0] == 0x05 && rnd.nextBoolean()) for (i in 3..12) q[i] = 0
-        } else {
-            q[0] = if (rnd.nextInt(5) == 0) pool[rnd.nextInt(pool.size)] else 0
-            q[1] = link(rnd); q[2] = 0
-        }
+        if (code == 0x3e) meta(rnd, q) else other(rnd, q)
         val d = intArrayOf(code, q.size) + q
         return HciRing.Rec(t, true, 4, d.size, bytes(d))
+    }
+
+    /** A LE meta event's parameters, now and then with the phone's address or a cut body. */
+    private fun meta(rnd: Random, q: IntArray) {
+        q[0] = metas[rnd.nextInt(metas.size)]; q[1] = if (rnd.nextInt(6) == 0) 0x3e else 0
+        q[2] = link(rnd); q[3] = 0; q[4] = rnd.nextInt(3); q[5] = rnd.nextInt(5)
+        if (rnd.nextBoolean()) q[11] = intArrayOf(0xc0, 0x40, 0x00, 0x7a)[rnd.nextInt(4)]
+        if (rnd.nextBoolean()) for (i in 0..3) q[6 + i] = addr[i]
+        if (q[0] == 0x05 && rnd.nextBoolean()) for (i in 3..12) q[i] = 0
+    }
+
+    /** Any other event's parameters: a status, mostly 0, and a link. */
+    private fun other(rnd: Random, q: IntArray) {
+        q[0] = if (rnd.nextInt(5) == 0) pool[rnd.nextInt(pool.size)] else 0
+        q[1] = link(rnd); q[2] = 0
     }
 
     private fun data(rnd: Random, t: Long, p: IntArray): HciRing.Rec {
         val fromPhone = rnd.nextBoolean()
         val cid = cids[rnd.nextInt(cids.size)]
-        val first = when (cid) { 4 -> att[rnd.nextInt(att.size)]; 6, 7 -> smp[rnd.nextInt(smp.size)]; 5 -> sig[rnd.nextInt(sig.size)]; 1 -> intArrayOf(2, 3)[rnd.nextInt(2)]; else -> 0 }
+        val first = first(rnd, cid)
         if ((cid == 6 || cid == 7) && first == 9 && p.size >= 5 && rnd.nextBoolean()) for (i in 0..3) p[1 + i] = addr[i]
         val flags = if (rnd.nextInt(8) == 0) 1 else 0
         val whole = le(link(rnd) or (((if (fromPhone) 2 else 0) or flags) shl 12)) + le(p.size + 5) + le(p.size + 1) + le(cid) + intArrayOf(first) + p
         val kept = if (rnd.nextInt(12) == 0) rnd.nextInt(whole.size + 1) else minOf(14, whole.size)
         return HciRing.Rec(t, fromPhone, 2, whole.size, bytes(whole.copyOf(kept)))
+    }
+
+    /** The first byte after a data packet's channel [cid]: an opcode of the protocol that channel carries. */
+    private fun first(rnd: Random, cid: Int): Int = when (cid) {
+        4 -> att[rnd.nextInt(att.size)]
+        6, 7 -> smp[rnd.nextInt(smp.size)]
+        5 -> sig[rnd.nextInt(sig.size)]
+        1 -> intArrayOf(2, 3)[rnd.nextInt(2)]
+        else -> 0
     }
 
     private fun list(seed: Long): List<HciRing.Rec> {
