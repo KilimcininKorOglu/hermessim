@@ -18,6 +18,11 @@ object ChargeStateCore {
     fun state(reply: String?, limit: Int, supported: Boolean, plugged: Boolean, level: Int): ChargeState {
         if (!supported || limit >= 100) return ChargeState.CHARGE_STATE_NOT_LIMITING
         val f = fields(reply) ?: return ChargeState.CHARGE_STATE_UNSPECIFIED
+        return limiting(f, limit, plugged, level)
+    }
+
+    /** The state of a limit in force, from CHARGE?'s fields [f]. */
+    private fun limiting(f: Map<String, String>, limit: Int, plugged: Boolean, level: Int): ChargeState {
         val held = f["held"] == "1"
         return when {
             f["stuck"] == "1" -> ChargeState.CHARGE_STATE_STUCK
