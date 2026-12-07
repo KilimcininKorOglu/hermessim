@@ -88,39 +88,44 @@ object RootCallState {
         stop()
         val my = gen
         val apk = ctx.applicationInfo.sourceDir
-        Thread {
-            val p = runCatching {
-                ProcessBuilder("su", "-c", "CLASSPATH=${Root.q(apk)} app_process /system/bin ${RootCallState::class.java.name} watch")
-                    .redirectErrorStream(true).start()
-            }.getOrElse { e -> main.post { if (gen == my) onLost("su: $e") }; return@Thread }
-            synchronized(lock) { if (gen == my) proc = p }
-            if (gen != my) { end(p); return@Thread }
-            val ready = AtomicBoolean(false)
-            var last = ""
-            // A helper that never gets going (no root, a ROM without the hidden callback) must not leave the client silent
-            main.postDelayed({
-                if (gen == my && !ready.get()) { Log.w(TAG, "precise call state: no helper after 8 s"); stop(); onLost("start timeout") }
-            }, 8_000)
-            runCatching {
-                p.inputStream.bufferedReader().forEachLine { line ->
-                    val w = line.trim().split(' ')
-                    when {
-                        w[0] == "ready" -> { ready.set(true); Log.i(TAG, "precise call state: watching") }
-                        w[0] == "state" && w.size == 3 -> {
-                            val slot = w[1].toIntOrNull(); val state = w[2].toIntOrNull()
-                            if (slot != null && state != null) main.post { if (gen == my) onState(slot, state) }
-                        }
-                        line.isNotBlank() -> last = line.trim().take(120)
-                    }
-                }
+        Thread { helper(apk, my, onState, onLost) }.apply { isDaemon = true; start() }
+    }
+
+    /** The helper's own thread: start it, read it until it ends, then report the loss unless the watch [my] was stopped. */
+    private fun helper(apk: String, my: Int, onState: (slot: Int, state: Int) -> Unit, onLost: (String) -> Unit) {
+        val p = runCatching {
+            ProcessBuilder("su", "-c", "CLASSPATH=${Root.q(apk)} app_process /system/bin ${RootCallState::class.java.name} watch")
+                .redirectErrorStream(true).start()
+        }.getOrElse { e -> main.post { if (gen == my) onLost("su: $e") }; return }
+        synchronized(lock) { if (gen == my) proc = p }
+        if (gen != my) { end(p); return }
+        val ready = AtomicBoolean(false)
+        // A helper that never gets going (no root, a ROM without the hidden callback) must not leave the client silent
+        main.postDelayed({
+            if (gen == my && !ready.get()) { Log.w(TAG, "precise call state: no helper after 8 s"); stop(); onLost("start timeout") }
+        }, 8_000)
+        var last = ""
+        runCatching { p.inputStream.bufferedReader().forEachLine { line -> last = heard(line, my, ready, onState) ?: last } }
+        main.post {
+            if (gen != my) return@post                      // stopped by us
+            stop()
+            Log.w(TAG, "precise call state: helper ended (${last.ifEmpty { "no output" }})")
+            onLost(last.ifEmpty { "helper ended" })
+        }
+    }
+
+    /** One line of the helper's output; the line itself when it is neither "ready" nor a state (the last one is logged). */
+    private fun heard(line: String, my: Int, ready: AtomicBoolean, onState: (slot: Int, state: Int) -> Unit): String? {
+        val w = line.trim().split(' ')
+        when {
+            w[0] == "ready" -> { ready.set(true); Log.i(TAG, "precise call state: watching") }
+            w[0] == "state" && w.size == 3 -> {
+                val slot = w[1].toIntOrNull(); val state = w[2].toIntOrNull()
+                if (slot != null && state != null) main.post { if (gen == my) onState(slot, state) }
             }
-            main.post {
-                if (gen != my) return@post                      // stopped by us
-                stop()
-                Log.w(TAG, "precise call state: helper ended (${last.ifEmpty { "no output" }})")
-                onLost(last.ifEmpty { "helper ended" })
-            }
-        }.apply { isDaemon = true; start() }
+            line.isNotBlank() -> return line.trim().take(120)
+        }
+        return null
     }
 
     /** The dialing phase is over: the helper exits as its stdin closes (killed if it doesn't within 2 s). */
