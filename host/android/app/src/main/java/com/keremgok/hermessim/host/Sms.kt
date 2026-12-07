@@ -271,7 +271,10 @@ object SmsSender {
             // Vodafone TR) returns it ~130 s after the network accepted and delivered the message. Real refusals
             // (no service, bad number) come back within seconds. The client shows "not confirmed", not "failed".
             val now = android.os.SystemClock.elapsedRealtime()
-            val waited = now - (sentAt[seq] ?: now)
+            outcome(ctx, seq, ok, waited = now - (sentAt[seq] ?: now))
+        }
+
+        private fun outcome(ctx: Context, seq: Long, ok: Boolean, waited: Long) {
             val unconfirmed = !ok && resultCode == SmsManager.RESULT_ERROR_GENERIC_FAILURE && waited > 60_000
             Log.i(TAG, "text $seq sent=$ok (result $resultCode after ${waited / 1000} s)${if (unconfirmed) ": not confirmed" else ""}")
             when {
