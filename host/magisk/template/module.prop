@@ -1,6 +1,6 @@
 id=hermessim-host
 name=HermesSIM Host
-version=1.5.4
-versionCode=96
+version=1.5.5
+versionCode=97
 author=HermesSIM
 description=Turns this phone into a HermesSIM host: its SIM's calls, texts and data reach your phone (iPhone or Android). Silent; starts by itself after a restart.

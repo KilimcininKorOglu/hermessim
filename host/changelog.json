@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.5.5",
+    "code": 97,
+    "en": "Security: the host app is now built with Kotlin 2.4.21, which closes a security flaw in the build tool. The host works as before.",
+    "tr": "Güvenlik: ana cihaz uygulaması artık Kotlin 2.4.21 ile derleniyor. Bu sürüm, derleme aracındaki bir güvenlik açığını kapatıyor. Ana cihaz önceki gibi çalışıyor."
+  },
+  {
     "version": "1.5.4",
     "code": 96,
     "en": "Calls: a first, experimental call set-up for phones with MediaTek's older entry-level chips (MT6765, MT6761, MT6762, MT6771, MT6739 and MT6763; for example the Redmi 9A, the Galaxy A12 and the Doov R70), which stayed in Basic mode until now. On these phones part of the call volume is applied before the point where the host reads the call, so the host puts the phone's call volume at its top during a relayed call and back after it. Its own amplifiers stay off, so the host itself stays silent. The call test still decides on every phone.\nBluetooth: on some phones the pairing with your phone was lost after every host update, because Android deletes the pairing there whenever Bluetooth starts. The host now recognises such a phone and no longer switches its own Bluetooth off and on to reach a silent phone. On such a phone, restarting the host or switching its Bluetooth off and on by hand still loses the pairing: pair again afterwards. The update to this version can lose it one last time. If Android drops the pairing by itself, the host now reports it at once with what the phone's Bluetooth software said. A pairing whose phone connected just before the host confirmed it is no longer reported as failed.\nWi-Fi: a host on battery with its screen off no longer falls asleep while it scans for networks or joins one for your phone.\nInstalling: on some APatch and KernelSU phones the install stopped although a metamodule was installed; it no longer does.",
