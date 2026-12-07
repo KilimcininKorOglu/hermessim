@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Runs this repository's checks on the given files as they are in the index (--index) or in a commit:
+#   Kotlin: detekt with the shared config (cyclomatic complexity 10).
+#   Rust:   cargo fmt --check on the daemon.
+# The checks read a copy of that content, never the working tree, so a file staged in part or fixed only on disk is
+# checked as it will be committed or pushed. A missing tool or config fails the check.
+# Usage: check (--index | <commit>) <path>...
+set -euo pipefail
+
+source=$1
+shift
+
+DAEMON=host/daemon
+kotlin=()
+daemon=false
+for f in "$@"; do
+  case "$f" in
+    *.kt) kotlin+=("$f") ;;
+    "$DAEMON"/src/*.rs | "$DAEMON"/build.rs) daemon=true ;;
+  esac
+done
+
+paths=()
+if [ ${#kotlin[@]} -gt 0 ]; then paths+=("${kotlin[@]}"); fi
+if $daemon; then paths+=("$DAEMON/Cargo.toml" "$DAEMON/Cargo.lock" "$DAEMON/build.rs" "$DAEMON/src"); fi
+if [ ${#paths[@]} -eq 0 ]; then exit 0; fi
+
+# Git runs hooks from the root of the work tree, and a GIT_INDEX_FILE it sets for a commit may be relative to it.
+if [ -n "${GIT_INDEX_FILE:-}" ]; then
+  GIT_INDEX_FILE=$(cd "$(dirname "$GIT_INDEX_FILE")" && pwd)/$(basename "$GIT_INDEX_FILE")
+  export GIT_INDEX_FILE
+fi
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+SNAP=$(git rev-parse --absolute-git-dir)/hook-check
+rm -rf "$SNAP"
+mkdir -p "$SNAP"
+trap 'rm -rf "$SNAP"' EXIT
+if [ "$source" = --index ]; then
+  git --literal-pathspecs ls-files -z -- "${paths[@]}" | git checkout-index -z --stdin --prefix="$SNAP/"
+else
+  git --literal-pathspecs archive "$source" -- "${paths[@]}" | tar -x -C "$SNAP"
+fi
+
+need() {
+  command -v "$1" >/dev/null || { echo "check: $1 is not installed" >&2; exit 1; }
+}
+
+if [ ${#kotlin[@]} -gt 0 ]; then
+  need detekt
+  config="$ROOT/../client-android/config/detekt/detekt.yml"
+  [ -f "$config" ] || { echo "check: missing $config" >&2; exit 1; }
+  # detekt takes absolute paths; it reports a finding only above complexity 10.
+  input=$(printf '%s\n' "${kotlin[@]/#/$SNAP/}" | paste -sd, -)
+  if ! report=$(detekt --config "$config" --input "$input" 2>&1); then
+    printf '%s\n' "${report//$SNAP\//}"
+    echo "check: detekt found problems in the Kotlin files" >&2
+    exit 1
+  fi
+fi
+
+if $daemon; then
+  need cargo
+  if ! report=$(cd "$SNAP/$DAEMON" && cargo fmt --check 2>&1); then
+    printf '%s\n' "${report//$SNAP\//}"
+    echo "check: cargo fmt would change the daemon code" >&2
+    exit 1
+  fi
+fi
