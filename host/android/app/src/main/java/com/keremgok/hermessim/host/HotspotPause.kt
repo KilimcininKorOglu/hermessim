@@ -44,17 +44,21 @@ class PauseCore {
 
     /** What to do now. [onBluetooth]: the client is on Bluetooth and the call's audio isn't on the internet path. */
     fun step(offered: Boolean, onBluetooth: Boolean, hotspotUp: Boolean): Action {
-        val want = setting && offered && inCall && onBluetooth && !held
+        val want = wants(offered, onBluetooth)
         return when {
             want && !paused && hotspotUp -> { paused = true; Action.PAUSE }
-            !want && paused -> {
-                // The call goes on but its audio left Bluetooth (or the client did): the hotspot may carry the call now
-                if (setting && offered && inCall && !onBluetooth) held = true
-                paused = false
-                Action.RESUME
-            }
+            !want && paused -> resume(offered, onBluetooth)
             else -> Action.NONE
         }
+    }
+
+    private fun wants(offered: Boolean, onBluetooth: Boolean): Boolean = setting && offered && inCall && onBluetooth && !held
+
+    private fun resume(offered: Boolean, onBluetooth: Boolean): Action {
+        // The call goes on but its audio left Bluetooth (or the client did): the hotspot may carry the call now
+        if (setting && offered && inCall && !onBluetooth) held = true
+        paused = false
+        return Action.RESUME
     }
 }
 
