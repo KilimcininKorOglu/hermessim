@@ -64,17 +64,19 @@ object HotspotGuardCore {
     /** Bytes per device IP from [READ]'s output: down (to the device) and up (from it). Unreadable lines are skipped. */
     fun parse(output: String): Map<String, Usage> {
         val out = mutableMapOf<String, Usage>()
-        for (line in output.lines()) {
-            val t = line.trim().split(Regex("\\s+"))
-            val bytes = t.getOrNull(1)?.toLongOrNull() ?: continue
-            if (t.size < 4) continue
-            val (src, dst) = t[t.size - 2] to t[t.size - 1]
-            when {
-                validIp(src) && dst == ANY -> out[src] = (out[src] ?: Usage()).copy(up = bytes)
-                validIp(dst) && src == ANY -> out[dst] = (out[dst] ?: Usage()).copy(down = bytes)
-            }
-        }
+        for (line in output.lines()) count(out, line.trim().split(Regex("\\s+")))
         return out
+    }
+
+    /** Adds one rule line's [t] (its fields) to [out]: bytes to a device count down, bytes from it count up. */
+    private fun count(out: MutableMap<String, Usage>, t: List<String>) {
+        val bytes = t.getOrNull(1)?.toLongOrNull() ?: return
+        if (t.size < 4) return
+        val (src, dst) = t[t.size - 2] to t[t.size - 1]
+        when {
+            validIp(src) && dst == ANY -> out[src] = (out[src] ?: Usage()).copy(up = bytes)
+            validIp(dst) && src == ANY -> out[dst] = (out[dst] ?: Usage()).copy(down = bytes)
+        }
     }
 
     private const val ANY = "0.0.0.0/0"
