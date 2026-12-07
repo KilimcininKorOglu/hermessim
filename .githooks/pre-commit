@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Pre-commit: runs .githooks/check on the staged files, as they are staged.
+set -euo pipefail
+
+check=$(dirname "$0")/check
+
+git diff --cached -z --name-only --diff-filter=ACMR | {
+  files=()
+  while IFS= read -r -d '' f; do files+=("$f"); done
+  if [ ${#files[@]} -gt 0 ]; then exec "$check" --index "${files[@]}" </dev/null; fi
+}
