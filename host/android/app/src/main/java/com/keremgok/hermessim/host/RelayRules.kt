@@ -111,6 +111,7 @@ object HelloRules {
             Feature.FEATURE_AUTO_UPDATE,
             Feature.FEATURE_SCHEDULED_TEXTS,
             Feature.FEATURE_LOCAL_NETWORK,
+            Feature.FEATURE_AUDIO_STANDBY,
         ).fold(0L) { bits, f -> bits or (1L shl f.number) }
 
     /** The install id as the host stores it. */

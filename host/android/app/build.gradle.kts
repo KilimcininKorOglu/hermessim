@@ -100,6 +100,7 @@ val ordinaryPermissions =
         "BLUETOOTH_ADVERTISE",
         "BLUETOOTH_CONNECT",
         "CALL_PHONE",
+        "CHANGE_NETWORK_STATE", // protection level "normal": the mobile network asked for beside Wi-Fi (PathStandby)
         "CHANGE_WIFI_STATE",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_CONNECTED_DEVICE",

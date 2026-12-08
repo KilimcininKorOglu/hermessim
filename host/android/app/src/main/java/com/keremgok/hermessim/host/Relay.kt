@@ -21,10 +21,12 @@ import com.keremgok.hermessim.host.wire.Wire
 import com.keremgok.hermessim.host.wire.WireException
 import com.keremgok.hermessim.host.wire.WireFault
 import com.keremgok.hermessim.wire.AudioPathClosed
+import com.keremgok.hermessim.wire.AudioPathStandby
 import com.keremgok.hermessim.wire.Bye
 import com.keremgok.hermessim.wire.ByeReason
 import com.keremgok.hermessim.wire.CallPhase
 import com.keremgok.hermessim.wire.CallState
+import com.keremgok.hermessim.wire.Candidate
 import com.keremgok.hermessim.wire.Code
 import com.keremgok.hermessim.wire.Event
 import com.keremgok.hermessim.wire.Hello
@@ -56,6 +58,9 @@ sealed class Link(
 
     /** The install id of the Hello this link was refused for: a pairing proof covers the id. */
     var claimed: ByteArray? = null
+
+    /** The `Hello.features` of the peer the host took on this link. */
+    var features = 0L
 
     /** Served now as the phone. */
     val phone: Boolean get() = channel.serving && role == Role.ROLE_PHONE
@@ -679,6 +684,20 @@ object Relay {
     /** The host closed the internet audio path by itself (InternetPath). */
     fun audioPathClosed() = Bg.onMain { broadcast(event { audioPathClosed = AudioPathClosed.getDefaultInstance() }) }
 
+    /** The internet audio path [audioId] has a standby on mobile data (InternetPath, protocol/README.md "Standby"). */
+    fun audioPathStandby(
+        audioId: ByteArray,
+        candidates: List<Candidate>,
+    ) = Bg.onMain {
+        val standby =
+            AudioPathStandby
+                .newBuilder()
+                .setAudioId(ByteString.copyFrom(audioId))
+                .addAllCandidates(candidates)
+                .build()
+        broadcast(event { audioPathStandby = standby })
+    }
+
     /** A health notice: to the phone served now and, with none on Bluetooth, as a push too. */
     private fun notice(n: Notice) {
         Log.i(TAG, "notice ${n.kind} value=${n.value} line=${if (n.hasLine()) n.line else -1}")
@@ -965,6 +984,7 @@ object Relay {
         if (!resumed) link.running.clear()
         link.claimed = null
         link.role = h.role
+        link.features = h.features
         val welcome =
             Welcome
                 .newBuilder()

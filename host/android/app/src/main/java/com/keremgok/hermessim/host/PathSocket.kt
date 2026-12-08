@@ -1,11 +1,13 @@
 // HermesSIM host. Copyright (C) 2026 Kerem Gök. GPL-3.0-or-later.
 package com.keremgok.hermessim.host
 
+import android.net.Network
 import com.keremgok.hermessim.host.wire.AudioPacket
 import com.keremgok.hermessim.host.wire.Stun
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
+import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -18,6 +20,8 @@ import java.util.concurrent.atomic.AtomicLong
  * candidate, so probes and audio leave from it too.
  */
 class PathSocket(
+    /** The network the socket sends on whatever the default one is (the standby on mobile data); null: the default. */
+    network: Network? = null,
     private val onDatagram: (ByteArray, Int, Int, Route) -> Unit,
 ) {
     /** Where a datagram came from, and where an answer goes: [to] directly, or to [to] through the host's allocation. */
@@ -26,7 +30,7 @@ class PathSocket(
         val viaOurRelay: Boolean,
     )
 
-    private val sock = DatagramSocket(0)
+    private val sock = DatagramSocket(0).also { s -> network?.bindSocket(s) }
 
     /** The UDP port the path takes datagrams on: the port of its local network candidates. */
     val port: Int get() = sock.localPort
@@ -83,6 +87,13 @@ class PathSocket(
         return null
     }
 
+    /** The socket's public address as the STUN server at [server] saw it; null without an answer. */
+    fun reflexive(server: InetSocketAddress): InetSocketAddress? {
+        val tid = ByteArray(12).also { rng.nextBytes(it) }
+        val r = transact(server, Stun.encode(Stun.BINDING, tid, emptyList()), tid) ?: return null
+        return if (r.kind == Stun.SUCCESS) r.address(Stun.XOR_MAPPED) else null
+    }
+
     fun close() {
         open = false
         sock.close()
@@ -135,6 +146,7 @@ class PathSocket(
     }
 
     private companion object {
+        val rng = SecureRandom()
         const val BUFFER = 2048
         const val TRIES = 3
         const val WAIT_MS = 500L

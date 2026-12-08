@@ -2,13 +2,14 @@
 package com.keremgok.hermessim.host
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import com.google.protobuf.ByteString
 import com.keremgok.hermessim.host.AudioPathCore.Via
 import com.keremgok.hermessim.host.wire.AudioKeys
 import com.keremgok.hermessim.host.wire.AudioPacket
 import com.keremgok.hermessim.host.wire.AudioSeal
-import com.keremgok.hermessim.host.wire.Stun
 import com.keremgok.hermessim.host.wire.X25519
 import com.keremgok.hermessim.wire.AudioPath
 import com.keremgok.hermessim.wire.Candidate
@@ -42,6 +43,7 @@ object InternetPath {
     private const val PROBES = 20
     private const val IDLE_MS = 5_000L
     private const val REFRESH_S = 240L
+    private const val STUCK_LOG_MS = 5_000L
     private const val KEY = 32
     private val setup = Bg.single("audio-path")
     private val timers = Executors.newSingleThreadScheduledExecutor()
@@ -56,8 +58,24 @@ object InternetPath {
         val phone: List<InetSocketAddress>,
         val phoneRelay: InetSocketAddress?,
         val phoneLan: Set<InetSocketAddress>,
+        val audioId: ByteArray,
+        /** The phone follows the audio to a standby (its Hello has FEATURE_AUDIO_STANDBY). */
+        val follows: Boolean,
     ) {
         @Volatile var turn: Turn? = null
+
+        /** The TURN server and credentials of the path's internet candidates; null on a local network only path. */
+        @Volatile var login: PathStandby.TurnLogin? = null
+
+        @Volatile var standby: PathStandby? = null
+
+        /** Why the audio moved to the standby; empty while it has not. */
+        @Volatile var moved = ""
+        val failover = FailOver()
+        val asks = StandbyCore.Asks()
+        val openedAt = System.currentTimeMillis()
+
+        @Volatile var stuckLogAt = 0L
 
         /** The way the phone's latest audio came, and the best way a probe came (direct over relayed). */
         @Volatile var audioRoute: PathSocket.Route? = null
@@ -80,6 +98,7 @@ object InternetPath {
 
         fun close() {
             synchronized(tasks) { tasks.forEach { it.cancel(false) } }
+            standby?.close()
             val t = turn
             Thread {
                 runCatching { t?.release() }
@@ -90,6 +109,8 @@ object InternetPath {
 
     private var creds: JSONObject? = null
     private var credsUntil = 0L
+
+    @Volatile private var app: Context? = null
 
     /** TURN REST credentials, reused until an hour before they expire (saves an HTTPS round trip per call). */
     private fun credentials(ctx: Context): JSONObject {
@@ -105,15 +126,17 @@ object InternetPath {
     /**
      * The phone's OpenAudioPath (already checked by [AudioPathCore.refusal]): set up the host's side and answer with
      * its key and candidates ([opened], off main), or with why not. [closed] (off main) runs when the path later ends
-     * by itself (its allocation was lost).
+     * by itself (its allocation was lost). [standby]: the phone follows the audio to a standby on mobile data.
      */
     fun open(
         ctx: Context,
         o: OpenAudioPath,
+        standby: Boolean,
         opened: (Code, AudioPath?) -> Unit,
         closed: () -> Unit,
     ) {
         close("a new path")
+        app = ctx.applicationContext
         val my = gen.incrementAndGet()
         setup.execute {
             val holder = arrayOfNulls<Path>(1)
@@ -129,7 +152,7 @@ object InternetPath {
                         .filter { it.kind == CandidateKind.CANDIDATE_KIND_LAN }
                         .map(::address)
                         .toSet()
-                val p = Path(socket, AudioSeal(keys.h2p, keys.p2h), phone, phoneRelay, phoneLan)
+                val p = Path(socket, AudioSeal(keys.h2p, keys.p2h), phone, phoneRelay, phoneLan, o.audioId.toByteArray(), standby)
                 holder[0] = p
                 val ours = candidates(ctx, p, o.candidatesList)
                 synchronized(this) {
@@ -200,10 +223,11 @@ object InternetPath {
     ): List<Candidate> {
         val c = credentials(ctx)
         val server = turnServer(c)
+        p.login = PathStandby.TurnLogin(server.hostString, server.port, c.getString("username"), c.getString("credential"))
         val addresses = InetAddress.getAllByName(server.hostString)
         val ours = ArrayList<Candidate>()
         listOfNotNull(addresses.firstOrNull { it is Inet4Address }, addresses.firstOrNull { it is Inet6Address }).forEach { a ->
-            reflexive(p.socket, InetSocketAddress(a, server.port))?.let { ours += candidate(CandidateKind.CANDIDATE_KIND_DIRECT, it) }
+            p.socket.reflexive(InetSocketAddress(a, server.port))?.let { ours += candidate(CandidateKind.CANDIDATE_KIND_DIRECT, it) }
         }
         if (AudioPathCore.hostRelays(phone)) {
             val ipv6 = AudioPathCore.wantsIpv6(phone)
@@ -231,16 +255,6 @@ object InternetPath {
         val url = urls.first { it.startsWith("turn:") && (!it.contains("transport=") || it.contains("transport=udp")) }
         val uri = URI(url.substringBefore('?').replaceFirst("turn:", "turn://"))
         return InetSocketAddress.createUnresolved(uri.host, if (uri.port > 0) uri.port else 3478)
-    }
-
-    /** The socket's public address as the STUN server at [server] saw it; null without an answer. */
-    private fun reflexive(
-        socket: PathSocket,
-        server: InetSocketAddress,
-    ): InetSocketAddress? {
-        val tid = ByteArray(12).also { rng.nextBytes(it) }
-        val r = socket.transact(server, Stun.encode(Stun.BINDING, tid, emptyList()), tid) ?: return null
-        return if (r.kind == Stun.SUCCESS) r.address(Stun.XOR_MAPPED) else null
     }
 
     private fun startTimers(
@@ -295,6 +309,8 @@ object InternetPath {
         route: PathSocket.Route,
     ): Boolean {
         p.lastSent = System.currentTimeMillis()
+        val standby = p.standby
+        if (p.moved.isNotEmpty() && standby != null) return standby.send(d)
         val turn = p.turn
         return if (route.viaOurRelay && turn != null) turn.send(route.to, d, d.size) else p.socket.send(d, d.size, route.to)
     }
@@ -317,6 +333,7 @@ object InternetPath {
             p.rx++
             p.audioRoute = route
             AudioRouter.fromPhone(Via.INTERNET, o.plain, 0, o.plain.size)
+            if (p.rx == 1) startStandby(p)
             return
         }
         probe(p, o.plain, route)
@@ -330,10 +347,140 @@ object InternetPath {
     ) {
         val best = p.probeRoute
         if (best == null || p.rank(route) < p.rank(best)) p.probeRoute = route
-        if (plain.size == AudioPacket.PROBE_SIZE && plain[0].toInt() == AudioPacket.PROBE_ASK) {
-            val answer = plain.copyOf().also { it[0] = AudioPacket.PROBE_ANSWER.toByte() }
-            p.seal.seal(AudioPacket.PROBE, answer)?.let { transmit(p, it, route) }
+        probeKind(plain, AudioPacket.PROBE_ANSWER)?.let(p.asks::answer)
+        answer(p, plain)?.let { transmit(p, it, route) }
+    }
+
+    /** The id of a probe of [kind], or null for anything else. */
+    private fun probeKind(
+        plain: ByteArray,
+        kind: Int,
+    ): Int? {
+        if (plain.size != AudioPacket.PROBE_SIZE || plain[0].toInt() != kind) return null
+        return java.nio.ByteBuffer
+            .wrap(plain, 1, 4)
+            .int
+    }
+
+    /** The sealed answer to a probe ask, or null when [plain] is not one. */
+    private fun answer(
+        p: Path,
+        plain: ByteArray,
+    ): ByteArray? {
+        probeKind(plain, AudioPacket.PROBE_ASK) ?: return null
+        return p.seal.seal(AudioPacket.PROBE, plain.copyOf().also { it[0] = AudioPacket.PROBE_ANSWER.toByte() })
+    }
+
+    // ------------------------------------------------------------------ the standby on mobile data
+
+    /** The phone's first audio came over the path: a standby on mobile data when the rule wants one. */
+    private fun startStandby(p: Path) {
+        val ctx = app ?: return
+        val login = p.login
+        if (login == null || !StandbyCore.wanted(p.follows, lanOnly = false, onWifi = onWifi(ctx))) return
+        val relay = p.turn != null
+        val s = PathStandby(ctx, login, relay, p.phone.map { it.address }) { b, off, len, r -> standbyReceived(p, b, off, len, r) }
+        p.standby = s
+        if (path !== p) return s.close()
+        s.start { found -> announced(p, found) }
+    }
+
+    /** The standby is ready: the phone hears of it, and the route in use is watched from now on. */
+    private fun announced(
+        p: Path,
+        found: List<Candidate>,
+    ) {
+        if (path !== p) return
+        Relay.audioPathStandby(p.audioId, found)
+        val watch =
+            timers.scheduleWithFixedDelay({
+                runCatching { watch(p) }.onFailure { Log.w(TAG, "audio standby: watch failed: $it") }
+            }, StandbyCore.WATCH_MS, StandbyCore.WATCH_MS, TimeUnit.MILLISECONDS)
+        val refresh =
+            timers.scheduleWithFixedDelay({
+                if (p.standby?.refresh() == false) Log.w(TAG, "audio standby: its relay was lost")
+            }, REFRESH_S, REFRESH_S, TimeUnit.SECONDS)
+        synchronized(p.tasks) { p.tasks += listOf(watch, refresh) }
+    }
+
+    /** Twice a second until the audio moved: a probe ask on the route in use, and the move when the route is dead. */
+    private fun watch(p: Path) {
+        val s = p.standby ?: return
+        val route = p.audioRoute ?: p.probeRoute ?: return
+        if (p.moved.isNotEmpty()) return
+        val id = rng.nextInt()
+        val before = p.asks.ask(id)
+        p.seal.seal(AudioPacket.PROBE, AudioPacket.probe(AudioPacket.PROBE_ASK, id))?.let { transmit(p, it, route) }
+        val lost = before?.let(p.failover::answered)
+        val wifiGone = !onWifi(app)
+        val why = StandbyCore.move(lost, wifiGone, s.heardAt, System.currentTimeMillis())
+        if (why != null) return moveTo(p, why)
+        if (lost != null || wifiGone) stuck(p, lost ?: StandbyCore.WIFI_GONE)
+    }
+
+    /** The route in use is dead and the standby has not been heard from lately: said every 5 s at most. */
+    private fun stuck(
+        p: Path,
+        why: String,
+    ) {
+        val now = System.currentTimeMillis()
+        if (now - p.stuckLogAt < STUCK_LOG_MS) return
+        p.stuckLogAt = now
+        Log.w(TAG, "audio standby: $why, but the phone has not been heard on mobile data lately")
+    }
+
+    /** A datagram of the phone's on the standby: probes are answered there; its audio there moves ours too. */
+    private fun standbyReceived(
+        p: Path,
+        b: ByteArray,
+        off: Int,
+        len: Int,
+        route: PathSocket.Route,
+    ) {
+        val s = p.standby ?: return
+        val o =
+            p.seal.open(b, off, len) ?: run {
+                p.bad++
+                return
+            }
+        s.heard(route)
+        if (o.type != AudioPacket.AUDIO) {
+            answer(p, o.plain)?.let(s::send)
+            return
         }
+        p.rx++
+        AudioRouter.fromPhone(Via.INTERNET, o.plain, 0, o.plain.size)
+        moveTo(p, StandbyCore.PHONE_MOVED)
+    }
+
+    /** From now on every datagram of the path goes on the standby; once, and never back. */
+    private fun moveTo(
+        p: Path,
+        why: String,
+    ) {
+        synchronized(p) {
+            if (p.moved.isNotEmpty()) return
+            p.moved = why
+        }
+        val secs = (System.currentTimeMillis() - p.openedAt) / 1000
+        Log.w(TAG, "call audio moved to mobile data after $secs s ($why): sent=${p.tx} recv=${p.rx}")
+        Diag.event(
+            "audio_moved",
+            JSONObject()
+                .put("what", "to mobile data")
+                .put("why", why)
+                .put("after_s", secs)
+                .put("sent", p.tx)
+                .put("recv", p.rx),
+            withLog = false,
+        )
+    }
+
+    /** The host's default network is its Wi-Fi. */
+    private fun onWifi(ctx: Context?): Boolean {
+        val cm = ctx?.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.activeNetwork?.let(cm::getNetworkCapabilities) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
     /** The peer's real address is known: bind it to a channel (off the reader thread, one bind at a time). */
@@ -365,6 +512,12 @@ object InternetPath {
         val p = synchronized(this) { path.also { path = null } } ?: return
         AudioRouter.detach(Via.INTERNET)
         p.close()
-        Log.i(TAG, "audio path closed ($why): sent=${p.tx} recv=${p.rx} bad=${p.bad}")
+        val standby =
+            when {
+                p.moved.isNotEmpty() -> ", on mobile data since: ${p.moved}"
+                p.standby != null -> ", standby unused"
+                else -> ""
+            }
+        Log.i(TAG, "audio path closed ($why): sent=${p.tx} recv=${p.rx} bad=${p.bad}$standby")
     }
 }

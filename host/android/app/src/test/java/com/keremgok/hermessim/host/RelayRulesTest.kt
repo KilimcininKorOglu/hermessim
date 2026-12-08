@@ -183,7 +183,9 @@ class RelayRulesTest {
     }
 
     @Test fun `the host names each of its features with its own bit`() {
-        assertEquals(0x37EL, HelloRules.FEATURES)
+        // bits 1-6, 8, 9 and 10 of wire.proto `Feature`
+        assertEquals(0x77EL, HelloRules.FEATURES)
+        assertTrue(HelloRules.FEATURES and (1L shl Feature.FEATURE_AUDIO_STANDBY.number) != 0L)
         assertEquals("the removed Mac bit 7 is never offered", 0L, HelloRules.FEATURES and (1L shl 7))
         assertTrue(HelloRules.FEATURES and (1L shl Feature.FEATURE_SCHEDULED_TEXTS.number) != 0L)
         assertTrue(HelloRules.FEATURES and (1L shl Feature.FEATURE_LOCAL_NETWORK.number) != 0L)

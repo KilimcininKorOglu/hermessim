@@ -381,6 +381,7 @@ object Requests {
         InternetPath.open(
             app,
             o,
+            standby = StandbyCore.phoneFollows(a.link.features),
             opened = { code, path -> a.answer(code) { reply -> path?.let(reply::setAudioPath) } },
             closed = { Relay.audioPathClosed() },
         )
