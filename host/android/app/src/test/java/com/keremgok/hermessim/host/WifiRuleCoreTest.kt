@@ -1,5 +1,6 @@
 package com.keremgok.hermessim.host
 
+import com.keremgok.hermessim.wire.Code
 import com.keremgok.hermessim.wire.WifiRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +39,18 @@ class WifiRuleCoreTest {
         assertEquals(null to WifiRule.WIFI_RULE_NOT_PAIRED, rule(paired = false))
         assertEquals(true to WifiRule.WIFI_RULE_SETUP, rule(setup = true, useWifi = false))
         assertFalse(WifiRuleCore.joins(WifiRule.WIFI_RULE_SETUP))
+    }
+
+    @Test fun `a network saved from the phone turns the switch on`() {
+        assertTrue(WifiRuleCore.useAfterAdd(Code.CODE_OK, useWifi = false))
+        assertTrue(WifiRuleCore.useAfterAdd(Code.CODE_OK, useWifi = true))
+    }
+
+    @Test fun `a network the host could not save leaves the switch as it was`() {
+        for (refused in listOf(Code.CODE_WIFI_JOIN_FAILED, Code.CODE_WIFI_NOT_FOUND, Code.CODE_BAD_VALUE, Code.CODE_HOTSPOT_ON)) {
+            assertFalse("$refused", WifiRuleCore.useAfterAdd(refused, useWifi = false))
+            assertTrue("$refused", WifiRuleCore.useAfterAdd(refused, useWifi = true))
+        }
     }
 
     @Test fun `a host that finds no saved network scans less and less often`() {

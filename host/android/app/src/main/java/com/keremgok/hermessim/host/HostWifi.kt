@@ -375,6 +375,7 @@ object HostWifi {
             saved = listSaved()
             Log.i(TAG, "host Wi-Fi add: $r")
             main.post {
+                if (WifiRuleCore.useAfterAdd(r, useWhenAway) != useWhenAway) setUseWhenAway(true, remote = false)
                 done(r)
                 release()
                 w()

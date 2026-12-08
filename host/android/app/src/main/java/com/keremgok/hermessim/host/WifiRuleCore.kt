@@ -1,5 +1,6 @@
 package com.keremgok.hermessim.host
 
+import com.keremgok.hermessim.wire.Code
 import com.keremgok.hermessim.wire.WifiRule
 
 /**
@@ -29,6 +30,16 @@ object WifiRuleCore {
 
     /** Rules under which the host looks for a saved network to join. */
     fun joins(rule: WifiRule): Boolean = rule == WifiRule.WIFI_RULE_AWAY || rule == WifiRule.WIFI_RULE_LOCAL_NETWORK
+
+    /**
+     * The "use Wi-Fi" switch after the phone saved a network ([added] is the SaveWifi answer): a network added from the
+     * phone is a network to use, so a saved one turns the switch on. Owners saved a network and waited for the host to
+     * join it while the switch was still off.
+     */
+    fun useAfterAdd(
+        added: Code,
+        useWifi: Boolean,
+    ): Boolean = useWifi || added == Code.CODE_OK
 
     /**
      * The wait before the next scan for a saved network, after [tries] scans found none: quick tries, then every
