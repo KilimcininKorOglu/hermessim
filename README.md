@@ -10,7 +10,7 @@ This repository is the **host side** (the Android app, its root daemon and Magis
 
 ### Calls
 
-- **Calls on your phone.** Incoming calls ring on the client phone and are answered, made and talked on there. The host relays the call audio digitally (Opus) over Bluetooth LE in 10 ms packets, or over the internet in 20 ms packets, directly between the two phones when their networks allow it and through one TURN relay otherwise. Each internet path has keys of its own. In internet mode the internet path waits ready during a Bluetooth call, so the audio moves to it without a break when Bluetooth fails.
+- **Calls on your phone.** Incoming calls ring on the client phone and are answered, made and talked on there. The host relays the call audio digitally (Opus) over Bluetooth LE in 10 ms packets, or over the internet in 20 ms packets, directly between the two phones when their networks allow it and through one TURN relay otherwise. Each internet path has keys of its own. In internet mode the internet path waits ready during a Bluetooth call, so the audio moves to it without a break when Bluetooth fails. When the host is on Wi-Fi during an internet call, it keeps a standby path on its mobile data; if the Wi-Fi path stops answering or Wi-Fi drops, the audio moves to mobile data within about 2 seconds and stays there until the call ends.
 - **Lean audio on small-packet links.** A host whose Bluetooth record shows the smallest radio packets (27 bytes) sends the caller's voice at a lower bit rate, two frames per write, from the first moment of a call's Bluetooth audio.
 - **A silent host.** The host phone never rings or plays a sound: a non-UI `InCallService` runs the call, and the module sets total silence, no haptics and zero ring, notification and system volume.
 - **Call audio per phone model.** Each supported phone has an audio profile (`profiles/`) that the root daemon applies at call start and restores at call end.
@@ -40,7 +40,7 @@ This repository is the **host side** (the Android app, its root daemon and Magis
 - **Hotspot check.** While devices use the hotspot, the host pings an address (default `1.1.1.1`, every 5 minutes) over its mobile data, and the client phone on the hotspot pings it through the hotspot. After 3 failures in a row the host restarts its hotspot; if the next check fails too, it turns mobile data off and on. The steps wait for the end of a call. The address, interval and failure count are set from the client.
 - **Hotspot during calls.** On a host whose hotspot can use only 2.4 GHz, the hotspot can pause while a call's audio runs over Bluetooth.
 - **Mac Personal Hotspot mark.** On Android 13 and later, the hotspot can carry Apple's Personal Hotspot mark, so a Mac treats it as metered.
-- **Wi-Fi when you are away.** Two minutes after the client leaves Bluetooth range, the host can join a saved network instead of using mobile data.
+- **Wi-Fi when you are away.** Two minutes after the client leaves Bluetooth range, the host can join a saved network instead of using mobile data. While it can't find one, it looks again every 2 minutes, then every 15 minutes after 12 tries. A network added from the client turns this switch on.
 
 ### Clients
 
