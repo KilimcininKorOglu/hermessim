@@ -110,7 +110,8 @@ The phone dials with `Dial.test`, asks `CallTestCheck` during the call and gets 
 Over Bluetooth, call audio runs on the L2CAP channel of `Welcome.audio_psm`. Over the internet it runs on a path the phone opens with `OpenAudioPath`; the phone may open it while Bluetooth still carries the audio, so the path is ready when Bluetooth goes. Packets, keys, candidates and probes are in `../README.md` ("Call audio").
 
 - `OpenAudioPath{audio_id, key, candidates}`: `audio_id` is 16 random bytes and `key` a fresh X25519 public key, both new for each path. The host answers `CODE_OK` with `AudioPath{key, candidates}`, or `CODE_FAILED`. A new `OpenAudioPath` replaces the path before it. `CloseAudioPath` ends it; when the host ends it by itself it sends `Event{audio_path_closed}`.
-- At most one side of a path has a relay candidate. The host takes a TURN allocation only when the phone's candidates have none.
+- At most one side of a path has a relay candidate. The host takes a TURN allocation only when the phone's candidates have none. The standby below is the one exception: it may carry a relay of its own.
+- `Event{audio_path_standby}` (`FEATURE_AUDIO_STANDBY`): the host's standby on its mobile data, sent only to a phone whose Hello has the bit, while the path is open. `audio_id` names the path; a phone drops a standby whose `audio_id` is not its open path's, or with no candidate, more than 2, a kind other than `DIRECT` or `RELAY`, an address that is not 4 or 16 bytes, or port 0. When the host moves the audio to the standby, the phone follows it for the rest of the path (`../README.md` "Standby").
 - `AudioReport`: every 5 s while a call has audio, the phone sends its numbers for the last 5 s and the host answers with its own in `Reply.audio_report`. Each side sets the expected loss of its encoder from the other side's numbers: `lost × 100 / (received + lost)`, at least 5 and at most 30.
 
 ### The end of a pairing

@@ -110,6 +110,11 @@
   "bytes": "3a023a00"
  },
  {
+  "name": "a standby on the host's mobile data",
+  "text": "event { audio_path_standby { audio_id: \"0123456789abcdef\" candidates { kind: CANDIDATE_KIND_DIRECT address: \"\\313\\000q\\005\" port: 40000 } candidates { kind: CANDIDATE_KIND_RELAY address: \"\\306\\063d\\007\" port: 49160 } } }",
+  "bytes": "3a30422e0a1030313233343536373839616263646566120c08011204cb00710518c0b802120c08021204c633640718888003"
+ },
+ {
   "name": "wrong PIN, two tries left",
   "text": "reply { id: 6 code: CODE_WRONG_PIN args: 2 }",
   "bytes": "2a07080610141a0104"

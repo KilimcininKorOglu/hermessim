@@ -151,6 +151,9 @@ PACKETS = [
                           'phase_since_ms: 1794466002000 client_ref: "ref-ref-ref-ref-" far_end_rings: true far_end_known: true } }'),
     ("the busy reply went out", 'event { seq: 16 text_by_host { to: "+905551112233" body: "Mesgulum" line: 0 at_ms: 1794466003000 origin: TEXT_ORIGIN_BUSY_REPLY } }'),
     ("the internet audio path closed", "event { audio_path_closed { } }"),
+    ("a standby on the host's mobile data", 'event { audio_path_standby { audio_id: "0123456789abcdef" '
+                                            'candidates { kind: CANDIDATE_KIND_DIRECT address: "\\313\\000q\\005" port: 40000 } '
+                                            'candidates { kind: CANDIDATE_KIND_RELAY address: "\\306\\063d\\007" port: 49160 } } }'),
     ("wrong PIN, two tries left", "reply { id: 6 code: CODE_WRONG_PIN args: 2 }"),
     ("a negative argument", "reply { id: 7 code: CODE_FAILED args: -3 }"),
     ("turn roaming off on line 1", "request { id: 8 set_line { line: 1 roaming: false } }"),

@@ -50,6 +50,7 @@ enum Feature {
   reserved "FEATURE_MAC_PEERS";
   FEATURE_SCHEDULED_TEXTS = 8;
   FEATURE_LOCAL_NETWORK = 9;      // the host takes links over the local network (protocol/README.md "Local network")
+  FEATURE_AUDIO_STANDBY = 10;     // the phone follows the call's audio to a standby (AudioPathStandby)
 }
 
 // The first message of a link, from the side that connected.
@@ -936,6 +937,13 @@ message CloseAudioPath {}
 // The host closed the internet audio path by itself (Bluetooth took the call's audio, or the path broke).
 message AudioPathClosed {}
 
+// The host's standby for the internet audio path (protocol/README.md "Standby"): addresses on its mobile data, kept
+// ready while the call's audio goes over its Wi-Fi. Sent only to a phone whose Hello has FEATURE_AUDIO_STANDBY.
+message AudioPathStandby {
+  bytes audio_id = 1;             // the path's audio_id: a standby for another path is dropped
+  repeated Candidate candidates = 2; // 1 or 2, DIRECT or RELAY
+}
+
 // ---------------------------------------------------------------- state
 
 // The groups that changed since the State before. A group that is present replaces the receiver's copy of it;
@@ -997,6 +1005,7 @@ message Event {
     Notice notice = 5;
     TextByHost text_by_host = 6;
     AudioPathClosed audio_path_closed = 7;
+    AudioPathStandby audio_path_standby = 8;
   }
 }
 
