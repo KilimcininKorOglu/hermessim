@@ -39,4 +39,15 @@ class WifiRuleCoreTest {
         assertEquals(true to WifiRule.WIFI_RULE_SETUP, rule(setup = true, useWifi = false))
         assertFalse(WifiRuleCore.joins(WifiRule.WIFI_RULE_SETUP))
     }
+
+    @Test fun `a host that finds no saved network scans less and less often`() {
+        // 5 s, five tries 15 s apart, six 2 min apart (about 13 min in all), then every 15 min
+        assertEquals(5_000L, WifiRuleCore.joinWait(0))
+        assertEquals(15_000L, WifiRuleCore.joinWait(1))
+        assertEquals(15_000L, WifiRuleCore.joinWait(5))
+        assertEquals(120_000L, WifiRuleCore.joinWait(6))
+        assertEquals(120_000L, WifiRuleCore.joinWait(11))
+        assertEquals(900_000L, WifiRuleCore.joinWait(12))
+        assertEquals(900_000L, WifiRuleCore.joinWait(1000))
+    }
 }

@@ -215,23 +215,15 @@ object HostWifi {
         kickJoin()
     }
 
-    /** Quick tries, then every 2 min. An armed try stays as it is: re-armed by every evaluation, the 2-minute one never
-     *  came while the minutely keep-alive kept pushing it back. */
+    /** Quick tries, then every 2 min, then every 15 ([WifiRuleCore.joinWait]). An armed try stays as it is: re-armed by
+     *  every evaluation, the 2-minute one never came while the minutely keep-alive kept pushing it back. */
     private fun kickJoin() {
         if (connectedSsid.isNotEmpty()) {
             kicks = 0
             return
         }
         if (WakeAlarm.pending(JOIN_ALARM)) return
-        WakeAlarm.set(
-            app,
-            JOIN_ALARM,
-            when {
-                kicks == 0 -> 5_000L
-                kicks < 6 -> 15_000L
-                else -> 120_000L
-            },
-        ) { joinKick() }
+        WakeAlarm.set(app, JOIN_ALARM, WifiRuleCore.joinWait(kicks)) { joinKick() }
     }
 
     /** You just left (Bluetooth gone [AWAY_MS]): a hotspot nobody uses is pointless now and would keep the host off

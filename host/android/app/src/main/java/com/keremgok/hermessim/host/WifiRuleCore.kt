@@ -29,4 +29,17 @@ object WifiRuleCore {
 
     /** Rules under which the host looks for a saved network to join. */
     fun joins(rule: WifiRule): Boolean = rule == WifiRule.WIFI_RULE_AWAY || rule == WifiRule.WIFI_RULE_LOCAL_NETWORK
+
+    /**
+     * The wait before the next scan for a saved network, after [tries] scans found none: quick tries, then every
+     * 2 min, then every 15 min. A host carried in a pocket has no saved network in range for hours, and each scan keeps
+     * the phone awake; Android's own background search goes on meanwhile.
+     */
+    fun joinWait(tries: Int): Long =
+        when {
+            tries == 0 -> 5_000L
+            tries < 6 -> 15_000L
+            tries < 12 -> 120_000L
+            else -> 900_000L
+        }
 }
