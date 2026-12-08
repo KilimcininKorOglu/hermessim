@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.5.6",
+    "code": 98,
+    "en": "Calls: during a call over the internet while the host is on Wi-Fi, the host now keeps a standby path on its mobile data. When the Wi-Fi path stops answering or Wi-Fi drops, the call's audio moves to mobile data within about 2 seconds instead of going silent until the call reconnects. The move needs HermesSIM 1.11.4 or later on your phone and mobile data on the host. The audio stays on mobile data until the call ends.\nWi-Fi: when the host can't find its saved network for a long time, it now looks for it every 15 minutes after its first 12 tries (about 13 minutes), instead of every 2 minutes. A network you add from your phone now also turns on the host's Wi-Fi setting, so the host joins it.",
+    "tr": "Aramalar: Ana cihaz Wi-Fi'dayken internet üzerinden yapılan bir aramada ana cihaz artık mobil veride bir yedek yol hazır tutuyor. Wi-Fi yolu cevap vermezse ya da Wi-Fi koparsa aramanın sesi yaklaşık 2 saniye içinde mobil veriye geçiyor. Önceden ses, arama yeniden bağlanana kadar kesiliyordu. Bu geçiş için telefonunuzda HermesSIM 1.11.4 veya üstü ve ana cihazda mobil veri gerekiyor. Ses, arama bitene kadar mobil veride kalıyor.\nWi-Fi: Ana cihaz kayıtlı ağını uzun süre bulamazsa ilk 12 denemeden (yaklaşık 13 dakika) sonra ağı 2 dakikada bir yerine 15 dakikada bir arıyor. Telefonunuzdan eklediğiniz bir ağ artık ana cihazın Wi-Fi ayarını da açıyor. Böylece ana cihaz o ağa bağlanıyor."
+  },
+  {
     "version": "1.5.5",
     "code": 97,
     "en": "Security: the host app is now built with Kotlin 2.4.21, which closes a security flaw in the build tool. The host works as before.",

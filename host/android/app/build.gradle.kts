@@ -48,8 +48,8 @@ android {
         applicationId = "com.keremgok.hermessim.host"
         minSdk = 30
         targetSdk = 33 // TODO(M6): 34+ needs foregroundServiceType declarations
-        versionCode = 97
-        versionName = "1.5.5"
+        versionCode = 98
+        versionName = "1.5.6"
     }
     sourceSets["main"].apply {
         // Device profiles (repo-root profiles/) ship as assets, e.g. assets/qcom/sm8250-samsung-r8q.json
