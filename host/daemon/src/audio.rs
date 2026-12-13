@@ -1956,21 +1956,7 @@ pub fn call_begin(cfg: AudioCfg) {
     }
     {
         let mut s = lock(&STATS);
-        s.tot_cap = 0;
-        s.tot_voiced = 0;
-        s.tot_sent = 0;
-        s.tot_played = 0;
-        s.tot_peak = 0;
-        s.tot_txdrop = 0;
-        s.tot_noclient = 0;
-        s.tot_recv = 0;
-        s.tot_plc = 0;
-        s.tot_starved = 0;
-        s.tot_live = 0;
-        s.tot_capms = 0;
-        s.tot_caperr = 0;
-        s.tot_fec = 0;
-        s.tot_late = 0;
+        *s = EMPTY_STATS;
     }
     *lock(&CFG) = cfg;
     LOSS.store(LOSS_DEFAULT, Ordering::Relaxed); // a new call starts without the phone's report
