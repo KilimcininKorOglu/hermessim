@@ -1,7 +1,7 @@
 # HermesSIM protocols
 
-| Link | Specification | Schema | Licence |
-| --- | --- | --- | --- |
+| Link                                                                                                    | Specification                          | Schema          | Licence          |
+|---------------------------------------------------------------------------------------------------------|----------------------------------------|-----------------|------------------|
 | Host and its peer, the phone (Bluetooth LE, the local network path and the phone's internet path below) | [`v2/SPEC.md`](v2/SPEC.md), protocol 2 | `v2/wire.proto` | see `v2/LICENSE` |
 
 The phones speak only protocol 2. Test vectors are in `v2/vectors/`.
@@ -64,6 +64,9 @@ the ticks between the next tick to play and the end of the last packet, plus the
 - Before it plays it waits for 2 ticks (the prime). Each time it runs dry the prime grows by 2 ticks, up to 12
   (120 ms), and the depth trimming keeps and the hard cap rise by as much: packets that arrive in bursts, as on the
   internet path, need a deeper buffer. After 500 takes without running dry the growth goes back one tick.
+- What the trimming keeps at the lowest point follows the link's own pauses: the longest gap between two arrivals
+  of the last 30 s (in ticks), when it is over 30 ms, up to 300 ms. A link that arrives whole but in bursts is then
+  not trimmed down before its next pause and then starved. The buffer shrinks one tick per 10 takes, not at once.
 - A packet at the next tick is decoded whole; a 20 ms packet's second half plays at the next take.
 - A missing tick: the first packet after it within 4 ticks is looked at. When the gap to it is at least that packet's
   length, the gap is decoded from the packet's FEC (`opus_decode` with `decode_fec` and the gap as frame size: Opus
@@ -87,10 +90,10 @@ sides forget the old key and move to the new room. Without that reply the phone 
 its next session. No clock of the other side is involved. Derived keys, all HKDF-SHA256 with salt
 `"hermes-remote-v1"`, 32 bytes (vectors: `v2/vectors/roomkey.json`):
 
-| info | use |
-| --- | --- |
+| info         | use                                                                          |
+|--------------|------------------------------------------------------------------------------|
 | `room-token` | `room_id = hex(sha256(room_token))`; the server checks this and nothing else |
-| `auth` | proves the room key in the tunnel handshake; never encrypts anything |
+| `auth`       | proves the room key in the tunnel handshake; never encrypts anything         |
 
 **Relay.** One WebSocket per phone, and one per host, at `wss://hermessim.keremgok.tr/api/v1/relay`. Every message
 is binary: `[u8 type][u8 room slot][body]`. A phone joins the room of each of its hosts on the same socket, each in a
@@ -101,29 +104,29 @@ joins again the moment the last one ends, because each side's 25 s ping keeps th
 host is out of the room, `State.remote.host_online` is false and pushes go over HTTPS. Vectors:
 `v2/vectors/relay.json`.
 
-| type | direction | body |
-| --- | --- | --- |
-| `JOIN` 1 | to the server | `[u8 role: 1 host, 2 phone][room_token, 32 bytes]`. A second socket of the same role in the room takes its place; the first gets `KICKED` |
-| `JOINED` 2 | from the server | `[u8 1 when the other side is in the room]` |
-| `PEER` 3 | from the server | `[u8 0 the other side left, 1 it came]` |
-| `LEAVE` 4 | to the server | empty |
-| `DATA` 5 | both | opaque, at most 16 448 bytes; forwarded unread to the other role of the room |
-| `PUSH` 6 | host to the server | `[u16 request][push room_token, 32 bytes][u8 kind: 1 call, 2 sms, 3 note, 4 notice][u8 collapse length][collapse id][sealed push]` |
-| `PUSH_RESULT` 7 | from the server | `[u16 request][u8 0 sent, 1 no registration, 2 not configured, 3 the push service refused, 4 server error, 5 malformed push]` |
-| `KICKED` 8 | from the server | `[u16 code: 1 replaced by a newer socket of the same role]` |
-| `ERROR` 9 | from the server | `[u16 code: 1 bad frame, 2 too many rooms, 3 not in that room, 4 too large]` |
+| type            | direction          | body                                                                                                                                      |
+|-----------------|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
+| `JOIN` 1        | to the server      | `[u8 role: 1 host, 2 phone][room_token, 32 bytes]`. A second socket of the same role in the room takes its place; the first gets `KICKED` |
+| `JOINED` 2      | from the server    | `[u8 1 when the other side is in the room]`                                                                                               |
+| `PEER` 3        | from the server    | `[u8 0 the other side left, 1 it came]`                                                                                                   |
+| `LEAVE` 4       | to the server      | empty                                                                                                                                     |
+| `DATA` 5        | both               | opaque, at most 16 448 bytes; forwarded unread to the other role of the room                                                              |
+| `PUSH` 6        | host to the server | `[u16 request][push room_token, 32 bytes][u8 kind: 1 call, 2 sms, 3 note, 4 notice][u8 collapse length][collapse id][sealed push]`        |
+| `PUSH_RESULT` 7 | from the server    | `[u16 request][u8 0 sent, 1 no registration, 2 not configured, 3 the push service refused, 4 server error, 5 malformed push]`             |
+| `KICKED` 8      | from the server    | `[u16 code: 1 replaced by a newer socket of the same role]`                                                                               |
+| `ERROR` 9       | from the server    | `[u16 code: 1 bad frame, 2 too many rooms, 3 not in that room, 4 too large]`                                                              |
 
 The server never closes a socket for sending fast: over 256 KB/s (1 MB burst) it stops reading that socket for a
 while. A message is at most 64 KB. A recipient whose queue passes 1 MB is closed; the sender is not.
 
 **Tunnel.** When both are in the room, the phone opens a tunnel in `DATA` bodies (vectors: `v2/vectors/tunnel.json`):
 
-| message | body |
-| --- | --- |
-| `HS1` phone to host | `[1][phone's fresh X25519 key e_P, 32 bytes]` |
-| `HS2` host to phone | `[2][host's fresh X25519 key e_H, 32][HMAC-SHA256(auth, "H" ‖ e_P ‖ e_H)]` |
-| `HS3` phone to host | `[3][HMAC-SHA256(auth, "P" ‖ e_P ‖ e_H)]` |
-| `SEAL` both | `[4][u64 BE counter][ChaCha20-Poly1305(direction key, nonce = 4 zero bytes ‖ counter, frames)]` |
+| message             | body                                                                                            |
+|---------------------|-------------------------------------------------------------------------------------------------|
+| `HS1` phone to host | `[1][phone's fresh X25519 key e_P, 32 bytes]`                                                   |
+| `HS2` host to phone | `[2][host's fresh X25519 key e_H, 32][HMAC-SHA256(auth, "H" ‖ e_P ‖ e_H)]`                      |
+| `HS3` phone to host | `[3][HMAC-SHA256(auth, "P" ‖ e_P ‖ e_H)]`                                                       |
+| `SEAL` both         | `[4][u64 BE counter][ChaCha20-Poly1305(direction key, nonce = 4 zero bytes ‖ counter, frames)]` |
 
 `PRK = HMAC-SHA256(auth, X25519(e_P, e_H))`; the phone-to-host key is `HMAC-SHA256(PRK, "p2h" ‖ 0x01)`, the
 host-to-phone key `HMAC-SHA256(PRK, "h2p" ‖ 0x01)`. Each side checks the other's MAC before it uses the keys. Each
@@ -202,12 +205,12 @@ other: push services may deliver out of order, but never a second time. The time
 nor the line. The phone names its own notification of the same event with the same id, so the two replace each
 other. Vectors: `v2/vectors/push.json`.
 
-| kind | when | APNs (iPhone) | FCM (Android) | phone |
-| --- | --- | --- | --- | --- |
-| `call` | an incoming call rings, no phone on Bluetooth, full voice | VoIP, expiration 0 | data `{k, s}`, high priority, TTL 60 s | iPhone: rings it in CallKit at once (every VoIP push must report a call); Android: rings it through Telecom; then reaches the host as usual |
-| `sms` | an incoming text no phone acknowledged (`EventAck`) within 4 s | alert, mutable, collapse id of `text-<seq>`, 1 day | data `{k, s}`, high priority, TTL 1 day | iPhone: the notification extension writes the text's notification; Android: shown as if the link brought it. The text arrives again with the replay; a pushed text is not acknowledged |
-| `note` | a ringing call in basic mode | as `sms`, collapse id of `basic-<call>` | as `sms` | "Missed call" note |
-| `notice` | a `Notice` event, no phone on Bluetooth | as `sms`, collapse id of `notice-<kind>-<line or x>` | as `sms` | the notice as a notification |
+| kind     | when                                                           | APNs (iPhone)                                        | FCM (Android)                           | phone                                                                                                                                                                                  |
+|----------|----------------------------------------------------------------|------------------------------------------------------|-----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `call`   | an incoming call rings, no phone on Bluetooth, full voice      | VoIP, expiration 0                                   | data `{k, s}`, high priority, TTL 60 s  | iPhone: rings it in CallKit at once (every VoIP push must report a call); Android: rings it through Telecom; then reaches the host as usual                                            |
+| `sms`    | an incoming text no phone acknowledged (`EventAck`) within 4 s | alert, mutable, collapse id of `text-<seq>`, 1 day   | data `{k, s}`, high priority, TTL 1 day | iPhone: the notification extension writes the text's notification; Android: shown as if the link brought it. The text arrives again with the replay; a pushed text is not acknowledged |
+| `note`   | a ringing call in basic mode                                   | as `sms`, collapse id of `basic-<call>`              | as `sms`                                | "Missed call" note                                                                                                                                                                     |
+| `notice` | a `Notice` event, no phone on Bluetooth                        | as `sms`, collapse id of `notice-<kind>-<line or x>` | as `sms`                                | the notice as a notification                                                                                                                                                           |
 
 **Health notices.** The host sends each `Notice` once per event: battery at 15 % and at 5 % while not charging (armed
 again once it charges or passes 30 %), a line that newly asks for its PIN or PUK, the monthly hotspot limit at 80 % and

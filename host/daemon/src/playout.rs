@@ -17,6 +17,15 @@ const GROW: i32 = 2;
 const MAX_PRIME: i32 = 12;
 /// Takes without running dry after which the prime comes back one tick.
 const QUIET: i32 = 500;
+/// Jitter floor: what the buffer keeps at its lowest point follows the link's own pauses, so a link that arrives
+/// whole but in bursts is not trimmed down before its next pause and then starved. The longest pause between two
+/// arrivals of the last 30 s, in ticks (each take is one 10 ms tick, so takes since the last put measure the pause).
+const JBF_WINDOW: i64 = 1000; // one of three 10 s windows (1000 ticks)
+const JBF_QUIET: i32 = 3; // up to 30 ms between arrivals is a link's ordinary step
+const JBF_LONGEST: i32 = 100; // longer than a second is not a pause of the link (a hold, a path that went away)
+const JBF_MOST: i32 = 30; // never more than 300 ms held for this
+const JBF_HEADROOM: i32 = 6; // ticks over the floor before the hard cap drops
+const JBF_TRIM_EVERY: i32 = 10; // one trimmed tick per this many takes: the buffer shrinks over a second, not at once
 
 #[derive(Clone, Copy)]
 struct Slot {
@@ -85,6 +94,13 @@ pub struct Playout {
     /// deeper buffer than an even one, and a quiet stretch gives it back.
     grown: i32,
     quiet: i32,
+    /// Ticks since the call began: one per [take], so the gaps between arrivals are measured without a clock.
+    clock: i64,
+    /// The clock at the last arrival (-1: none yet), the start of the current 30 s gap window, and the longest gap
+    /// of this window and the two before it.
+    jbf_last: i64,
+    jbf_win_at: i64,
+    jbf_gap: [i32; 3],
     pub received: u32,
     pub lost: u32,
     pub late: u32,
@@ -114,6 +130,10 @@ impl Playout {
             keep: 1,
             grown: 0,
             quiet: 0,
+            clock: 0,
+            jbf_last: -1,
+            jbf_win_at: -1,
+            jbf_gap: [0; 3],
             received: 0,
             lost: 0,
             late: 0,
@@ -132,6 +152,10 @@ impl Playout {
         self.trim = 0;
         self.grown = 0;
         self.quiet = 0;
+        self.clock = 0;
+        self.jbf_last = -1;
+        self.jbf_win_at = -1;
+        self.jbf_gap = [0; 3];
     }
 
     /// The prime with what runs dry added.
@@ -140,7 +164,49 @@ impl Playout {
     }
 
     fn keep_now(&self) -> i32 {
-        self.keep + self.grown
+        self.jbf_keep() + self.grown
+    }
+
+    /// The jitter floor now, in ticks: what the buffer keeps for the link's own pauses. The base [keep] on a link
+    /// without pauses, else its longest pause of the last 30 s, never more than [JBF_MOST].
+    pub fn floor(&self) -> i32 {
+        self.jbf_keep()
+    }
+
+    fn jbf_keep(&self) -> i32 {
+        let p = self.jbf_gap[0].max(self.jbf_gap[1]).max(self.jbf_gap[2]);
+        if p <= JBF_QUIET {
+            self.keep
+        } else {
+            p.min(JBF_MOST)
+        }
+    }
+
+    /// A packet arrived: the gap since the last arrival (in ticks, so from the take clock) goes into this 30 s
+    /// window's longest, the windows rolling as the clock passes each 10 s block.
+    fn jbf_arrived(&mut self) {
+        let now = self.clock;
+        if self.jbf_win_at < 0 {
+            self.jbf_win_at = now;
+        }
+        let mut rolled = 0;
+        while rolled < 3 && now - self.jbf_win_at >= JBF_WINDOW {
+            self.jbf_gap[2] = self.jbf_gap[1];
+            self.jbf_gap[1] = self.jbf_gap[0];
+            self.jbf_gap[0] = 0;
+            self.jbf_win_at += JBF_WINDOW;
+            rolled += 1;
+        }
+        if now - self.jbf_win_at >= JBF_WINDOW {
+            self.jbf_win_at = now;
+        }
+        if self.jbf_last >= 0 {
+            let g = (now - self.jbf_last) as i32;
+            if (1..=JBF_LONGEST).contains(&g) && g > self.jbf_gap[0] {
+                self.jbf_gap[0] = g;
+            }
+        }
+        self.jbf_last = now;
     }
 
     /// Ran dry: the next start waits for a deeper buffer.
@@ -175,6 +241,7 @@ impl Playout {
         if !(1..=MAX_TICKS).contains(&ticks) || data.is_empty() || data.len() > MAX_PACKET {
             return Put::Bad;
         }
+        self.jbf_arrived();
         if !self.started {
             self.started = true;
             self.next = tick;
@@ -226,6 +293,7 @@ impl Playout {
 
     /// One tick out; Play and Fec copy the packet into `buf`.
     pub fn take(&mut self, buf: &mut [u8; MAX_PACKET]) -> Take {
+        self.clock += 1; // one 10 ms tick per take, playing or not: the gap clock the floor measures with
         let out = self.pull(buf);
         if out != Take::Silence {
             self.adapt();
@@ -323,11 +391,13 @@ impl Playout {
             self.win_min = 1000;
             self.win_n = 0;
         }
-        if self.trim > 0 && self.depth() > self.keep_now() {
+        if self.trim > 0 && self.win_n % JBF_TRIM_EVERY == 0 && self.depth() > self.keep_now() {
             self.drop_tick();
             self.trim -= 1;
         }
-        if self.depth() > MAX_DEPTH + self.grown {
+        // Hard cap: above MAX_DEPTH buffered, or above the floor and its headroom, drop one tick (gentle, never a jump).
+        let cap = MAX_DEPTH.max(self.jbf_keep() + JBF_HEADROOM) + self.grown;
+        if self.depth() > cap {
             self.drop_tick();
         }
         self.quiet += 1;
@@ -439,6 +509,36 @@ mod tests {
         assert_eq!(p.prime_now(), 3);
         p.reset();
         assert_eq!(p.prime_now(), 2);
+    }
+
+    /// Steady arrivals keep the base floor; a pause between arrivals raises it to the pause length, capped at
+    /// JBF_MOST; a gap longer than JBF_LONGEST is a hold or a lost path, not a link pause, and is ignored.
+    #[test]
+    fn a_pausing_link_raises_the_floor() {
+        let mut buf = [0u8; MAX_PACKET];
+        let pause = |ticks: i32, before: u16| {
+            let mut p = Playout::new();
+            let mut b = [0u8; MAX_PACKET];
+            p.put(before, 1, &[0x78]);
+            for _ in 0..ticks {
+                p.take(&mut b);
+            }
+            p.put(before.wrapping_add(1), 1, &[0x78]);
+            p.floor()
+        };
+        // Steady: a packet every tick, the floor stays at the base keep
+        let mut p = Playout::new();
+        for t in 0..20u16 {
+            p.put(t, 1, &[0x78]);
+            p.take(&mut buf);
+        }
+        assert_eq!(p.floor(), 1);
+        // A 15-tick pause: the floor rises to the pause
+        assert_eq!(pause(15, 0), 15);
+        // A pause longer than JBF_MOST is held to JBF_MOST
+        assert_eq!(pause(40, 0), JBF_MOST);
+        // A gap longer than JBF_LONGEST is not the link's pause: ignored, the base keep stands
+        assert_eq!(pause(120, 0), 1);
     }
 
     #[test]

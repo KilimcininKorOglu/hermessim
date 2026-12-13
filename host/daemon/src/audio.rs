@@ -551,9 +551,9 @@ fn st_umax(f: impl FnOnce(&mut Stats) -> &mut u32, value: u32) {
 
 /// The 5 s counters as one window, cleared under the same lock so no count is lost between read and reset.
 fn take_window(fps: f64) -> crate::protocol::AudioWindow {
-    let (prime, keep) = {
+    let (prime, keep, floor) = {
         let jb = lock(&JB);
-        (jb.prime, jb.keep)
+        (jb.prime, jb.keep, jb.floor())
     };
     let mut s = lock(&STATS);
     let w = crate::protocol::AudioWindow {
@@ -575,6 +575,7 @@ fn take_window(fps: f64) -> crate::protocol::AudioWindow {
             -1.0
         },
         reopen: s.reopen,
+        floor,
         prime,
         keep,
         period: PLAY_PERIOD.load(Ordering::Relaxed),

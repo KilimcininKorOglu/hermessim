@@ -500,6 +500,8 @@ pub struct AudioWindow {
     pub depth_max: u32,
     pub fps: f64,
     pub jb_ms: f64,
+    /// The jitter floor, in ticks: what the buffer keeps for the link's own pauses.
+    pub floor: i32,
     pub reopen: u32,
     pub prime: i32,
     pub keep: i32,
@@ -514,9 +516,9 @@ pub struct AudioWindow {
 /// matches it by position.
 pub fn audio_5s_line(w: &AudioWindow) -> String {
     format!(
-        "audio 5s: sent={} txdrop={} recv={} fec={} plc={} late={} catchup={} caperr={} peak={} played={} depthmax={} ({:.1} fps) | held: jb={:.1}ms reopen={} (tune prime={} keep={} period={} frame={} loss={})",
+        "audio 5s: sent={} txdrop={} recv={} fec={} plc={} late={} catchup={} caperr={} peak={} played={} depthmax={} ({:.1} fps) | held: jb={:.1}ms floor={}ms reopen={} (tune prime={} keep={} period={} frame={} loss={})",
         w.sent, w.txdrop, w.recv, w.fec, w.plc, w.late, w.catchup, w.caperr, w.peak, w.played, w.depth_max, w.fps,
-        w.jb_ms, w.reopen, w.prime, w.keep, w.period, w.frame_ms, w.loss
+        w.jb_ms, w.floor * 10, w.reopen, w.prime, w.keep, w.period, w.frame_ms, w.loss
     )
 }
 
@@ -1144,6 +1146,7 @@ mod tests {
             depth_max: 4,
             fps: 99.94,
             jb_ms: 22.0,
+            floor: 15,
             prime: 2,
             keep: 1,
             period: 480,
@@ -1153,13 +1156,13 @@ mod tests {
         };
         assert_eq!(
             audio_5s_line(&w),
-            "audio 5s: sent=500 txdrop=0 recv=499 fec=0 plc=0 late=0 catchup=0 caperr=0 peak=20458 played=500 depthmax=4 (99.9 fps) | held: jb=22.0ms reopen=0 (tune prime=2 keep=1 period=480 frame=20 loss=10)"
+            "audio 5s: sent=500 txdrop=0 recv=499 fec=0 plc=0 late=0 catchup=0 caperr=0 peak=20458 played=500 depthmax=4 (99.9 fps) | held: jb=22.0ms floor=150ms reopen=0 (tune prime=2 keep=1 period=480 frame=20 loss=10)"
         );
         let idle = AudioWindow {
             jb_ms: -1.0,
             ..Default::default()
         };
-        assert!(audio_5s_line(&idle).contains("| held: jb=-1.0ms reopen=0"));
+        assert!(audio_5s_line(&idle).contains("| held: jb=-1.0ms floor=0ms reopen=0"));
     }
 
     #[test]

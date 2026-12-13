@@ -450,6 +450,11 @@ PRIME, KEEP, WINDOW, MAX_DEPTH, RESYNC, SLOTS, MAX_GAP = 2, 1, 200, 8, 50, 64, 4
 # Each run dry grows the prime, the keep and the cap by GROW ticks (at most MAX_PRIME for the prime); QUIET takes
 # without running dry give one tick back.
 GROW, MAX_PRIME, QUIET = 2, 12, 500
+# Jitter floor: the lowest point the buffer keeps follows the link's own pauses, the longest gap between two
+# arrivals of the last 30 s (three 10 s windows) in ticks. Below JBF_QUIET it is the base keep; above JBF_LONGEST a
+# gap is a hold, not a pause, and is ignored; never more than JBF_MOST. The buffer shrinks one tick per
+# JBF_TRIM_EVERY takes, not at once, and the hard cap is the floor plus JBF_HEADROOM.
+JBF_WINDOW, JBF_QUIET, JBF_LONGEST, JBF_MOST, JBF_HEADROOM, JBF_TRIM_EVERY = 1000, 3, 100, 30, 6, 10
 
 
 def tick_diff(a: int, b: int) -> int:
@@ -468,6 +473,8 @@ class Playout:
         self.carry = self.late_run = 0
         self.win_min, self.win_n, self.trim = 1000, 0, 0
         self.grown = self.quiet = 0
+        self.clock, self.jbf_last, self.jbf_win_at = 0, -1, -1
+        self.jbf_gap = [0, 0, 0]
         self.received = self.lost = self.late = 0
 
     def depth(self) -> int:
@@ -477,13 +484,37 @@ class Playout:
         return PRIME + self.grown
 
     def keep_now(self) -> int:
-        return KEEP + self.grown
+        return self.jbf_keep() + self.grown
+
+    def jbf_keep(self) -> int:
+        p = max(self.jbf_gap)
+        return KEEP if p <= JBF_QUIET else min(p, JBF_MOST)
+
+    def jbf_arrived(self) -> None:
+        now = self.clock
+        if self.jbf_win_at < 0:
+            self.jbf_win_at = now
+        rolled = 0
+        while rolled < 3 and now - self.jbf_win_at >= JBF_WINDOW:
+            self.jbf_gap[2] = self.jbf_gap[1]
+            self.jbf_gap[1] = self.jbf_gap[0]
+            self.jbf_gap[0] = 0
+            self.jbf_win_at += JBF_WINDOW
+            rolled += 1
+        if now - self.jbf_win_at >= JBF_WINDOW:
+            self.jbf_win_at = now
+        if self.jbf_last >= 0:
+            g = now - self.jbf_last
+            if 1 <= g <= JBF_LONGEST and g > self.jbf_gap[0]:
+                self.jbf_gap[0] = g
+        self.jbf_last = now
 
     def ran_dry(self) -> None:
         self.grown = min(self.grown + GROW, max(MAX_PRIME - PRIME, 0))
         self.quiet = 0
 
     def put(self, tick: int, ticks: int) -> None:
+        self.jbf_arrived()
         if not self.started:
             self.started, self.next, self.end = True, tick, tick
         if tick_diff(tick, self.next) < 0:
@@ -556,10 +587,10 @@ class Playout:
             if self.win_min > self.keep_now():
                 self.trim = self.win_min - self.keep_now()
             self.win_min, self.win_n = 1000, 0
-        if self.trim > 0 and self.depth() > self.keep_now():
+        if self.trim > 0 and self.win_n % JBF_TRIM_EVERY == 0 and self.depth() > self.keep_now():
             self.drop()
             self.trim -= 1
-        if self.depth() > MAX_DEPTH + self.grown:
+        if self.depth() > max(MAX_DEPTH, self.jbf_keep() + JBF_HEADROOM) + self.grown:
             self.drop()
         self.quiet += 1
         if self.quiet >= QUIET:
@@ -567,6 +598,7 @@ class Playout:
             self.grown = max(self.grown - 1, 0)
 
     def take(self) -> str:
+        self.clock += 1
         out = self.pull()
         if out != "silence":
             self.adapt()
