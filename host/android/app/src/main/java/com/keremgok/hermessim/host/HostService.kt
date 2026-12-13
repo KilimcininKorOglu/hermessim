@@ -315,10 +315,12 @@ class HostService : Service() {
         if (intent.hasExtra("always")) LeanAudio.always = intent.getBooleanExtra("always", false)
         if (intent.hasExtra("pairs")) SmallPackets.pairsForced = intent.getBooleanExtra("pairs", false)
         if (intent.hasExtra("pack")) SmallPackets.packForced = intent.getIntExtra("pack", 0).takeIf { it in 1..6 }
+        if (intent.hasExtra("slow")) BleLink.slowForced = intent.getBooleanExtra("slow", false)
         Log.i(
             TAG,
             "AUDIO_LEAN: small packets ${SmallPackets.text()}, lean on every host ${LeanAudio.always}, " +
-                "pairs ${SmallPackets.pairs}, frames a write ${SmallPackets.pack}",
+                "pairs ${SmallPackets.pairs}, frames a write ${SmallPackets.pack}, " +
+                "calls on the idle interval ${BleLink.slowForced}",
         )
     }
 

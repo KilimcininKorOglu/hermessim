@@ -43,6 +43,9 @@ class BleLink(
     private val pairable: () -> Boolean = { false },
 ) {
     companion object {
+        /** adb debug (AUDIO_LEAN --ez slow true): calls stay on the idle connection interval, to measure a slow link. */
+        @Volatile var slowForced = false
+
         /** The link's connection interval as Android last reported it (ms; 0 = not yet). */
         @Volatile var lastIntervalMs = 0.0
 
@@ -333,11 +336,12 @@ class BleLink(
             }
         }
 
-    fun setCallPriority(high: Boolean) {
-        if (calling != high) {
-            calling = high
+    fun setCallPriority(asked: Boolean) {
+        val high = asked && !slowForced
+        if (calling != asked) {
+            calling = asked
             main.removeCallbacks(signalLook)
-            if (high) main.postDelayed(signalLook, 1_000)
+            if (asked) main.postDelayed(signalLook, 1_000)
         }
         if (wantHigh == high) return
         if (!high) callIntervalMs = lastIntervalMs // the call's own rate: the idle one is asked back right below
