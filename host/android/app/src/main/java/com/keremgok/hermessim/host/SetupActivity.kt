@@ -216,6 +216,13 @@ class SetupActivity : Activity() {
             android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
         )
+        // And the flags from before Android 11's controller: MIUI 12 on Android 11 does not act on the call above, and
+        // the clock and icons stayed white on this screen's light background (a Redmi Note 8, 7 Dec 2026)
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility.let { v ->
+            val f = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            if (light) v or f else v and f.inv()
+        }
         // Same header as the built screen, so nothing jumps when the first build replaces it
         root.addView(header(getString(R.string.checking)))
     }
