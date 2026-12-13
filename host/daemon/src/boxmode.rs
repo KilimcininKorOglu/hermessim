@@ -266,6 +266,7 @@ struct Charge {
     recut_window: i64,
     recuts: i32,
     recut_paused_until: i64,
+    charge_said: i64,
 }
 
 impl Charge {
@@ -286,6 +287,7 @@ impl Charge {
             recut_window: -1,
             recuts: 0,
             recut_paused_until: 0,
+            charge_said: -3600,
         }
     }
 
@@ -629,8 +631,38 @@ impl Charge {
         }
     }
 
+    /// The node is the truth, not what this run remembers of it: with a limit of ours set and this run not
+    /// cutting, a cut node held off where our limit never wants it off (at or below where the cut ends) goes
+    /// back on, whoever switched it off (a run of ours that lost its count, or the phone's own software on the
+    /// same node). A host left on its charger sat at 10 %. Returns true (and logs, at most once an hour) when it
+    /// released such a hold, so the caller stops.
+    fn release_foreign_hold(&mut self, level: i32, cut: usize, with_cap: bool) -> bool {
+        let node = CUT_NODES[cut].path;
+        let floor = if with_cap { self.limit } else { self.limit - 5 };
+        if self.cutting || level > floor || read_text(node).as_deref() != Some(CUT_NODES[cut].stop)
+        {
+            return false;
+        }
+        let now = crate::platform::boot_seconds();
+        if now - self.charge_said >= 3600 {
+            self.charge_said = now;
+            crate::logw!(
+                "charge limit: {} was holding the charger off at {}% (limit {}%) and not by this run: charging again",
+                node,
+                level,
+                self.limit
+            );
+        }
+        self.cutting = true; // so the release below is written and said
+        self.set_cut(false);
+        true
+    }
+
     /// The cut node holds the limit, with the capacity cap node beside it when there is one.
     fn check_cut(&mut self, level: i32, plugged: bool, cut: usize, with_cap: bool) {
+        if self.release_foreign_hold(level, cut, with_cap) {
+            return;
+        }
         let now = crate::platform::boot_seconds();
         if self.recut_paused(now) {
             return;
