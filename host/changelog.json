@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.5.7",
+    "code": 99,
+    "en": "Calls: audio over Bluetooth is steadier. The host holds the sound through short Bluetooth pauses, sends more of each second's audio in one Bluetooth write, retries opening the audio channel, and now works on phones whose Android guards that channel. A call the phone hangs up before it connects is cancelled at the host. Wi-Fi: the host looks for a saved network even in deep sleep and keeps looking while you are away. Battery care follows the lower of the phone's two battery readings and charges again when an outside tool held charging off.",
+    "tr": "Aramalar: Bluetooth üzerindeki ses daha kararlı. Ana cihaz kısa Bluetooth duraklamalarında sesi tutuyor, her saniyenin sesini tek Bluetooth yazmasında daha çok gönderiyor, ses kanalını açmayı yeniden deniyor ve bu kanalı Android'in koruduğu telefonlarda da çalışıyor. Telefonun bağlanmadan kapattığı bir arama ana cihazda iptal ediliyor. Wi-Fi: ana cihaz derin uykuda bile kayıtlı bir ağ arıyor, uzaktayken aramayı sürdürüyor. Pil bakımı telefonun iki pil okumasının düşük olanına göre davranıyor ve dışarıdan bir araç şarjı durdurduğunda yeniden şarj ediyor."
+  },
+  {
     "version": "1.5.6",
     "code": 98,
     "en": "Calls: during a call over the internet while the host is on Wi-Fi, the host now keeps a standby path on its mobile data. When the Wi-Fi path stops answering or Wi-Fi drops, the call's audio moves to mobile data within about 2 seconds instead of going silent until the call reconnects. The move needs HermesSIM 1.11.4 or later on your phone and mobile data on the host. The audio stays on mobile data until the call ends.\nWi-Fi: when the host can't find its saved network for a long time, it now looks for it every 15 minutes after its first 12 tries (about 13 minutes), instead of every 2 minutes. A network you add from your phone now also turns on the host's Wi-Fi setting, so the host joins it.",
