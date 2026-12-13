@@ -605,6 +605,16 @@ class Playout:
         return out
 
 
+def floor_pause(pause: int, burst: int) -> list[tuple]:
+    """Fill, play three, pause this many takes (an arrival gap of pause+3 ticks), then a catch-up burst and drain."""
+    steps: list[tuple] = [("put", t, 1) for t in range(4)]
+    steps += [("take",)] * 3
+    steps += [("take",)] * pause
+    steps += [("put", t, 1) for t in range(4, 4 + burst)]
+    steps += [("take",)] * (burst + 5)
+    return steps
+
+
 def playout_scenarios() -> list[tuple[str, list[tuple]]]:
     steady = [("put", t, 1) for t in range(6)] + [x for t in range(6, 260) for x in (("take",), ("put", t, 1))]
     return [
@@ -639,6 +649,9 @@ def playout_scenarios() -> list[tuple[str, list[tuple]]]:
                                                      ("take",), ("put", 101, 1), ("take",), ("take",)]),
         ("more than 8 ticks buffered drops one per take", [("put", t, 1) for t in range(12)] + [("take",)] * 6),
         ("a buffer that stayed deep for a window is trimmed to 1 tick", steady + [("take",)] * 3),
+        ("a link that paused keeps a deeper floor so its catch-up is not trimmed", floor_pause(15, 20)),
+        ("a pause longer than JBF_MOST is held to JBF_MOST", floor_pause(45, 42)),
+        ("a gap longer than JBF_LONGEST is a hold, not a pause, and raises no floor", floor_pause(110, 20)),
     ]
 
 

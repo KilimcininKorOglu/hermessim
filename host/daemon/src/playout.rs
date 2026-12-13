@@ -463,7 +463,7 @@ mod tests {
                 failures.push(format!("{}: {}", name, f));
             }
         }
-        assert_eq!(scenarios, 14);
+        assert_eq!(scenarios, 17);
         assert!(failures.is_empty(), "{:#?}", failures);
     }
 

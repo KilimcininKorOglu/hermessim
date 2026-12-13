@@ -712,3 +712,379 @@ take play 258
 take play 259
 take silence
 count 260 0 0
+scenario a link that paused keeps a deeper floor so its catch-up is not trimmed
+put 0 1
+put 1 1
+put 2 1
+put 3 1
+take play 0
+take play 1
+take play 2
+take play 3
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+put 4 1
+put 5 1
+put 6 1
+put 7 1
+put 8 1
+put 9 1
+put 10 1
+put 11 1
+put 12 1
+put 13 1
+put 14 1
+put 15 1
+put 16 1
+put 17 1
+put 18 1
+put 19 1
+put 20 1
+put 21 1
+put 22 1
+put 23 1
+take play 4
+take play 5
+take play 6
+take play 7
+take play 8
+take play 9
+take play 10
+take play 11
+take play 12
+take play 13
+take play 14
+take play 15
+take play 16
+take play 17
+take play 18
+take play 19
+take play 20
+take play 21
+take play 22
+take play 23
+take silence
+take silence
+take silence
+take silence
+take silence
+count 24 0 0
+scenario a pause longer than JBF_MOST is held to JBF_MOST
+put 0 1
+put 1 1
+put 2 1
+put 3 1
+take play 0
+take play 1
+take play 2
+take play 3
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+put 4 1
+put 5 1
+put 6 1
+put 7 1
+put 8 1
+put 9 1
+put 10 1
+put 11 1
+put 12 1
+put 13 1
+put 14 1
+put 15 1
+put 16 1
+put 17 1
+put 18 1
+put 19 1
+put 20 1
+put 21 1
+put 22 1
+put 23 1
+put 24 1
+put 25 1
+put 26 1
+put 27 1
+put 28 1
+put 29 1
+put 30 1
+put 31 1
+put 32 1
+put 33 1
+put 34 1
+put 35 1
+put 36 1
+put 37 1
+put 38 1
+put 39 1
+put 40 1
+put 41 1
+put 42 1
+put 43 1
+put 44 1
+put 45 1
+take play 4
+take play 6
+take play 8
+take play 9
+take play 10
+take play 11
+take play 12
+take play 13
+take play 14
+take play 15
+take play 16
+take play 17
+take play 18
+take play 19
+take play 20
+take play 21
+take play 22
+take play 23
+take play 24
+take play 25
+take play 26
+take play 27
+take play 28
+take play 29
+take play 30
+take play 31
+take play 32
+take play 33
+take play 34
+take play 35
+take play 36
+take play 37
+take play 38
+take play 39
+take play 40
+take play 41
+take play 42
+take play 43
+take play 44
+take play 45
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+count 46 0 0
+scenario a gap longer than JBF_LONGEST is a hold, not a pause, and raises no floor
+put 0 1
+put 1 1
+put 2 1
+put 3 1
+take play 0
+take play 1
+take play 2
+take play 3
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+put 4 1
+put 5 1
+put 6 1
+put 7 1
+put 8 1
+put 9 1
+put 10 1
+put 11 1
+put 12 1
+put 13 1
+put 14 1
+put 15 1
+put 16 1
+put 17 1
+put 18 1
+put 19 1
+put 20 1
+put 21 1
+put 22 1
+put 23 1
+take play 4
+take play 6
+take play 8
+take play 10
+take play 12
+take play 14
+take play 15
+take play 16
+take play 17
+take play 18
+take play 19
+take play 20
+take play 21
+take play 22
+take play 23
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+take silence
+count 24 0 0
