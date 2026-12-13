@@ -991,8 +991,56 @@ impl Capture {
         };
         let mut cap = Self::new(cfg, ta, enc, (rate, prate, ch));
         cap.steps = steps;
-        cap.pcm = if cap.steps.is_some() { pcm } else { cap.open() };
+        cap.pcm = if cap.steps.is_some() {
+            pcm
+        } else {
+            cap.open_retry()
+        };
         cap.pcm.is_some().then_some(cap)
+    }
+
+    /// The live capture PCM, retried while the call runs. The voice path may not be up when the call's controls have
+    /// just been written: one refusal 2 ms later ended the capture thread, and the phone heard nothing of the caller
+    /// for the whole call while the other direction played. The rate and channels are asked again each time, and the
+    /// encoder rebuilt when they change.
+    fn open_retry(&mut self) -> Option<PcmPtr> {
+        let mut pcm = self.open();
+        let mut tries = 1;
+        while pcm.is_none() && CALL_RUNNING.load(Ordering::Relaxed) {
+            let wait = if tries > 85 {
+                1_000
+            } else if tries > 25 {
+                500
+            } else {
+                200
+            };
+            std::thread::sleep(std::time::Duration::from_millis(wait));
+            let (r2, c2) = capture_format(&self.cfg);
+            if r2 != self.prate || c2 != self.ch {
+                self.renegotiate(r2, c2);
+            }
+            pcm = self.open();
+            if pcm.is_some() {
+                crate::logi!("capture PCM opened after {} tries", tries + 1);
+            }
+            tries += 1;
+        }
+        pcm
+    }
+
+    /// Rebuild the encoder for a newly negotiated PCM rate [r2] and channels [c2]; false when the encoder could not be
+    /// made (the old one is kept).
+    fn renegotiate(&mut self, r2: i32, c2: i32) -> bool {
+        let rate = stepped::opus_rate_for(r2);
+        let Some(e2) = capture_encoder(rate) else {
+            return false;
+        };
+        self.enc = e2;
+        self.rate = rate;
+        self.prate = r2;
+        self.ch = c2;
+        self.frame = rate / 100;
+        true
     }
 
     /// `rates` is the encoder's rate, the PCM's rate and its channels.
