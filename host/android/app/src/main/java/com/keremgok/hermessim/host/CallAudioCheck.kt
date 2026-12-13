@@ -2,6 +2,7 @@
 package com.keremgok.hermessim.host
 
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -62,6 +63,10 @@ object CallAudioCheck {
 
     @Volatile private var hotspotAtStart = "off"
 
+    /** What the chip did with the call's last Bluetooth seconds, read as its audio left for the internet ([internetUsed]). */
+    @Volatile private var fadeHci = ""
+    private val fadeAsked = AtomicBoolean()
+
     /** The last relayed call's numbers ("what": "ok" or [judge]'s verdict) and when it ended (elapsedRealtime). */
     @Volatile var last: JSONObject? = null
         private set
@@ -92,6 +97,8 @@ object CallAudioCheck {
         internet = false
         held = false
         hotspotAtStart = hotspot
+        fadeHci = ""
+        fadeAsked.set(false)
         LinkSignal.begin()
     }
 
@@ -126,8 +133,20 @@ object CallAudioCheck {
         if (ms >= STALL_MS) stalls.incrementAndGet()
     }
 
+    /**
+     * The call's audio runs over the internet from here. When it ran over Bluetooth until now, the phone has just given
+     * that path up, and the chip's record still holds those seconds: by the call's end the record has rolled past them
+     * (it keeps about half a minute), so a faded call never showed what its last Bluetooth seconds were. Read once per
+     * call, off this thread: the look is a root command, and the Bluetooth dump behind it no longer has the call's audio.
+     */
     fun internetUsed() {
         internet = true
+        if (sessions.get() == 0L || !VoiceGate.fullVoice || !fadeAsked.compareAndSet(false, true)) return
+        Thread({
+            val hci = runCatching { RadioLook.look().hci }.getOrDefault("")
+            fadeHci = hci
+            android.util.Log.i("HermesSimHost", "call audio left Bluetooth for the internet; the chip's last seconds: ${hci.ifEmpty { "-" }}")
+        }, "fade-look").start()
     }
 
     /** A call was put on hold: the client sends nothing then, so its side isn't judged. */
@@ -251,6 +270,10 @@ object CallAudioCheck {
             .put("daemon", reply.removePrefix("OK ").take(340))
             .put("bridge", "in=${b.framesIn} out=${b.framesOut} writes=${b.writes} dropped=${b.dropped}")
             .packetNumbers(b)
+            .fade()
+
+    /** The chip's record of the seconds before a call's audio left Bluetooth for the internet ([internetUsed]). */
+    private fun JSONObject.fade(): JSONObject = if (fadeHci.isEmpty()) this else put("hci_fade", fadeHci)
 
     /** Caller audio lost on its way to the phone, the phone's audio missing, and what the voice path handed over. */
     private fun JSONObject.lossNumbers(
@@ -345,6 +368,13 @@ object CallAudioCheck {
             val sent = JSONObject(detail.toString()).apply { r.what?.let { put("what", it) } }
             Diag.event(r.name, sent, withLog = r.withLog, onceFor = if (r.oncePerVersion) Diag.version() else null)
         }
+        fadeEvent(detail)
+    }
+
+    /** A call whose audio left Bluetooth for the internet: what the chip did in the seconds before, whatever the verdict. */
+    private fun fadeEvent(detail: JSONObject) {
+        if (fadeHci.isEmpty() || fadeHci.startsWith("no record")) return
+        Diag.event("call_radio", JSONObject(detail.toString()).put("what", "fade"), withLog = false)
     }
 
     /** A report the call's end sends to the server: [what] replaces the detail's own when set. */
