@@ -290,7 +290,17 @@ object Requests {
     private fun setBox(a: Ask) {
         val s = a.req.setBox
         if (s.hasChargeLimit()) Box.setChargeLimit(s.chargeLimit)
-        if (s.hasBoxMode()) Box.set(s.boxMode)
+        if (s.hasBoxMode()) {
+            // A host whose box mode went off and on every five minutes had no line that said who asked.
+            val how =
+                when (a.link.kind) {
+                    LinkKind.BLUETOOTH -> "Bluetooth"
+                    LinkKind.LAN -> "the local network"
+                    else -> "internet"
+                }
+            Log.i(TAG, "box mode ${if (s.boxMode) "on" else "off"} asked by the phone's app ($how)")
+            Box.set(s.boxMode)
+        }
         a.ok()
         Relay.touchLater(1500, StateBook.POWER, *lineGroups)
     }

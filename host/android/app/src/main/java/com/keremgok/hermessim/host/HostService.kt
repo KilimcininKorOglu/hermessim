@@ -170,7 +170,7 @@ class HostService : Service() {
         mapOf(
             "STATUS" to { _ -> logStatus() },
             "PAIR" to { _ -> Relay.openPairing() }, // re-pair a (new) client within 5 min
-            "BOX" to { i -> Box.set(i.getBooleanExtra("on", false)) }, // --ez on true|false
+            "BOX" to { i -> boxCommand(i) }, // --ez on true|false
             "REPORT" to { _ -> Api.sendCompatReport(this) { ok, d -> Log.i(TAG, "REPORT -> ok=$ok $d") } }, // same as the button
             "WIFI" to { i -> wifiCommand(i) },
             // --ez on true|false, exactly what a SetHotspot from the iPhone does
@@ -228,6 +228,12 @@ class HostService : Service() {
     }
 
     /** adb debug, the host's own Wi-Fi: -a WIFI --es op scan|add|forget|away|client [--es ssid S --es pass P | --ei id N | --ez on B]. */
+    private fun boxCommand(intent: Intent) {
+        val on = intent.getBooleanExtra("on", false)
+        Log.i(TAG, "box mode ${if (on) "on" else "off"} asked by a command on the host itself")
+        Box.set(on)
+    }
+
     private fun wifiCommand(intent: Intent) {
         when (intent.getStringExtra("op")) {
             "scan" -> {
