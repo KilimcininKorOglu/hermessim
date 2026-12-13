@@ -100,6 +100,7 @@ class AudioBridge(
         } catch (e: Exception) {
             Log.i(TAG, "audio accept ended: $e")
         } finally {
+            ble.audioPsm = 0 // a closed listener's number is nobody's: a stale PSM must not reach a phone in Welcome
             runCatching { srv.close() }
         }
     }
