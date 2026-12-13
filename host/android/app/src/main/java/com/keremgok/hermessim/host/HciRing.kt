@@ -179,6 +179,53 @@ object HciRing {
         return s
     }
 
+    /** Every command-complete event in [recs] for one [opcode]. */
+    private fun chipEvents(
+        recs: List<Rec>,
+        opcode: Int,
+    ): List<Rec> = recs.filter { it.kind == 4 && it.u8(0) == 0x0e && it.u16(3) == opcode }
+
+    /** Whether the chip lists longer packets among its LE features (LE Read Local Supported Features), or "". */
+    private fun chipFeature(recs: List<Rec>): String =
+        chipEvents(recs, 0x2003)
+            .lastOrNull { it.u8(5) == 0 }
+            ?.let { if (it.u8(6) and 0x20 != 0) "lists longer packets" else "does not list longer packets" } ?: ""
+
+    /** The longest packet the chip says it can send and take (LE Read Maximum Data Length), or "". */
+    private fun chipMost(recs: List<Rec>): String {
+        val r = chipEvents(recs, 0x202f).lastOrNull() ?: return ""
+        return if (r.u8(5) == 0) {
+            "can send ${r.u16(6)} B / ${r.u16(8)} us, take ${r.u16(10)} B / ${r.u16(12)} us"
+        } else {
+            "refuses to say its longest packet (status ${r.u8(5)})"
+        }
+    }
+
+    /** The length the chip starts links with (LE Read Suggested Default Data Length), or "". */
+    private fun chipFirst(recs: List<Rec>): String {
+        val r = chipEvents(recs, 0x2023).lastOrNull { it.u8(5) == 0 } ?: return ""
+        return "starts links at ${r.u16(6)} B"
+    }
+
+    /**
+     * What the chip says of itself, where the record holds its answers to the host's questions at Bluetooth's start
+     * (they leave the record with time): whether it lists longer packets among its LE features, the longest packet it
+     * says it can send and take, and the length it starts links with. The host's Bluetooth asks a link for no more than
+     * that maximum, so a chip that answers 27 keeps every link at 27 bytes. "" = none of it in the record.
+     */
+    fun chip(recs: List<Rec>): String =
+        listOf(chipFeature(recs), chipMost(recs), chipFirst(recs)).filter { it.isNotEmpty() }.joinToString(", ")
+
+    /**
+     * The longest data packet the chip handed up from each of the links in [handles] (Bluetooth LE: one radio packet's
+     * payload each, the chip does not join them). Over 27 bytes: the other side's longer packets do arrive, so the
+     * chip's radio takes them whatever it says of itself.
+     */
+    fun longestIn(
+        recs: List<Rec>,
+        handles: Set<Int>,
+    ): Int = recs.filter { it.kind == 2 && it.fromChip && (it.u16(0) and 0x0fff) in handles }.maxOfOrNull { it.u16(2) } ?: 0
+
     // ---- how the sending went
 
     /**

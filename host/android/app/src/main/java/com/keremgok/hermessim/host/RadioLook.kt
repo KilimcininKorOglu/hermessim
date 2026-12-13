@@ -26,6 +26,12 @@ object RadioLook {
 
     @Volatile private var buffers = ""
 
+    // [HciRing.chip], kept: the chip's answers leave the record with time
+    @Volatile private var chip = ""
+
+    // [HciRing.longestIn], the most seen since the app started
+    @Volatile private var longestIn = 0
+
     @Volatile private var linkLooked = false
     private val mediatek: Boolean by lazy {
         LinkRadio.isMediatek(listOf(Compat.soc(), Compat.prop("ro.board.platform"), android.os.Build.HARDWARE))
@@ -96,6 +102,8 @@ object RadioLook {
         if (recs.isEmpty()) return Look(scans, null, "record not readable (${HciFile.probe(file)}$stale)", "")
         links = HciRing.links(recs, links)
         HciRing.buffers(recs).let { if (it.isNotEmpty()) buffers = it }
+        HciRing.chip(recs).let { if (it.isNotEmpty()) chip = it }
+        longestIn = maxOf(longestIn, HciRing.longestIn(recs, links.keys))
         val s = HciRing.sending(recs)
         val link = linkText(s)
         val layout = if (how.isEmpty()) "" else ", $how"
@@ -107,7 +115,8 @@ object RadioLook {
         val agreed = s?.let { links[it.handle] } ?: links.values.singleOrNull()
         SmallPackets.learned(agreed)
         return agreed?.text().orEmpty() +
-            (if (buffers.isEmpty()) "" else ", chip room $buffers") + (if (links.size > 1) ", ${links.size} links up" else "")
+            (if (buffers.isEmpty()) "" else ", chip room $buffers") + (if (links.size > 1) ", ${links.size} links up" else "") +
+            (if (chip.isEmpty()) "" else ", chip $chip") + (if (longestIn > 0) ", longest packet in $longestIn B" else "")
     }
 
     /**
