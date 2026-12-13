@@ -92,6 +92,7 @@ object CallAudioCheck {
         internet = false
         held = false
         hotspotAtStart = hotspot
+        LinkSignal.begin()
     }
 
     /** The call's Bluetooth audio went lean now ([LeanAudio]); the first time counts. */
@@ -286,6 +287,8 @@ object CallAudioCheck {
             // Whether the link sends in small radio packets, and what going lean for it did ([LeanAudio])
             .put("link_small", SmallPackets.text())
             .put("lean", b.lean())
+            // How strongly this phone heard the other one through the call ([LinkSignal])
+            .put("signal", LinkSignal.summary().ifEmpty { "-" })
 
     /**
      * The link's radio mode (sending/receiving), what was asked and heard about it, the scans sharing the radio, what the

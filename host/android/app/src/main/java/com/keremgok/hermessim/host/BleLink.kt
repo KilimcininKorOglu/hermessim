@@ -321,7 +321,24 @@ class BleLink(
     /** Disconnects ignored because the stack still listed the link: looked at again when our client role goes. */
     private val ignoredDown: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** A call is up: the link's signal is read every 5 s ([LinkSignal]; the answer comes to the client role). */
+    @Volatile private var calling = false
+
+    private val signalLook =
+        object : Runnable {
+            override fun run() {
+                if (!calling) return
+                for (g in clients.values) runCatching { g.readRemoteRssi() }
+                main.postDelayed(this, 5_000)
+            }
+        }
+
     fun setCallPriority(high: Boolean) {
+        if (calling != high) {
+            calling = high
+            main.removeCallbacks(signalLook)
+            if (high) main.postDelayed(signalLook, 1_000)
+        }
         if (wantHigh == high) return
         if (!high) callIntervalMs = lastIntervalMs // the call's own rate: the idle one is asked back right below
         wantHigh = high
@@ -404,6 +421,7 @@ class BleLink(
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     val p = priorityFor(d)
                     Log.i(TAG, "client role up; connection priority ${LinkPriority.name(p)} -> ${g.requestConnectionPriority(p)}")
+                    askLongPackets(g)
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     clients.remove(d.address, g)
                     g.close()
@@ -432,7 +450,38 @@ class BleLink(
                 )
                 if (status == BluetoothGatt.GATT_SUCCESS) lastIntervalMs = interval * 1.25
             }
+
+            override fun onMtuChanged(
+                g: BluetoothGatt,
+                m: Int,
+                status: Int,
+            ) {
+                Log.i(TAG, "client role: MTU $m (status $status): this phone's Bluetooth has asked its chip for long radio packets")
+            }
+
+            override fun onReadRemoteRssi(
+                g: BluetoothGatt,
+                rssi: Int,
+                status: Int,
+            ) {
+                if (status == BluetoothGatt.GATT_SUCCESS) LinkSignal.seen(rssi)?.let { Log.i(TAG, it) }
+            }
         }
+
+    /**
+     * Long radio packets for the link, asked through the one door an app has: an MTU request on its client role.
+     *
+     * A Bluetooth LE link starts with 27-byte radio packets, and a frame of call audio with its headers is 30 to 45:
+     * two packets each. The length grows only when a chip is told to, and Android's Bluetooth tells it at one moment,
+     * when an MTU exchange ends: on Android 14 and later with the MTU an app asked for, 27 bytes when none did. Most
+     * chips lengthen their packets anyway at the other side's request; MediaTek's stay at what their own host last told
+     * them. So this app asks the largest MTU once per client role; the stack then asks the chip for up to 251 bytes.
+     * On a link that has long packets already nothing changes.
+     */
+    private fun askLongPackets(g: BluetoothGatt) {
+        val ok = runCatching { g.requestMtu(517) }.getOrDefault(false)
+        if (!ok) Log.w(TAG, "client role: the MTU request for long radio packets was refused")
+    }
 
     /**
      * Main thread: one value to [device] when none is in the air. The value is as long as the link takes (ATT caps it
