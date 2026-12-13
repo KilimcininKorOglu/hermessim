@@ -267,6 +267,9 @@ struct Charge {
     recuts: i32,
     recut_paused_until: i64,
     charge_said: i64,
+    app_level: i32,
+    app_level_at: i64,
+    app_said: i64,
 }
 
 impl Charge {
@@ -288,7 +291,40 @@ impl Charge {
             recuts: 0,
             recut_paused_until: 0,
             charge_said: -3600,
+            app_level: -1,
+            app_level_at: 0,
+            app_said: -3600,
         }
+    }
+
+    /// The battery level Android shows, told by the host app (`BATTERY <percent>`). The kernel's node was the only
+    /// reading this file went by, and nothing says the two always agree: a gauge reading high while the real level
+    /// falls would hold the charger off for good, which is what a host that sat at 10 % on its charger for a night
+    /// looked like. Stored and acted on at once. The level is trusted for 20 minutes.
+    fn battery(&mut self, percent: i32) {
+        if !(0..=100).contains(&percent) {
+            return;
+        }
+        self.app_level = percent;
+        self.app_level_at = crate::platform::boot_seconds();
+        self.check();
+    }
+
+    /// The lower of the kernel's level and Android's (when recent), so a doubt ends in charging. A gap of 10 or more
+    /// is said once an hour.
+    fn android_min(&mut self, level: i32) -> i32 {
+        let now = crate::platform::boot_seconds();
+        let recent = now - self.app_level_at <= 1200;
+        let eff = crate::protocol::effective_level(level, self.app_level, recent);
+        if eff != level && level - self.app_level >= 10 && now - self.app_said >= 3600 {
+            self.app_said = now;
+            crate::logw!(
+                "battery: the kernel says {}%, Android says {}%: going by Android's",
+                level,
+                self.app_level
+            );
+        }
+        eff
     }
 
     fn find_behaviour(&mut self) {
@@ -581,6 +617,7 @@ impl Charge {
         if level < 0 {
             return;
         }
+        let level = self.android_min(level);
         if self.limit <= 0 || self.limit >= 100 {
             return;
         }
@@ -896,6 +933,10 @@ impl BoxState {
 
     pub fn charge(&mut self, percent: i32) -> i32 {
         self.charge.apply(percent)
+    }
+
+    pub fn battery(&mut self, percent: i32) {
+        self.charge.battery(percent);
     }
 
     // -------------------------------------------------------------- uevents

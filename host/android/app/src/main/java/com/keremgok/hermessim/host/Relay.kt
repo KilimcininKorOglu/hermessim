@@ -1516,7 +1516,15 @@ object Relay {
                 Bg.guard("tick: roles") { guardSmsRole(); guardDialerRole() }
                 Bg.guard("tick: self-repair") { Onboarding.selfHeal(app) }
                 Bg.guard("tick: reports") { Diag.retry() } // reports queued while offline
-                Bg.guard("tick: daemon") { if (Box.blocksPowerKey) Daemon.powerKey(true) } // the daemon's dead-man: an unconfirmed block lapses in 15 min
+                Bg.guard("tick: daemon") {
+                    if (Box.blocksPowerKey) Daemon.powerKey(true) // the daemon's dead-man: an unconfirmed block lapses in 15 min
+                    // The level Android shows, for the charge limit: the daemon goes by the lower of this and the kernel's own
+                    val level =
+                        app
+                            .getSystemService(android.os.BatteryManager::class.java)
+                            ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+                    if (level in 0..100) Daemon.battery(level)
+                }
                 // A change no part reported: everything is read again now and then, and only what differs is sent
                 Bg.guard("tick: full read") { if (++ticks % FULL_READ_TICKS == 0) touch(*HostState.ALL.toIntArray()) }
                 main.postDelayed(this, TICK_MS)

@@ -438,6 +438,17 @@ pub fn charge_band(limit: i32) -> (i32, i32) {
     (resume, drain)
 }
 
+/// The battery level the charge limit goes by: the lower of the kernel's reading [kernel] and Android's [app]
+/// (told by the host app), when Android's is set and recent, so a gauge reading high never holds the charger off
+/// for good. [app_recent] is whether the app's reading is no older than the window the daemon trusts it for.
+pub fn effective_level(kernel: i32, app: i32, app_recent: bool) -> i32 {
+    if app >= 0 && app_recent && app < kernel {
+        app
+    } else {
+        kernel
+    }
+}
+
 /// The CHARGE? state after the node name. held: charging is stopped by us right now (the input cut, or
 /// charge_behaviour off "auto"); stuck: the kernel kept undoing the cut and the limit is left alone for the hour.
 pub fn charge_status_line(
@@ -1026,6 +1037,20 @@ mod tests {
         assert_eq!(charge_band(30), (30, 32));
         assert_eq!(charge_band(95), (92, 95));
         assert_eq!(charge_band(99), (96, 95));
+    }
+
+    #[test]
+    fn effective_level_takes_the_lower_recent_reading() {
+        // Android's reading, when set and recent and lower, wins so a high gauge never holds the charger off
+        assert_eq!(effective_level(80, 60, true), 60);
+        // Android higher than the kernel: the kernel still decides
+        assert_eq!(effective_level(60, 80, true), 60);
+        // Android's reading is stale: the kernel decides whatever it says
+        assert_eq!(effective_level(80, 60, false), 80);
+        // No reading from Android yet (-1): the kernel decides
+        assert_eq!(effective_level(80, -1, true), 80);
+        // Equal readings: the kernel's value stands
+        assert_eq!(effective_level(70, 70, true), 70);
     }
 
     #[test]

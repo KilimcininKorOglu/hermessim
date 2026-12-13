@@ -283,6 +283,7 @@ mod daemon {
             b"NETCYCLE" => cmd_netcycle(t, boxm),
             b"CHARGE?" => cmd_charge_query(boxm),
             b"CHARGE" => cmd_charge(t, boxm),
+            b"BATTERY" => cmd_battery(t, boxm),
             _ => return None,
         })
     }
@@ -461,6 +462,12 @@ mod daemon {
             _ => "ERR failed",
         }
         .into()
+    }
+
+    /// BATTERY <percent>: the level Android shows, told by the app; the lower of it and the kernel's decides.
+    fn cmd_battery(t: &mut Tokens, boxm: &mut BoxState) -> Vec<u8> {
+        boxm.battery(t.next().map(c_atoi).unwrap_or(-1));
+        "OK".into()
     }
 
     fn ifstats(iface: Option<&str>) -> Option<(i64, i64)> {
