@@ -41,9 +41,10 @@ internal class AudioBacklog {
         }
 
     /**
-     * Wait for packets, then copy as many as fit in [max] bytes (at least one) into [buf]: (bytes, packets). Lean, a write
-     * waits a little for its second frame and holds [LeanAudio.WRITE] bytes; a frame from before the cap is larger and
-     * goes alone.
+     * Wait for packets, then copy them into [buf]: (bytes, packets). Lean, a write holds two frames in
+     * [LeanAudio.WRITE] bytes; a non-small link puts [SmallPackets.pack] frames (two) in each write, one long radio
+     * packet's worth, and waits a little for the pair, up to [max] bytes; a backlog still shares a write. A link that
+     * sends one frame a write keeps doing so.
      */
     fun take(
         buf: ByteArray,
@@ -53,23 +54,36 @@ internal class AudioBacklog {
         lock.withLock {
             while (q.isEmpty() && alive.get()) ready.await(200, TimeUnit.MILLISECONDS)
             val small = lean
-            if (small) awaitPair(alive)
-            val room = if (small) LeanAudio.WRITE else max
-            var n = 0
-            var frames = 0
-            while (q.isNotEmpty() && (n == 0 || n + q.first().size <= room)) {
-                val f = q.removeFirst()
-                System.arraycopy(f, 0, buf, n, f.size)
-                n += f.size
-                frames++
-            }
-            n to frames
+            val pack = if (small) 2 else SmallPackets.pack
+            val pairs = !small && pack > 1
+            if (small || pairs) awaitPack(pack, alive)
+            fillWrite(buf, if (small) LeanAudio.WRITE else max, pairs, pack)
         }
 
-    /** Under the lock: wait up to [LeanAudio.PAIR_WAIT_MS] for a second frame (one comes every 10 ms). */
-    private fun awaitPair(alive: AtomicBoolean) {
-        var left = TimeUnit.MILLISECONDS.toNanos(LeanAudio.PAIR_WAIT_MS)
-        while (q.size < 2 && alive.get() && left > 0) left = ready.awaitNanos(left)
+    /** Under the lock: copy frames into [buf] up to [room] bytes; in [pairs] mode stop at [pack] unless a backlog waits. */
+    private fun fillWrite(
+        buf: ByteArray,
+        room: Int,
+        pairs: Boolean,
+        pack: Int,
+    ): Pair<Int, Int> {
+        val take = SmallPackets.framesForWrite(q.map { it.size }, room, pairs, pack)
+        var n = 0
+        repeat(take) {
+            val f = q.removeFirst()
+            System.arraycopy(f, 0, buf, n, f.size)
+            n += f.size
+        }
+        return n to take
+    }
+
+    /** Under the lock: wait up to [LeanAudio.PAIR_WAIT_MS] (plus 10 ms per frame over two) for [target] frames. */
+    private fun awaitPack(
+        target: Int,
+        alive: AtomicBoolean,
+    ) {
+        var left = TimeUnit.MILLISECONDS.toNanos(LeanAudio.PAIR_WAIT_MS + (target - 2) * 10L)
+        while (q.size < target && alive.get() && left > 0) left = ready.awaitNanos(left)
     }
 
     /** Wake a sender waiting in [take] (the bridge is closing). */

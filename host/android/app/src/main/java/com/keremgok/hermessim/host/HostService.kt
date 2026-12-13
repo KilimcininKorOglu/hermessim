@@ -307,7 +307,13 @@ class HostService : Service() {
     private fun audioLean(intent: Intent) {
         if (intent.hasExtra("small")) SmallPackets.forced = intent.getBooleanExtra("small", false)
         if (intent.hasExtra("always")) LeanAudio.always = intent.getBooleanExtra("always", false)
-        Log.i(TAG, "AUDIO_LEAN: small packets ${SmallPackets.text()}, lean on every host ${LeanAudio.always}")
+        if (intent.hasExtra("pairs")) SmallPackets.pairsForced = intent.getBooleanExtra("pairs", false)
+        if (intent.hasExtra("pack")) SmallPackets.packForced = intent.getIntExtra("pack", 0).takeIf { it in 1..6 }
+        Log.i(
+            TAG,
+            "AUDIO_LEAN: small packets ${SmallPackets.text()}, lean on every host ${LeanAudio.always}, " +
+                "pairs ${SmallPackets.pairs}, frames a write ${SmallPackets.pack}",
+        )
     }
 
     /**
