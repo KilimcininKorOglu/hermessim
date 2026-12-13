@@ -89,6 +89,7 @@ object CallRegistry {
 
     @Volatile private var pendingDial: Pair<String, Long>? = null // client ref, when requested
     private val owned: MutableSet<Long> = ConcurrentHashMap.newKeySet() // call ids the phone dialled or answered
+    private val cancelledDials = ConcurrentHashMap<String, Long>() // client ref (hex) -> when its dial was cancelled
     private lateinit var app: Context
 
     fun init(ctx: Context) {
@@ -141,6 +142,11 @@ object CallRegistry {
             clientRefs[id] = pd.first
             pendingDial = null
             own(call, id)
+            if (CancelDialCore.endOnAppear(pd.first, cancelledDials.keys)) {
+                cancelledDials.remove(pd.first)
+                Log.i(TAG, "call $id: its dial was cancelled before it existed; ending it")
+                runCatching { call.disconnect() }
+            }
         } else if (key(call) in prefs.getStringSet("owned", emptySet()).orEmpty()) {
             owned.add(id) // the iPhone's call, from before this process started
             Log.i(TAG, "call $id: the phone's, from before a host restart")
@@ -284,7 +290,9 @@ object CallRegistry {
     fun control(
         id: Long,
         verb: CallVerb,
+        ref: ByteString,
     ): Code {
+        if (CancelDialCore.isCancel(id, verb, ref.size())) return cancelDial(CallCore.refText(ref))
         val call = byId[id] ?: return Code.CODE_NO_SUCH_CALL
         Log.i(TAG, "client $verb on call $id")
         when (verb) {
@@ -310,6 +318,28 @@ object CallRegistry {
             }
         }
         return Code.CODE_OK
+    }
+
+    /** END of a call dialled before the phone heard of it: end it now, or remember the ref to end it when it appears. */
+    private fun cancelDial(ref: String): Code {
+        val now = System.currentTimeMillis()
+        cancelledDials.entries.removeAll { now - it.value > CancelDialCore.KEEP_MS }
+        val liveId = clientRefs.entries.firstOrNull { it.value == ref }?.key
+        return when (CancelDialCore.decide(ref, liveId != null, pendingDial?.first)) {
+            CancelDialCore.Outcome.END_NOW -> {
+                Log.i(TAG, "call $liveId: cancelled on the phone before it heard of it; ending it")
+                byId[liveId]?.let { runCatching { it.disconnect() } }
+                Code.CODE_OK
+            }
+
+            CancelDialCore.Outcome.REMEMBER -> {
+                Log.i(TAG, "dial cancelled on the phone before the call existed; it ends when it appears")
+                cancelledDials[ref] = now
+                Code.CODE_OK
+            }
+
+            CancelDialCore.Outcome.NO_SUCH_CALL -> Code.CODE_NO_SUCH_CALL
+        }
     }
 
     /** A peer's SendTones: each digit as one key press on the call. */

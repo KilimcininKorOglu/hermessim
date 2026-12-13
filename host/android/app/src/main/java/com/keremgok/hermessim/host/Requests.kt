@@ -110,7 +110,7 @@ object Requests {
             a.answer(CallRegistry.dial(number, if (hasLine()) line else -1, CallCore.refText(clientRef), test))
         }
 
-    private fun callControl(a: Ask) = with(a.req.callControl) { a.answer(CallRegistry.control(call, verb)) }
+    private fun callControl(a: Ask) = with(a.req.callControl) { a.answer(CallRegistry.control(call, verb, clientRef)) }
 
     private fun sendTones(a: Ask) = with(a.req.sendTones) { a.answer(CallRegistry.tones(call, digits)) }
 

@@ -264,6 +264,10 @@ enum CallVerb {
 message CallControl {
   uint64 call = 1;
   CallVerb verb = 2;
+  // END of a call the phone dialled (Dial.client_ref) but has heard no CallState for yet: call is 0, verb END, this
+  // the 16-byte ref. The host ends the call where it stands, or the moment it appears. A host from before this field
+  // answers CODE_NO_SUCH_CALL; the phone then ends the call at its first CallState, as it always did.
+  bytes client_ref = 3;
 }
 
 // Keypad tones, played in order on the call.

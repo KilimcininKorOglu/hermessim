@@ -18,12 +18,12 @@ Status: stages 1 (the control channel), 2 (the internet carrier) and 3 (call aud
 
 The host is the GATT server.
 
-| UUID | Name | Properties |
-|---|---|---|
-| `7d5f0001-3c1a-4b6e-9e42-5a1c0de51a00` | service | |
-| `7d5f0002-3c1a-4b6e-9e42-5a1c0de51a00` | `down`, host to peer | notify, encrypted |
-| `7d5f0003-3c1a-4b6e-9e42-5a1c0de51a00` | `up`, peer to host | write without response, encrypted |
-| `7d5f00f0-3c1a-4b6e-9e42-5a1c0de51a00` | pairing | advertised only while the host shows a pairing code, in the scan response |
+| UUID                                   | Name                 | Properties                                                                |
+|----------------------------------------|----------------------|---------------------------------------------------------------------------|
+| `7d5f0001-3c1a-4b6e-9e42-5a1c0de51a00` | service              |                                                                           |
+| `7d5f0002-3c1a-4b6e-9e42-5a1c0de51a00` | `down`, host to peer | notify, encrypted                                                         |
+| `7d5f0003-3c1a-4b6e-9e42-5a1c0de51a00` | `up`, peer to host   | write without response, encrypted                                         |
+| `7d5f00f0-3c1a-4b6e-9e42-5a1c0de51a00` | pairing              | advertised only while the host shows a pairing code, in the scan response |
 
 While the host shows a pairing code, its advertising packet carries manufacturer data with company `0xFFFF` and the marker `48 53` ("HS"), and the host's name when it is at most 20 UTF-8 bytes; the pairing UUID moves to the scan response. An iPhone's Add host sheet reads only the advertising packet, so it finds the host by the marker and shows that name. Otherwise the packet carries the service UUID and the scan response the name.
 
@@ -37,12 +37,12 @@ header = 1 byte: TT M SS 000
 length = unsigned LEB128, at most 1024
 ```
 
-| Bits | Field | Values |
-|---|---|---|
-| `TT` (7-6) | type | 0 DATA, 1 CREDIT, 2 RESET; 3 is not used |
-| `M` (5) | more | DATA only: 1 when the message goes on in the next DATA frame of the same stream |
-| `SS` (4-3) | stream | DATA only: 0 urgent, 1 normal, 2 bulk; 3 is not used |
-| 2-0 | reserved | 0; a receiver that sees another value sends RESET |
+| Bits       | Field    | Values                                                                          |
+|------------|----------|---------------------------------------------------------------------------------|
+| `TT` (7-6) | type     | 0 DATA, 1 CREDIT, 2 RESET; 3 is not used                                        |
+| `M` (5)    | more     | DATA only: 1 when the message goes on in the next DATA frame of the same stream |
+| `SS` (4-3) | stream   | DATA only: 0 urgent, 1 normal, 2 bulk; 3 is not used                            |
+| 2-0        | reserved | 0; a receiver that sees another value sends RESET                               |
 
 **DATA.** The body is the next piece of a serialized `Packet`. A message of up to 1024 bytes is one frame with `M` = 0. A longer one is cut into frames of 1024 body bytes, all but the last with `M` = 1. A message is at most 262 144 bytes. Frames of different streams may alternate; frames of one stream never do, so each stream has at most one message in progress.
 
@@ -91,7 +91,7 @@ Requests that carry or return a secret or a network name (`SetHotspotSetup.passp
 `HostAction` with `HOST_VERB_REGISTER_AGAIN` or `HOST_VERB_RESTART` is answered `CODE_IN_CALL` while a call is up. `HOST_VERB_HOTSPOT_NO_INTERNET` is answered `CODE_OK` at any time; a step it causes waits for the end of the call (see "The hotspot check"). `ScanWifi` is answered `CODE_IN_CALL` while a call is up, because the host leaves its Wi-Fi alone during a call; `ScanWifi` and `SaveWifi` are answered `CODE_HOTSPOT_ON` while the hotspot is on. A `SaveWifi` answered `CODE_OK` turns `HostWifi.use_when_away` on: a network added from the phone is one to use.
 
 `ScheduleText` (`FEATURE_SCHEDULED_TEXTS`) is answered `CODE_BAD_VALUE` with args[0] = 2 when `send_at_ms` is in the past or more than 366 days ahead, with args[0] = 1 when the text has no recipient or body, `CODE_LINE_OFF` when the named line is off, and `CODE_LIMIT_REACHED` (args[0] = 50) when the host already keeps 50 scheduled texts. The text is in the `scheduled` group from the reply on. At `send_at_ms` the host sends it as a `SendText` with the same `client_ref`, and the text leaves the group; its statuses follow as `Event{text_status}`. A text whose time passed while the host app was not running goes out when the app starts, unless it is more than 24 hours late: then it gets `TEXT_PHASE_FAILED` and is not sent. `CancelScheduled` removes the text from the group, or sends it at once with `send_now`.
-`Dial` is answered as soon as the host started to dial; the call itself comes as `CallState` events that repeat `Dial.client_ref`. Until the call test has passed (`Voice.relays_audio`), `Dial` without `test` and `CallControl` with `CALL_VERB_ANSWER` are answered `CODE_CALL_TEST_NEEDED`.
+`Dial` is answered as soon as the host started to dial; the call itself comes as `CallState` events that repeat `Dial.client_ref`. Until the call test has passed (`Voice.relays_audio`), `Dial` without `test` and `CallControl` with `CALL_VERB_ANSWER` are answered `CODE_CALL_TEST_NEEDED`. To end a call it dialled before any `CallState` reached it, the phone sends `CallControl` with `call` 0, `verb` `CALL_VERB_END` and the 16-byte `client_ref`: the host ends the call where it stands, or the moment it appears (the ref is remembered for 60 s). A ref that is not 16 bytes, a `call` 0 with another verb, and an unknown ref are each answered `CODE_NO_SUCH_CALL` with nothing changed; a host from before this field answers the same, and the phone then ends the call at its first `CallState`.
 
 ### The call test
 
@@ -169,25 +169,25 @@ Known limit: this stops a device that does not know the code. It does not stop a
 
 ## Limits
 
-| What | Value |
-|---|---|
-| Frame body | 1024 bytes |
-| Message | 262 144 bytes |
-| Limit before the first CREDIT | 4096 bytes |
-| Replies the host keeps for resume | 64 |
-| Blocked numbers, blocked hotspot devices | `HostInfo` |
+| What                                     | Value         |
+|------------------------------------------|---------------|
+| Frame body                               | 1024 bytes    |
+| Message                                  | 262 144 bytes |
+| Limit before the first CREDIT            | 4096 bytes    |
+| Replies the host keeps for resume        | 64            |
+| Blocked numbers, blocked hotspot devices | `HostInfo`    |
 
 ## Test vectors
 
 Each `.json` file in `vectors/` is a JSON list of cases; `playout.txt` is a list of lines, so that the host's daemon can read it without a JSON parser. `tools/vectors.py` writes them from this document's and `../README.md`'s rules and `protoc`; run it again after a change and commit the result.
 
-| File | Case fields | What a test does |
-|---|---|---|
-| `frames.json` | `name`, `frames` (type, more, stream, body hex), `bytes` hex | encodes the frames to `bytes`; decodes `bytes` to the frames |
-| `messages.json` | `name`, `stream`, `packet` hex, `max_body`, `bytes` hex | cuts `packet` into DATA frames and gets `bytes`; reads `bytes` and gets `packet` |
-| `interleave.json` | `name`, `bytes` hex, `messages` (stream, packet hex) in the order they complete | reads `bytes` and gets the messages in that order |
-| `packets.json` | `name`, `text` (protobuf text form), `bytes` hex | builds the packet from its fields and gets `bytes`; parses `bytes` and gets the fields |
-| `pairing.json` | keys, salt, code, install id, `key` hex, `proof` hex | derives `key` and `proof` |
-| `audio.json` | `stream` (L2CAP bytes, packets, skipped bytes, the rest that waits); `keys` (X25519 secrets, `audio_id`, `p2h`, `h2p`, `datagrams`) | reads each stream and gets its packets, skipped count and rest; derives the path keys; seals each datagram and gets its bytes, and opens them |
-| `stun.json` | `messages` (the RFC 5769 messages and each with one bit of its MESSAGE-INTEGRITY changed: bytes, key, type, transaction id, whether MESSAGE-INTEGRITY holds, the XOR-MAPPED-ADDRESS); `addresses` (an IPv4 and an IPv6 peer with their XOR value) | decodes each message, checks its MESSAGE-INTEGRITY with the key and reads its address; encodes each address and gets its value |
-| `playout.txt` | `scenario`, `put <tick> <ticks>`, `take <result>`, `count <received> <lost> <late>` | feeds the puts and takes to the playout rule and gets each take's result and the counters |
+| File              | Case fields                                                                                                                                                                                                                                       | What a test does                                                                                                                              |
+|-------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| `frames.json`     | `name`, `frames` (type, more, stream, body hex), `bytes` hex                                                                                                                                                                                      | encodes the frames to `bytes`; decodes `bytes` to the frames                                                                                  |
+| `messages.json`   | `name`, `stream`, `packet` hex, `max_body`, `bytes` hex                                                                                                                                                                                           | cuts `packet` into DATA frames and gets `bytes`; reads `bytes` and gets `packet`                                                              |
+| `interleave.json` | `name`, `bytes` hex, `messages` (stream, packet hex) in the order they complete                                                                                                                                                                   | reads `bytes` and gets the messages in that order                                                                                             |
+| `packets.json`    | `name`, `text` (protobuf text form), `bytes` hex                                                                                                                                                                                                  | builds the packet from its fields and gets `bytes`; parses `bytes` and gets the fields                                                        |
+| `pairing.json`    | keys, salt, code, install id, `key` hex, `proof` hex                                                                                                                                                                                              | derives `key` and `proof`                                                                                                                     |
+| `audio.json`      | `stream` (L2CAP bytes, packets, skipped bytes, the rest that waits); `keys` (X25519 secrets, `audio_id`, `p2h`, `h2p`, `datagrams`)                                                                                                               | reads each stream and gets its packets, skipped count and rest; derives the path keys; seals each datagram and gets its bytes, and opens them |
+| `stun.json`       | `messages` (the RFC 5769 messages and each with one bit of its MESSAGE-INTEGRITY changed: bytes, key, type, transaction id, whether MESSAGE-INTEGRITY holds, the XOR-MAPPED-ADDRESS); `addresses` (an IPv4 and an IPv6 peer with their XOR value) | decodes each message, checks its MESSAGE-INTEGRITY with the key and reads its address; encodes each address and gets its value                |
+| `playout.txt`     | `scenario`, `put <tick> <ticks>`, `take <result>`, `count <received> <lost> <late>`                                                                                                                                                               | feeds the puts and takes to the playout rule and gets each take's result and the counters                                                     |
