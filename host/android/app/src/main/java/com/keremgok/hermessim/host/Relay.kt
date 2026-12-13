@@ -1504,20 +1504,21 @@ object Relay {
         object : Runnable {
             override fun run() {
                 lastTickAt = SystemClock.elapsedRealtime()
-                Bg.guard("tick") {
-                    askForHello()
+                // Each step on its own: one that throws (Android's system process dying under a role question took the
+                // whole app down) must not stop the others, nor the next tick
+                Bg.guard("tick: hello") { askForHello() }
+                Bg.guard("tick: links") {
                     links.values.filter { it.channel.serving }.forEach(::keepOrAsk)
                     if (Link.Internet.channel.serving) Link.Internet.kick()
                     lanLinks.values.filter { it.channel.serving }.forEach { if (it.channel.silent()) it.drop() else it.kick() }
-                    HostWifi.evaluate("tick")
-                    guardSmsRole()
-                    guardDialerRole()
-                    Onboarding.selfHeal(app)
-                    Diag.retry() // reports queued while offline
-                    if (Box.blocksPowerKey) Daemon.powerKey(true) // the daemon's dead-man: an unconfirmed block lapses in 15 min
-                    // A change no part reported: everything is read again now and then, and only what differs is sent
-                    if (++ticks % FULL_READ_TICKS == 0) touch(*HostState.ALL.toIntArray())
                 }
+                Bg.guard("tick: Wi-Fi rule") { HostWifi.evaluate("tick") }
+                Bg.guard("tick: roles") { guardSmsRole(); guardDialerRole() }
+                Bg.guard("tick: self-repair") { Onboarding.selfHeal(app) }
+                Bg.guard("tick: reports") { Diag.retry() } // reports queued while offline
+                Bg.guard("tick: daemon") { if (Box.blocksPowerKey) Daemon.powerKey(true) } // the daemon's dead-man: an unconfirmed block lapses in 15 min
+                // A change no part reported: everything is read again now and then, and only what differs is sent
+                Bg.guard("tick: full read") { if (++ticks % FULL_READ_TICKS == 0) touch(*HostState.ALL.toIntArray()) }
                 main.postDelayed(this, TICK_MS)
             }
         }
