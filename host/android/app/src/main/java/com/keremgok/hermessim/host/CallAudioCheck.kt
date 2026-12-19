@@ -142,11 +142,19 @@ object CallAudioCheck {
 
     private val windows = Windows()
 
-    /** The daemon's totals as a phone's report brought them ([Windows]); [atMs]: elapsedRealtime. */
+    /** The call's worst 30 s so far ([Windows]); -1 before one could be judged. */
+    val worstPct get() = windows.worstPct
+
+    /**
+     * The daemon's totals as a phone's report brought them ([Windows]); [atMs]: elapsedRealtime. Totals taken after
+     * CALL_END (call=0) are left out: the daemon keeps the call's last ones until the next call, and the phone's report
+     * after the end can reach here before the end-of-call check reads the windows ([CallEndLook]).
+     */
     fun sample(
         totals: Map<String, Long>,
         atMs: Long,
     ) {
+        if (totals["call"] == 0L) return
         val live = totals["live"] ?: return
         windows.add(atMs, (totals["plc"] ?: 0) + (totals["starved"] ?: 0), live)
     }
@@ -424,7 +432,7 @@ object CallAudioCheck {
         val d = totals(reply)
         if (d["live"] == null) return // a daemon from before these totals
         val b = bridge()
-        val worst = windows.worstPct
+        val worst = worstPct
         val what = judge(seconds, d, b, held, worst)
         val detail = detail(what ?: "ok", seconds, d, b, reply, look).put("worst_30s_missing_pct", worst)
         last = detail

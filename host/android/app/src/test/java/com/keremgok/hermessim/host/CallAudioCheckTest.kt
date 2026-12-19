@@ -130,6 +130,26 @@ class CallAudioCheckTest {
         assertEquals(-1L, w.worstPct)
     }
 
+    // The phone's reports in a call (s, plc, live), the last one 2 s before the call ended at 27 s
+    private val endedCall =
+        listOf(0L to (0L to 0L), 5L to (0L to 500L), 10L to (0L to 1000L), 15L to (200L to 1500L), 20L to (400L to 2000L),
+            25L to (600L to 2500L))
+
+    private fun sampled(last: Map<String, Long>): Long {
+        CallAudioCheck.begin("off")
+        endedCall.forEach { (s, t) -> CallAudioCheck.sample(mapOf("call" to 1L, "plc" to t.first, "live" to t.second), s * 1000) }
+        CallAudioCheck.sample(last, 31_000)
+        return CallAudioCheck.worstPct
+    }
+
+    // The daemon keeps a call's totals after CALL_END and answers AUDIO? with call=0. The end-of-call check runs after the
+    // Bluetooth look, so the phone's next report can reach the windows first (19 Dec 2026): it is not the call's audio.
+    @Test fun aReportAfterTheCallEndedIsNotPartOfTheCallsAudio() {
+        assertEquals(-1L, sampled(mapOf("call" to 0L, "plc" to 680L, "live" to 2700L)))
+        // The same numbers while the call runs are a 31 s stretch with a quarter missing
+        assertEquals(25L, sampled(mapOf("call" to 1L, "plc" to 680L, "live" to 2700L)))
+    }
+
     @Test fun aHoldIsNotTheClientsAudioMissing() = assertNull(CallAudioCheck.judge(30, d(starved = 1500), b(), held = true))
 
     @Test fun aCaptureSlowerThanRealTimeIsCallerAudioLostTooAndNothingElseShowsIt() {
