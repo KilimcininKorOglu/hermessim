@@ -2,6 +2,7 @@
 # Runs this repository's checks on the given files as they are in the index (--index) or in a commit:
 #   Kotlin: detekt with the shared config (cyclomatic complexity 10).
 #   Rust:   cargo fmt --check on the daemon.
+#   C++:    lizard on the Zygisk library (cyclomatic complexity 10; the Zygisk API header is not ours and is skipped).
 # The checks read a copy of that content, never the working tree, so a file staged in part or fixed only on disk is
 # checked as it will be committed or pushed. A missing tool or config fails the check.
 # Usage: check (--index | <commit>) <path>...
@@ -12,16 +13,19 @@ shift
 
 DAEMON=host/daemon
 kotlin=()
+cpp=()
 daemon=false
 for f in "$@"; do
   case "$f" in
     *.kt) kotlin+=("$f") ;;
+    host/zygisk/jni/*.cpp) cpp+=("$f") ;;
     "$DAEMON"/src/*.rs | "$DAEMON"/build.rs) daemon=true ;;
   esac
 done
 
 paths=()
 if [ ${#kotlin[@]} -gt 0 ]; then paths+=("${kotlin[@]}"); fi
+if [ ${#cpp[@]} -gt 0 ]; then paths+=("${cpp[@]}"); fi
 if $daemon; then paths+=("$DAEMON/Cargo.toml" "$DAEMON/Cargo.lock" "$DAEMON/build.rs" "$DAEMON/src"); fi
 if [ ${#paths[@]} -eq 0 ]; then exit 0; fi
 
@@ -56,6 +60,16 @@ if [ ${#kotlin[@]} -gt 0 ]; then
   if ! report=$(detekt --config "$config" --input "$input" 2>&1); then
     printf '%s\n' "${report//$SNAP\//}"
     echo "check: detekt found problems in the Kotlin files" >&2
+    exit 1
+  fi
+fi
+
+if [ ${#cpp[@]} -gt 0 ]; then
+  need lizard
+  # -w prints only the functions over the limit and exits 1 when there is one.
+  if ! report=$(cd "$SNAP" && lizard -C 10 -w "${cpp[@]}" 2>&1); then
+    printf '%s\n' "$report"
+    echo "check: lizard found a C++ function above cyclomatic complexity 10" >&2
     exit 1
   fi
 fi

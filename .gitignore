@@ -5,3 +5,5 @@ host/signing/
 # Generated: release output, and the Magisk module packed into the app (host/magisk/pack-embed.sh).
 host/out/
 host/android/app/src/embed/
+# Generated: the Zygisk libraries and the guard dex (host/zygisk/build.sh).
+host/zygisk/out/
