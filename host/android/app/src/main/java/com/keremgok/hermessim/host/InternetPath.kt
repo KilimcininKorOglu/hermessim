@@ -4,6 +4,7 @@ package com.keremgok.hermessim.host
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.util.Log
 import com.google.protobuf.ByteString
 import com.keremgok.hermessim.host.AudioPathCore.Via
@@ -51,6 +52,12 @@ object InternetPath {
     private val rng = SecureRandom()
 
     @Volatile private var path: Path? = null
+
+    /**
+     * Keeps the host's Wi-Fi out of power save while a path is open on Wi-Fi (guarded by this). Asleep, it let the
+     * phone's audio in about once a second, and a third of the first 40 s played empty (16 Dec 2026).
+     */
+    private var wifiLock: WifiManager.WifiLock? = null
 
     private class Path(
         val socket: PathSocket,
@@ -158,6 +165,7 @@ object InternetPath {
                 synchronized(this) {
                     check(gen.get() == my) { "superseded during setup" }
                     path = p
+                    if (onWifi(ctx)) holdWifi(ctx)
                 }
                 startTimers(p, closed)
                 AudioRouter.attach(Via.INTERNET) { b, n -> send(p, b, n) }
@@ -506,10 +514,27 @@ object InternetPath {
         a: InetSocketAddress,
     ) = AudioPathCore.candidate(kind, a.address.address, a.port)
 
+    /** Wi-Fi power save off for the open path (under this; the lock is not counted, so one release ends it). */
+    @Suppress("DEPRECATION") // HIGH_PERF works with the screen off up to Android 13; later ones map it to LOW_LATENCY
+    private fun holdWifi(ctx: Context) {
+        val lock =
+            wifiLock ?: ctx
+                .getSystemService(WifiManager::class.java)
+                ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "hermessim:call-audio")
+                ?.apply { setReferenceCounted(false) }
+                .also { wifiLock = it } ?: return
+        lock.acquire()
+        Log.i(TAG, "audio path: Wi-Fi power save off while the path is open")
+    }
+
     /** Ends the path, and any setup still running. */
     fun close(why: String) {
         gen.incrementAndGet()
-        val p = synchronized(this) { path.also { path = null } } ?: return
+        val p =
+            synchronized(this) {
+                wifiLock?.takeIf { it.isHeld }?.release()
+                path.also { path = null }
+            } ?: return
         AudioRouter.detach(Via.INTERNET)
         p.close()
         val standby =
