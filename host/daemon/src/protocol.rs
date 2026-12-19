@@ -728,6 +728,12 @@ impl<'a> Tokens<'a> {
     }
 }
 
+/// Whether a state is new since the last one [last] took (-1 before the first): a line that a repeated command would
+/// write again (POWERKEY 1 is also the power key block's keepalive, once a minute) is written only when it changes.
+pub fn first_or_changed(last: &std::sync::atomic::AtomicI8, now: bool) -> bool {
+    last.swap(i8::from(now), std::sync::atomic::Ordering::Relaxed) != i8::from(now)
+}
+
 pub const CYCLE_MIN: i32 = 3;
 pub const CYCLE_MAX: i32 = 30;
 
@@ -1375,6 +1381,23 @@ mod tests {
         assert_eq!(last_log_time(tail).as_deref(), Some("11-11 10:20:31.789"));
         assert_eq!(last_log_time(b"11-11 10:20:31.789 only line"), None);
         assert_eq!(last_log_time(b"x\nshort"), None);
+    }
+
+    #[test]
+    fn a_repeated_state_is_said_once_and_each_change_again() {
+        let last = std::sync::atomic::AtomicI8::new(-1);
+        // The first POWERKEY 1 after a start, then the keepalive's repeats once a minute
+        assert!(first_or_changed(&last, true));
+        assert!(!first_or_changed(&last, true));
+        assert!(!first_or_changed(&last, true));
+        // The guard went off, then on again: each change is said once
+        assert!(first_or_changed(&last, false));
+        assert!(!first_or_changed(&last, false));
+        assert!(first_or_changed(&last, true));
+        // Right after a boot the guard may not have wrapped Telecom yet: that first "off" is said too
+        let fresh = std::sync::atomic::AtomicI8::new(-1);
+        assert!(first_or_changed(&fresh, false));
+        assert!(!first_or_changed(&fresh, false));
     }
 
     #[test]

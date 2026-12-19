@@ -7,8 +7,8 @@ use std::os::unix::io::RawFd;
 use libc::{c_int, c_void, pid_t};
 
 use crate::protocol::{
-    c_atoi, charge_band, charge_status_line, net_cycle_script, netblock_script, valid_pkg,
-    valid_role, EscapeGesture, CUT_NODES, SUSPEND_NODES,
+    c_atoi, charge_band, charge_status_line, first_or_changed, net_cycle_script, netblock_script,
+    valid_pkg, valid_role, EscapeGesture, CUT_NODES, SUSPEND_NODES,
 };
 
 pub const BOX_MAX_KEYDEVS: usize = 32;
@@ -261,21 +261,25 @@ pub fn role(role: &str, pkg: &str) -> i32 {
 }
 
 /// Box mode for the call-end wake guard, which runs in system_server (host/android/guard) and reads this property at
-/// each of Telecom's wake calls. POWERKEY 1|0 comes exactly when the app applies and restores box mode.
+/// each of Telecom's wake calls. POWERKEY 1|0 comes when the app applies and restores box mode, and POWERKEY 1 also
+/// once a minute as the power key block's keepalive.
 const BOX_PROP: &std::ffi::CStr = c"sys.hermessim.box";
 /// 1 once the guard has wrapped Telecom's power manager; never set without Zygisk.
 const GUARD_PROP: &std::ffi::CStr = c"sys.hermessim.guard";
+/// The guard state last logged (-1: none yet), so the keepalive does not repeat the line every minute.
+static GUARD_LOGGED: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
 
 pub fn mark_box_mode(on: bool) {
     let value = if on { c"1" } else { c"0" };
     if unsafe { libc::__system_property_set(BOX_PROP.as_ptr(), value.as_ptr()) } != 0 {
         crate::logw!("box mode: could not set {}", BOX_PROP.to_string_lossy());
     }
-    if on {
+    let guard = guard_on();
+    if on && first_or_changed(&GUARD_LOGGED, guard) {
         // The guard wraps Telecom some seconds after boot: "off" right after a boot is not yet a fault.
         crate::logi!(
             "box mode: call-end wake guard {}",
-            if guard_on() {
+            if guard {
                 "on"
             } else {
                 "off (Zygisk off, or Telecom not started yet)"
