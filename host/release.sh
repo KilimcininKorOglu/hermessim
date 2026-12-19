@@ -61,7 +61,8 @@ assert e["en"].strip() and e["tr"].strip()
 json.dump({"en": e["en"], "tr": e["tr"]}, open(out, "w", encoding="utf-8"), ensure_ascii=False)
 PY
 # The tests come before anything is built or published: a red commit must not reach hosts over the air.
-(cd "$HERE/android" && ./gradlew -q testDebugUnitTest)
+# Not quiet: -q also hides the "Class > test FAILED" lines, and a failed release run must name its test.
+(cd "$HERE/android" && ./gradlew testDebugUnitTest)
 (cd "$HERE/daemon" && cargo test --color never)
 sh "$HERE/magisk/test-customize.sh"
 "$HERE/daemon/build.sh"
