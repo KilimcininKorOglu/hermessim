@@ -499,6 +499,10 @@ object Updater {
                 "sepolicy.rule",
                 "module.prop",
                 "system/etc/permissions/privapp-permissions-com.keremgok.hermessim.host.xml",
+                // The call-end wake guard (Zygisk); modules installed before it have no zygisk/ folder yet
+                "zygisk/arm64-v8a.so",
+                "zygisk/armeabi-v7a.so",
+                "hermessim-guard.dex",
             )
         ZipFile(zip).use { z ->
             for (name in files) {
@@ -512,7 +516,7 @@ object Updater {
                     val ok =
                         Root
                             .sh(
-                                "cp ${Root.q(
+                                "mkdir -p ${Root.q(dst.substringBeforeLast('/'))} && cp ${Root.q(
                                     tmp.path,
                                 )} ${Root.q(
                                     "$dst.tmp",

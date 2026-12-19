@@ -62,10 +62,11 @@ json.dump({"en": e["en"], "tr": e["tr"]}, open(out, "w", encoding="utf-8"), ensu
 PY
 # The tests come before anything is built or published: a red commit must not reach hosts over the air.
 # Not quiet: -q also hides the "Class > test FAILED" lines, and a failed release run must name its test.
-(cd "$HERE/android" && ./gradlew testDebugUnitTest)
+(cd "$HERE/android" && ./gradlew testDebugUnitTest :guard:check)
 (cd "$HERE/daemon" && cargo test --color never)
 sh "$HERE/magisk/test-customize.sh"
 "$HERE/daemon/build.sh"
+"$HERE/zygisk/build.sh"
 "$HERE/magisk/pack-embed.sh"
 (cd "$HERE/android" && ./gradlew -q assembleRelease)
 OUT="$HERE/out/HermesSIM-Host-$VER.apk"

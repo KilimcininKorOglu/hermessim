@@ -7,6 +7,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$HERE/../.."
 APK="$ROOT/host/android/app/build/outputs/apk/debug/app-debug.apk"
 DAEMONS="$ROOT/host/daemon/out"
+GUARD="$ROOT/host/zygisk/out"
 ABIS="arm64-v8a armeabi-v7a"
 XML="$HERE/template/system/etc/permissions/privapp-permissions-com.keremgok.hermessim.host.xml"
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -15,6 +16,9 @@ AAPT="$(ls "$SDK"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)"
 [ -x "$AAPT" ] || { echo "aapt2 not found under $SDK/build-tools: set ANDROID_HOME"; exit 1; }
 [ -f "$APK" ] || { echo "build host/android first"; exit 1; }
 for abi in $ABIS; do [ -f "$DAEMONS/$abi/hermessimd" ] || { echo "build host/daemon first ($abi)"; exit 1; }; done
+for f in zygisk/arm64-v8a.so zygisk/armeabi-v7a.so hermessim-guard.dex; do
+  [ -f "$GUARD/$f" ] || { echo "build host/zygisk first ($f)"; exit 1; }
+done
 
 # Privileged permissions requested vs whitelisted (privileged set taken from the device when connected).
 requested=$("$AAPT" dump permissions "$APK" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p")
@@ -31,6 +35,7 @@ cp -R "$HERE/template/." "$STAGE/"
 mkdir -p "$STAGE/system/priv-app/HermesSimHost"
 cp "$APK" "$STAGE/system/priv-app/HermesSimHost/HermesSimHost.apk"
 for abi in $ABIS; do mkdir -p "$STAGE/bin/$abi" && cp "$DAEMONS/$abi/hermessimd" "$STAGE/bin/$abi/hermessimd"; done
+cp -R "$GUARD/zygisk" "$GUARD/hermessim-guard.dex" "$STAGE/"
 VER=$(sed -n 's/^version=//p' "$HERE/template/module.prop")
 mkdir -p "$HERE/out"
 OUT="$HERE/out/hermessim-host-$VER.zip"
