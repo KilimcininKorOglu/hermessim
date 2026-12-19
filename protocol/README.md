@@ -42,7 +42,7 @@ REST credentials and the server's `turn:`/`turns:` URLs.
 
 **Probes.** Once the path's messages are through, both sides send a probe to every candidate of the other, every
 50 ms, at most 20 times, and answer each probe they open on the address it came from. A direct answer wins over a
-relay answer. The side with the allocation lets the other side's public IPv4 or IPv6 address in (CreatePermission),
+relay answer. The side with the allocation lets the other side's global IPv4 or IPv6 addresses in (CreatePermission; it leaves out private, shared, loopback, link-local and multicast addresses, because the TURN server refuses the whole request for one of them),
 learns the peer's real address from the first datagram it opens (a NAT may change the port), and then ChannelBinds
 it; until then it sends with Send indications. Every TURN answer that carries MESSAGE-INTEGRITY is checked; one that
 fails is dropped. Allocations are refreshed every 4 minutes and released with `Refresh(lifetime=0)`.

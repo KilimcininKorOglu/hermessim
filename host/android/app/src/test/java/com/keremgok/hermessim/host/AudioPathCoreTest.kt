@@ -98,6 +98,34 @@ class AudioPathCoreTest {
         )
     }
 
+    // The TURN server's denied-peer-ip list (api-server/deploy/turn.compose.yml) and multicast: one such address fails a
+    // whole CreatePermission with 403, as every call's relay did on 16 to 18 December 2026.
+    @Test fun onlyGlobalAddressesAreAskedOfTheRelay() {
+        fun ok(literal: String) = AudioPathCore.relayable(java.net.InetAddress.getByName(literal).address)
+        val refused =
+            listOf(
+                "0.1.2.3", "10.0.0.5", "100.64.0.1", "100.127.255.255", "127.0.0.1", "169.254.1.1", "172.16.0.1",
+                "172.31.255.255", "192.168.1.1", "224.0.0.1", "255.255.255.255", "::", "::1", "fc00::1", "fd12::1",
+                "fe80::1", "febf::1", "ff02::1",
+            )
+        val global =
+            listOf(
+                "203.0.113.7", "198.51.100.1", "100.63.255.255", "100.128.0.1", "172.15.255.255", "172.32.0.1",
+                "169.253.1.1", "192.169.0.1", "223.255.255.255", "2001:db8::1", "fbff::1", "fec0::1",
+            )
+        assertEquals(emptyList<String>(), refused.filter(::ok))
+        assertEquals(global, global.filter(::ok))
+    }
+
+    @Test fun anIpv4MappedAddressIsJudgedAsItsIpv4AndOddSizesAreRefused() {
+        fun mapped(vararg v4: Int) = ByteArray(16) { i -> if (i in 10..11) -1 else if (i >= 12) v4[i - 12].toByte() else 0 }
+        assertFalse(AudioPathCore.relayable(mapped(192, 168, 1, 1)))
+        assertTrue(AudioPathCore.relayable(mapped(203, 0, 113, 7)))
+        assertFalse(AudioPathCore.relayable(ByteArray(0)))
+        assertFalse(AudioPathCore.relayable(ByteArray(5)))
+        assertFalse(AudioPathCore.relayable(ByteArray(17)))
+    }
+
     @Test fun anIpv6OnlyPhoneGetsAnIpv6Relay() {
         assertTrue(AudioPathCore.wantsIpv6(listOf(direct6)))
         assertFalse(AudioPathCore.wantsIpv6(listOf(direct6, direct4)))

@@ -75,6 +75,61 @@ object AudioPathCore {
         return lan.take(MAX_CANDIDATES - net.size) + net
     }
 
+    /**
+     * The ranges a TURN server refuses as peers (its denied-peer-ip list and multicast), as prefix and bit count. One
+     * refused address fails a whole CreatePermission, so these are never asked for.
+     */
+    private val notRelayed: Map<Int, List<Pair<ByteArray, Int>>> =
+        mapOf(
+            4 to
+                listOf(
+                    bytes(0) to 8,
+                    bytes(10) to 8,
+                    bytes(100, 64) to 10,
+                    bytes(127) to 8,
+                    bytes(169, 254) to 16,
+                    bytes(172, 16) to 12,
+                    bytes(192, 168) to 16,
+                    bytes(224) to 3,
+                ),
+            16 to
+                listOf(
+                    ByteArray(16) to 128,
+                    ByteArray(16).also { it[15] = 1 } to 128,
+                    bytes(0xFC) to 7,
+                    bytes(0xFE, 0x80) to 10,
+                    bytes(0xFF) to 8,
+                ),
+        )
+
+    private val v4Mapped = bytes(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF)
+
+    /**
+     * A peer address the TURN server lets the relay reach: a global one. Private, shared, loopback, link-local and
+     * multicast addresses are not; an IPv4-mapped IPv6 address counts as its IPv4 address.
+     */
+    fun relayable(raw: ByteArray): Boolean {
+        val a = if (raw.size == 16 && within(raw, v4Mapped, 96)) raw.copyOfRange(12, 16) else raw
+        val denied = notRelayed[a.size] ?: return false
+        return denied.none { (prefix, bits) -> within(a, prefix, bits) }
+    }
+
+    /** The first [bits] bits of [a] equal those of [prefix] (shorter than [a]: the rest is zero). */
+    private fun within(
+        a: ByteArray,
+        prefix: ByteArray,
+        bits: Int,
+    ): Boolean {
+        val whole = bits / 8
+        for (i in 0 until whole) if (a[i] != prefix.getOrElse(i) { 0 }) return false
+        val rest = bits % 8
+        if (rest == 0) return true
+        val mask = (0xFF shl (8 - rest)) and 0xFF
+        return (a[whole].toInt() and mask) == (prefix.getOrElse(whole) { 0 }.toInt() and mask)
+    }
+
+    private fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
+
     /** 10/8, 172.16/12 and 192.168/16: the addresses a Wi-Fi network or the host's hotspot hands out. */
     private fun privateV4(a: ByteArray): Boolean {
         if (a.size != 4) return false

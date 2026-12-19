@@ -60,10 +60,14 @@ class Turn(
         return r.address(Stun.XOR_RELAYED).also { relay = it }
     }
 
-    /** Lets [peers] send to the relay (permissions last 5 minutes; [refresh] renews them). */
+    /**
+     * Lets [peers] send to the relay (permissions last 5 minutes; [refresh] renews them). Only the global ones are
+     * asked for ([AudioPathCore.relayable]): the server refuses the whole request when one address is private.
+     */
     fun permit(peers: Collection<InetAddress>): Boolean {
-        synchronized(permitted) { permitted += peers }
-        return createPermission(peers)
+        val global = peers.filter { AudioPathCore.relayable(it.address) }
+        synchronized(permitted) { permitted += global }
+        return createPermission(global)
     }
 
     /** Binds [peer] to a channel, so audio to it goes as ChannelData; a new peer gets the next channel. */
