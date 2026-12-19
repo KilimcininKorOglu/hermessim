@@ -2,6 +2,7 @@
 package com.keremgok.hermessim.host
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AdvertPaceTest {
@@ -29,5 +30,13 @@ class AdvertPaceTest {
 
     @Test fun theWaitCountsDownToTheSlowInterval() {
         assertEquals(listOf(120_000L, 1L, 0L, 0L), listOf(0L, 119_999L, 120_000L, 500_000L).map(AdvertPace::waitMs))
+    }
+
+    // Status 18 after a link ended never cleared on the same set (27 of 27, 16 to 18 Dec 2026): a new set at once.
+    @Test fun aSetStillBusyAfterALinkIsReplacedAtOnceOthersAreTriedAgainFirst() {
+        assertNull(AdvertPace.enableAgainMs(18, tries = 1))
+        assertEquals(400L, AdvertPace.enableAgainMs(1, tries = 1))
+        assertEquals(1600L, AdvertPace.enableAgainMs(1, tries = 4))
+        assertNull(AdvertPace.enableAgainMs(1, tries = 5))
     }
 }

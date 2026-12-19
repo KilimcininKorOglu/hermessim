@@ -850,11 +850,11 @@ class BleLink(
                     Log.i(TAG, "advertising again (same address)")
                     return
                 }
-                // Right after a disconnect the controller can still refuse (status 18 on the Redmi, 19 Oct): retry the same
-                // set a few times (its address is what an unbonded iPhone knows), then replace it.
+                // Right after a disconnect the controller can still refuse: the same set is retried a few times (its
+                // address is what an unbonded iPhone knows), except for the status that never clears ([AdvertPace]).
                 enableTries++
                 Log.w(TAG, "advertising again failed $status (try $enableTries)")
-                if (enableTries < 5) retry(400L * enableTries) else replaceSet()
+                AdvertPace.enableAgainMs(status, enableTries)?.let(::retry) ?: replaceSet()
             }
 
             override fun onAdvertisingParametersUpdated(

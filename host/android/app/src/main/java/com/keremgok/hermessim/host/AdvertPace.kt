@@ -19,4 +19,20 @@ object AdvertPace {
 
     /** How long until [slow] can turn true: 0 when it already can. */
     fun waitMs(msSincePhoneDown: Long): Long = (SLOW_AFTER_MS - msSincePhoneDown).coerceAtLeast(0)
+
+    /** The status Android gives a set it can't turn on again right after a link ends. */
+    const val STILL_BUSY = 18
+
+    /** The same set is tried this many times at most before a new one takes its place. */
+    const val ENABLE_TRIES = 5
+
+    /**
+     * After the [tries]th failed turn-on of the running set with [status]: how long until the same set is tried again,
+     * or null to replace it (a new address) at once. Status 18 never cleared on the same set (27 of 27 link ends on 16
+     * to 18 Dec 2026), and the 4 s of tries left the paired phone without a host to find.
+     */
+    fun enableAgainMs(
+        status: Int,
+        tries: Int,
+    ): Long? = if (status == STILL_BUSY || tries >= ENABLE_TRIES) null else 400L * tries
 }
