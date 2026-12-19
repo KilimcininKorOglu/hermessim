@@ -100,6 +100,17 @@ class HotspotCoreTest {
         assertEquals("Home", sent.name)
     }
 
+    // Every restart on 16 to 18 Dec 2026: the start right after Android reported tethering gone failed with error 5,
+    // one 1.5 s later took.
+    @Test fun `a restart's start refused with error 5 is tried again, three times in all`() {
+        assertTrue(HotspotCore.startAgain("error 5", tries = 1))
+        assertTrue(HotspotCore.startAgain("error 5", tries = 2))
+        assertFalse(HotspotCore.startAgain("error 5", tries = 3))
+        assertFalse(HotspotCore.startAgain("error 3", tries = 1)) // unsupported: trying again changes nothing
+        assertFalse(HotspotCore.startAgain("java.lang.SecurityException: no permission", tries = 1))
+        assertFalse(HotspotCore.startAgain("", tries = 1))
+    }
+
     @Test fun `the device list holds the devices on the hotspot, then the blocked ones that are away`() {
         val laptop = ApClient("aa:bb:cc:dd:ee:01", "192.168.43.10", "Laptop", down = 9, up = 4)
         val tv = ApClient("aa:bb:cc:dd:ee:02", "192.168.43.11")

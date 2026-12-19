@@ -146,6 +146,19 @@ object HotspotCore {
         return HotspotClientsMsg.newBuilder().addAllClients(here + away).build()
     }
 
+    /** A restart's start tried this many times at most ([startAgain]). */
+    const val RESTART_TRIES = 3
+
+    /**
+     * A restart's start that failed with [detail] after [tries] tries is tried again a second later. Android refuses a
+     * start in the moment it reports Wi-Fi tethering gone (error 5, 9 of 9 restarts on 16 to 18 Dec 2026); one 1.5 s
+     * later took. Other failures are final.
+     */
+    fun startAgain(
+        detail: String,
+        tries: Int,
+    ): Boolean = detail == "error 5" && tries < RESTART_TRIES
+
     private fun entry(
         c: ApClient,
         connected: Boolean,
@@ -817,7 +830,7 @@ object Hotspot {
         val again =
             Runnable {
                 whenDown = null
-                set(ctx, true, reply)
+                startAgain(ctx, 1, reply)
             }
         whenDown = {
             main.removeCallbacks(again)
@@ -825,6 +838,21 @@ object Hotspot {
         }
         main.postDelayed(again, 5_000) // no tethering event (callback unavailable): go anyway
         set(ctx, false) { _, _ -> }
+    }
+
+    /** A restart's start, the [tries]th; tried again a second later while [HotspotCore.startAgain] says so. */
+    private fun startAgain(
+        ctx: Context,
+        tries: Int,
+        reply: (Boolean, String) -> Unit,
+    ) {
+        set(ctx, true) { ok, detail ->
+            if (!ok && HotspotCore.startAgain(detail, tries)) {
+                main.postDelayed({ startAgain(ctx, tries + 1, reply) }, 1_000)
+            } else {
+                reply(ok, detail)
+            }
+        }
     }
 
     /** A Wi-Fi hotspot interface by its usual names (wlan1 / swlan0 / ap0 / softap0, by maker): one list for both uses. */
