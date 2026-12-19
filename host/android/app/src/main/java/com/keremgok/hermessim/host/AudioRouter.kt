@@ -117,6 +117,7 @@ object AudioRouter {
     @Synchronized
     fun report(reply: String?): AudioReport {
         val totals = reply?.let(CallAudioCheck::totals) ?: reportedTotals
+        if (reply != null) CallAudioCheck.sample(totals, SystemClock.elapsedRealtime())
         val local = AudioPathCore.Local(droppedSent.get(), sendErrors.get(), skippedBytes.get())
         val r = AudioPathCore.report(reportedTotals, totals, reportedLocal, local)
         reportedTotals = totals

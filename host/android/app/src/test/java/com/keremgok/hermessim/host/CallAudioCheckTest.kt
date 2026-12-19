@@ -4,6 +4,7 @@ package com.keremgok.hermessim.host
 import com.keremgok.hermessim.host.CallAudioCheck.Bridge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** When a call reports itself as poor (CallAudioCheck.judge), from the daemon's AUDIO? totals and the bridge's numbers. */
@@ -74,6 +75,59 @@ class CallAudioCheckTest {
     @Test fun thePhonesAudioMissingInTheCall() {
         assertEquals("from_phone", CallAudioCheck.judge(30, d(plc = 100, starved = 100), b(), held = false))
         assertEquals("both", CallAudioCheck.judge(30, d(txdrop = 900, starved = 400), b(), held = false))
+    }
+
+    // The first 40 s of a call on 16 Dec 2026 as the phone's reports brought the daemon's totals: (s, plc+starved, live).
+    // A third of that stretch was missing; the whole 8 minutes came to 2.9% and the call was called fine.
+    private val badStart =
+        listOf(0L to (113L to 525L), 6L to (273L to 1127L), 10L to (425L to 1568L), 15L to (628L to 2019L), 20L to (837L to 2556L),
+            25L to (943L to 3042L), 29L to (1021L to 3503L), 35L to (1257L to 4095L))
+
+    // The first 35 s of a fine 16-minute call on 18 Dec 2026.
+    private val fineStart =
+        listOf(0L to (0L to 500L), 5L to (0L to 1001L), 10L to (0L to 1501L), 15L to (5L to 2002L), 20L to (5L to 2502L),
+            25L to (20L to 3002L), 30L to (20L to 3503L), 35L to (20L to 4003L))
+
+    private fun worst(samples: List<Pair<Long, Pair<Long, Long>>>): Long {
+        val w = CallAudioCheck.Windows()
+        samples.forEach { (s, t) -> w.add(s * 1000, t.first, t.second) }
+        return w.worstPct
+    }
+
+    @Test fun aBadThirtySecondsMakesThePhonesAudioPoorThoughTheWholeCallLooksFine() {
+        val worstPct = worst(badStart)
+        assertTrue(worstPct >= CallAudioCheck.WINDOW_PCT)
+        val wholeCall = d(starved = 3000, live = 103_000) // 2.9%
+        assertNull(CallAudioCheck.judge(480, wholeCall, b(), held = false))
+        assertEquals("from_phone", CallAudioCheck.judge(480, wholeCall, b(), held = false, worstPct = worstPct))
+        assertNull(CallAudioCheck.judge(480, wholeCall, b(), held = true, worstPct = worstPct))
+    }
+
+    @Test fun aFineCallsWorstThirtySecondsStayFine() {
+        val worstPct = worst(fineStart)
+        assertTrue(worstPct in 0 until CallAudioCheck.WINDOW_PCT)
+        assertNull(CallAudioCheck.judge(480, d(), b(), held = false, worstPct = worstPct))
+    }
+
+    @Test fun aStretchIsJudgedOnlyAfterThirtySecondsAndFifteenOfLiveAudio() {
+        assertEquals(-1L, worst(badStart.take(7))) // 29 s
+        val w = CallAudioCheck.Windows()
+        w.add(0, 0, 0)
+        w.add(30_000, 1000, 1400) // 14 s of live audio
+        assertEquals(-1L, w.worstPct)
+    }
+
+    @Test fun reportsFasterThanOneASecondAndRestartedTotalsDoNotCount() {
+        val w = CallAudioCheck.Windows()
+        w.add(0, 0, 500)
+        (1..200).forEach { w.add(30_000L + it, 3000, 3500) } // a flood: only the first is taken
+        assertEquals(100L, w.worstPct)
+        w.reset()
+        assertEquals(-1L, w.worstPct)
+        w.add(0, 0, 1000)
+        w.add(10_000, 0, 200) // the daemon started again: the sample before is no base
+        w.add(35_000, 2000, 2700) // 25 s since the restart: nothing to judge yet
+        assertEquals(-1L, w.worstPct)
     }
 
     @Test fun aHoldIsNotTheClientsAudioMissing() = assertNull(CallAudioCheck.judge(30, d(starved = 1500), b(), held = true))

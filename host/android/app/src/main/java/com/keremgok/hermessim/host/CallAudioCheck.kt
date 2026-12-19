@@ -89,6 +89,68 @@ object CallAudioCheck {
     /** Lean within this many frames of a call's Bluetooth audio (half a second) is lean from the start. */
     const val LEAN_AT_START = 50L
 
+    /** A stretch of the call this long ([Windows]). */
+    const val WINDOW_MS = 30_000L
+
+    /** Concealed or starved frames this share of a stretch's live ones make the phone's audio poor. */
+    const val WINDOW_PCT = 20L
+
+    /** A stretch is judged from this many live frames (15 s of the 30). */
+    const val WINDOW_LIVE_MIN = 1500L
+
+    /**
+     * The worst 30 s of the phone's audio in a call, from the daemon's AUDIO? totals the phone's reports bring (every
+     * 5 s). The whole call's share hid a bad start: 30% of the first 40 s missing was 2.9% of an 8-minute call
+     * (16 Dec 2026). Each sample is compared with the latest one at least [WINDOW_MS] older; samples closer than 1 s are
+     * skipped, so the phone's report rate can't grow the list. Pure (CallAudioCheckTest).
+     */
+    class Windows {
+        private val samples = ArrayDeque<LongArray>()
+
+        /** The worst stretch's share in percent; -1 before one could be judged. */
+        @Volatile var worstPct = -1L
+            private set
+
+        /** The totals at [atMs]: [bad] concealed plus starved frames, [live] live frames. */
+        @Synchronized
+        fun add(
+            atMs: Long,
+            bad: Long,
+            live: Long,
+        ) {
+            val prev = samples.lastOrNull()
+            if (prev != null && atMs - prev[0] < MIN_GAP_MS) return
+            if (prev != null && live < prev[2]) samples.clear() // the daemon's totals started again
+            samples.addLast(longArrayOf(atMs, bad, live))
+            while (samples.size > 2 && atMs - samples[1][0] >= WINDOW_MS) samples.removeFirst()
+            val base = samples.first()
+            val dLive = live - base[2]
+            if (atMs - base[0] < WINDOW_MS || dLive < WINDOW_LIVE_MIN) return
+            worstPct = maxOf(worstPct, (bad - base[1]) * 100 / dLive)
+        }
+
+        @Synchronized
+        fun reset() {
+            samples.clear()
+            worstPct = -1
+        }
+
+        private companion object {
+            const val MIN_GAP_MS = 1000L
+        }
+    }
+
+    private val windows = Windows()
+
+    /** The daemon's totals as a phone's report brought them ([Windows]); [atMs]: elapsedRealtime. */
+    fun sample(
+        totals: Map<String, Long>,
+        atMs: Long,
+    ) {
+        val live = totals["live"] ?: return
+        windows.add(atMs, (totals["plc"] ?: 0) + (totals["starved"] ?: 0), live)
+    }
+
     /** A call's audio starts (CALL_START: the daemon's totals restart too). */
     fun begin(hotspot: String) {
         listOf(sessions, framesIn, framesOut, writes, dropped, slowest, stalls, bytesOut, blockedMs).forEach { it.set(0) }
@@ -99,6 +161,7 @@ object CallAudioCheck {
         hotspotAtStart = hotspot
         fadeHci = ""
         fadeAsked.set(false)
+        windows.reset()
         LinkSignal.begin()
     }
 
@@ -171,17 +234,19 @@ object CallAudioCheck {
 
     /**
      * What went wrong, or null: "both", "to_phone" (caller audio lost on its way to the phone), "from_phone" (the
-     * phone's audio missing in the call) or "stall". Pure (CallAudioCheckTest). [d]: the daemon's AUDIO? totals.
+     * phone's audio missing in the call, over it all or in its worst 30 s [worstPct]) or "stall". Pure
+     * (CallAudioCheckTest). [d]: the daemon's AUDIO? totals.
      */
     fun judge(
         seconds: Long,
         d: Map<String, Long>,
         b: Bridge,
         held: Boolean,
+        worstPct: Long = -1,
     ): String? {
         if (seconds < 10) return null
         val down = lostToPhone(d, b, held)
-        val up = missingFromPhone(d, held)
+        val up = missingFromPhone(d, held) || (!held && worstPct >= WINDOW_PCT)
         return when {
             down && up -> "both"
             down -> "to_phone"
@@ -359,8 +424,9 @@ object CallAudioCheck {
         val d = totals(reply)
         if (d["live"] == null) return // a daemon from before these totals
         val b = bridge()
-        val what = judge(seconds, d, b, held)
-        val detail = detail(what ?: "ok", seconds, d, b, reply, look)
+        val worst = windows.worstPct
+        val what = judge(seconds, d, b, held, worst)
+        val detail = detail(what ?: "ok", seconds, d, b, reply, look).put("worst_30s_missing_pct", worst)
         last = detail
         lastAt = android.os.SystemClock.elapsedRealtime()
         if (what == null) android.util.Log.i("HermesSimHost", line(detail)) else android.util.Log.w("HermesSimHost", line(detail))
