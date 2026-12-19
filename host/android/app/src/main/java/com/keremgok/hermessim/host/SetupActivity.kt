@@ -111,7 +111,7 @@ class SetupActivity : Activity() {
         MAGISK_GUIDE,
         FIX,
         OPEN_PAIRING,
-        PAIR_OTHER,
+        FORGET_PHONE,
         LOCK_SETTINGS,
         OPEN_MAGISK,
         RETIRE,
@@ -658,8 +658,8 @@ class SetupActivity : Activity() {
         // A PIN/pattern/password: after a restart or power cut HermesSIM can't start until someone unlocks the phone
         // (credential-encrypted storage), which nobody can on a phone without a screen (audit, 19 Oct).
         val locked = getSystemService(KeyguardManager::class.java).isDeviceSecure
-        // Paired but not finished: another iPhone can still take over (a phone passed on, a new iPhone).
-        val other = if (pairing) null else Btn(getString(R.string.btn_pair_other), Act.PAIR_OTHER)
+        // Paired: the owner can forget the phone and pair again (a phone passed on, a new iPhone).
+        val other = if (pairing) null else Btn(getString(R.string.btn_forget_phone), Act.FORGET_PHONE)
         val f =
             HostFacts(
                 health.verdict,
@@ -1202,7 +1202,7 @@ class SetupActivity : Activity() {
         }
         when (a) {
             Act.CHECK_ROOT, Act.INSTALL, Act.REINSTALL, Act.RESTART, Act.FIX -> actRoot(a, again)
-            Act.OPEN_PAIRING, Act.PAIR_OTHER, Act.RETIRE, Act.RETIRE_DISMISS, Act.INTRO_START -> actJourney(a, again)
+            Act.OPEN_PAIRING, Act.FORGET_PHONE, Act.RETIRE, Act.RETIRE_DISMISS, Act.INTRO_START -> actJourney(a, again)
             Act.OPEN_MAGISK, Act.DEV_OPTIONS, Act.LOCK_SETTINGS, Act.MAGISK_GUIDE -> actOpen(a)
         }
     }
@@ -1260,16 +1260,12 @@ class SetupActivity : Activity() {
                 again()
             }
 
-            Act.PAIR_OTHER -> {
+            Act.FORGET_PHONE -> {
                 AlertDialog
                     .Builder(this)
-                    .setMessage(getString(R.string.pair_other_confirm, pairedName().orEmpty()))
-                    .setPositiveButton(R.string.btn_continue) { _, _ ->
-                        unlocked {
-                            Relay.openPairing()
-                            again()
-                        }
-                    }.setNegativeButton(R.string.btn_cancel, null)
+                    .setMessage(getString(R.string.forget_phone_confirm, pairedName().orEmpty()))
+                    .setPositiveButton(R.string.btn_forget) { _, _ -> unlocked { forgetPhone(again) } }
+                    .setNegativeButton(R.string.btn_cancel, null)
                     .show()
             }
 
@@ -1332,6 +1328,20 @@ class SetupActivity : Activity() {
      * A destructive action (giving the phone back, letting another iPhone take it) only from someone who could unlock
      * the phone: this screen also shows over a secure lock screen, after the escape gesture (audit, 20 Oct 2026).
      */
+    /** Forgets the paired phone and opens pairing; a call on the phone leaves everything as it is. */
+    private fun forgetPhone(again: () -> Unit) {
+        if (Retire.inCall(this)) {
+            AlertDialog
+                .Builder(this)
+                .setMessage(R.string.retire_in_call)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        Relay.unpair()
+        again()
+    }
+
     private fun unlocked(then: () -> Unit) {
         val km = getSystemService(KeyguardManager::class.java)
         if (!km.isKeyguardLocked) return then()

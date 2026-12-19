@@ -84,9 +84,9 @@
     <string name="sim_locked">SIM %d kilitli. PIN kodunu telefonunuzdaki HermesSIM uygulamasından girin (Ana cihaz → SIM).</string>
     <string name="done_title">Bu telefon hazır</string>
     <string name="done_body">Kutu modu açık. Ekran ve dokunmatik kapalı kalır, telefon ses çıkarmaz. Telefonu şarjda tutun. Telefonu yanınızda taşıyabilir (çantada da olabilir) ya da evde bırakabilirsiniz. Ayarlarını diğer telefonunuzdaki Ana cihaz sekmesinden yönetirsiniz. Bu ekranı yeniden açmak için önce Ses Açma tuşuna, ardından Ses Kısma tuşuna 3\'er kez basın.</string>
-    <string name="btn_pair_other">Başka bir telefon eşleştir…</string>
-    <string name="pair_other_confirm">Önümüzdeki 5 dakika içinde başka bir telefon bağlanırsa, %1$s yerine o telefon eşleştirilir. Başka bir telefon bağlanmazsa %1$s eşli kalmaya devam eder. Devam edilsin mi?</string>
-    <string name="btn_continue">Devam</string>
+    <string name="btn_forget_phone">Bu telefonu unut ve yeniden eşleştir</string>
+    <string name="forget_phone_confirm">Bu ana cihaz şu telefonu şimdi unutur: %1$s. Telefon yeniden eşleşene kadar bu ana cihazı kullanamaz. Ardından yeni bir eşleştirme açılır.</string>
+    <string name="btn_forget">Unut</string>
     <string name="btn_cancel">Vazgeç</string>
 
     <string name="checks_title">Tüm kontroller</string>

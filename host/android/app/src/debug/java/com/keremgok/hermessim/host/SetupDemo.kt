@@ -304,7 +304,7 @@ internal object SetupDemo {
         a: SetupActivity,
         key: String,
     ): Model {
-        val card = fixCard(a, key) ?: pairCard(a, key, b(a, R.string.btn_pair_other))
+        val card = fixCard(a, key) ?: pairCard(a, key, b(a, R.string.btn_forget_phone))
         if (key == "given_back" ||
             key == "given_back_after"
         ) {

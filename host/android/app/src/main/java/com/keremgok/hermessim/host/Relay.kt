@@ -1207,12 +1207,7 @@ object Relay {
      */
     fun retire(done: () -> Unit) =
         main.post {
-            val bye = Packet.newBuilder().setBye(Bye.newBuilder().setReason(ByeReason.BYE_REASON_RETIRED)).build()
-            broadcast(bye)
-            main.postDelayed({
-                targets().forEach { it.drop() }
-                val address = forgetPin()
-                closeSessions()
+            byeAndForget(ByeReason.BYE_REASON_RETIRED) { address ->
                 desk.close()
                 shownCode = null
                 if (::ble.isInitialized) runCatching { ble.stop() }
@@ -1221,8 +1216,37 @@ object Relay {
                     listOfNotNull(address).forEach { RootBt.unbond(app, it) }
                     done()
                 }
-            }, 1500) // time for the Bye to reach the phone
+            }
         }
+
+    /**
+     * The owner forgot the paired phone on the host's screen: the phone gets a Bye and forgets this host, the host
+     * forgets it as after ForgetHost, and pairing opens for the next phone.
+     */
+    fun unpair() =
+        main.post {
+            byeAndForget(ByeReason.BYE_REASON_UNPAIRED) { address ->
+                Log.i(TAG, "UNPAIRED: the phone was forgotten on the host's screen")
+                Diag.event("unpaired", org.json.JSONObject().put("what", "host_forgot"), withLog = false)
+                if (address != null) pairExec.execute { RootBt.unbond(app, address) }
+                openPairing(0)
+                touch(StateBook.REMOTE)
+            }
+        }
+
+    /** Sends the phone a Bye with [reason], then drops its links and forgets its pin and keys; [then] gets its Bluetooth address. */
+    private fun byeAndForget(
+        reason: ByeReason,
+        then: (String?) -> Unit,
+    ) {
+        broadcast(Packet.newBuilder().setBye(Bye.newBuilder().setReason(reason)).build())
+        main.postDelayed({
+            targets().forEach { it.drop() }
+            val address = forgetPin()
+            closeSessions()
+            then(address)
+        }, 1500) // time for the Bye to reach the phone
+    }
 
     /**
      * Retire failed after [retire]: Bluetooth back as a host's (GATT service and advertising), so the phone isn't left

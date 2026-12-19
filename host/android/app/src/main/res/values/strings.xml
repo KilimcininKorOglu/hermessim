@@ -89,9 +89,9 @@
     <string name="sim_locked">SIM %d is locked. Enter its PIN in the HermesSIM app on your phone (Host → SIM).</string>
     <string name="done_title">This phone is ready</string>
     <string name="done_body">Box mode is on: the screen and touch stay off and the phone stays quiet. Keep it charged. You can take it with you (a bag is fine) or leave it at home. You manage it from your other phone, in the Host tab. To open this screen again, press Volume Up 3 times, then Volume Down 3 times.</string>
-    <string name="btn_pair_other">Pair a different phone…</string>
-    <string name="pair_other_confirm">If another phone connects in the next 5 minutes, it will be paired instead of %1$s. If no other phone connects, %1$s stays paired. Continue?</string>
-    <string name="btn_continue">Continue</string>
+    <string name="btn_forget_phone">Forget this phone and pair again</string>
+    <string name="forget_phone_confirm">This host forgets this phone now: %1$s. The phone can no longer use this host until it pairs again. Pairing then opens again.</string>
+    <string name="btn_forget">Forget</string>
     <string name="btn_cancel">Cancel</string>
 
     <!-- all checks -->

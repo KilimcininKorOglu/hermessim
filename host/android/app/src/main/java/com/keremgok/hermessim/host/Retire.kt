@@ -168,7 +168,7 @@ object Retire {
 
     /** A call on this phone (ringing, dialling, active or held), seen by HermesSIM or by Telecom. */
     @android.annotation.SuppressLint("MissingPermission") // READ_PHONE_STATE from the module; a refusal is caught
-    private fun inCall(app: Context) =
+    fun inCall(app: Context) =
         CallRegistry.anyCall() ||
             runCatching { app.getSystemService(TelecomManager::class.java).isInCall }.getOrDefault(false)
 
