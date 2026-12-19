@@ -62,7 +62,17 @@ json.dump({"en": e["en"], "tr": e["tr"]}, open(out, "w", encoding="utf-8"), ensu
 PY
 # The tests come before anything is built or published: a red commit must not reach hosts over the air.
 # Not quiet: -q also hides the "Class > test FAILED" lines, and a failed release run must name its test.
-(cd "$HERE/android" && ./gradlew testDebugUnitTest :guard:check)
+# A failed class's stderr is printed too: on the runner the XML report goes with the job, and an intermittent failure
+# shows what led to it only there (LanLinkTest writes the host's own lines to it).
+(cd "$HERE/android" && ./gradlew testDebugUnitTest :guard:check) || {
+  for f in "$HERE"/android/app/build/test-results/testDebugUnitTest/TEST-*.xml \
+           "$HERE"/android/guard/build/test-results/test/TEST-*.xml; do
+    [ -f "$f" ] && grep -q '<failure' "$f" || continue
+    echo "--- stderr of $(basename "$f" .xml)"
+    sed -n '/<system-err>/,/<\/system-err>/p' "$f"
+  done
+  exit 1
+}
 (cd "$HERE/daemon" && cargo test --color never)
 sh "$HERE/magisk/test-customize.sh"
 "$HERE/daemon/build.sh"
