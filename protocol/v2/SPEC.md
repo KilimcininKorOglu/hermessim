@@ -121,6 +121,8 @@ Over Bluetooth, call audio runs on the L2CAP channel of `Welcome.audio_psm`. Ove
 
 - The phone forgets the host: `ForgetHost`. The host answers `CODE_OK`, then forgets the phone's `install_id`, the keys of internet mode and push, and the Bluetooth bond.
 - The host stops being a host: it sends `Bye{BYE_REASON_RETIRED}` and does the same. The peer forgets the host.
+- The host forgets the phone on its own screen: it sends `Bye{BYE_REASON_UNPAIRED}`, does the same and opens pairing. The peer forgets the host. A phone that was out of reach learns it at its next Hello, which the host refuses with `CODE_NOT_PAIRED`.
+- A peer ignores a `Bye` reason it does not know and keeps the host.
 
 ## State
 

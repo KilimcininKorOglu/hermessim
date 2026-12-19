@@ -112,6 +112,7 @@ message Refuse {
 enum ByeReason {
   BYE_REASON_UNSPECIFIED = 0;
   BYE_REASON_RETIRED = 1;         // this phone stopped being a host: the peer forgets it
+  BYE_REASON_UNPAIRED = 2;        // the host forgot this peer and opened pairing: the peer forgets the host
 }
 
 // The host ends the pairing by itself. Nothing follows on the link.
