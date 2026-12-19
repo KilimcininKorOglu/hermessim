@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.0",
+    "code": 102,
+    "en": "Box mode log: when the host's screen turns on in box mode, the host log now names the screen wake locks Android took just before (for example the one taken when charging stops) and records how long the screen stayed on before box mode put it back to sleep. When a call ended just before, the log also gives the milliseconds from the call's end. The log does not hold numbers or names.",
+    "tr": "Kutu modu günlüğü: Kutu modunda ana cihazın ekranı açılırsa, ana cihaz günlüğü artık Android'in hemen önce aldığı ekran kilitlerini yazar (örneğin şarj durunca alınan kilit). Günlük ayrıca kutu modu ekranı yeniden kapatana kadar ekranın ne kadar açık kaldığını kaydeder. Hemen önce bir arama bittiyse, günlük aramanın bitişinden bu yana geçen milisaniyeyi de yazar. Günlükte numara veya isim bulunmaz."
+  },
+  {
     "version": "1.5.9",
     "code": 101,
     "en": "Host screen: \"Pair a different phone\" is now \"Forget this phone and pair again\". The button asks first. Then the host forgets the paired phone and opens pairing. A phone in reach learns this at once and removes the host; a phone out of reach learns it at its next connection. During a call the button does nothing.",
