@@ -668,7 +668,9 @@ object Relay {
         Bg.onMain {
             if (!started()) return@onMain
             val seq = runCatching { Event.parseFrom(event).seq }.getOrDefault(0)
-            targets().forEach { link ->
+            val to = targets()
+            Log.i(TAG, "text $seq to the phone over ${to.joinToString { it.kind.name.lowercase() }.ifEmpty { "no link, kept" }}")
+            to.forEach { link ->
                 link.textSeq = maxOf(link.textSeq, seq)
                 sendBytes(link, Fields.bytes(Packet.EVENT_FIELD_NUMBER, event))
             }
@@ -961,7 +963,7 @@ object Relay {
 
             p.hasRequest() -> Requests.handle(app, main, link, p.request)
 
-            p.hasEventAck() -> Events.log(app).ack(p.eventAck.textsUpTo)
+            p.hasEventAck() -> textsStored(p.eventAck.textsUpTo, Events.log(app).ack(p.eventAck.textsUpTo))
 
             else -> Log.w(TAG, "unexpected ${p.kindCase} from ${link.id}")
         }
@@ -1010,8 +1012,16 @@ object Relay {
     private fun storedTexts(cursor: Long): Long {
         val log = Events.log(app)
         if (cursor > log.textCursor) return 0
-        log.ack(cursor)
+        textsStored(cursor, log.ack(cursor))
         return cursor
+    }
+
+    /** The log line of a phone's word that it stored the texts up to [upTo]; only when it made [forgotten] go here. */
+    private fun textsStored(
+        upTo: Long,
+        forgotten: Int,
+    ) {
+        if (forgotten > 0) Log.i(TAG, "the phone stored texts up to $upTo ($forgotten forgotten here)")
     }
 
     private fun hostInfo(): HostInfo =
@@ -1072,7 +1082,11 @@ object Relay {
                 },
             )
         }
-        log.textsAfter(textCursor).forEach { (_, event) ->
+        val texts = log.textsAfter(textCursor)
+        if (texts.isNotEmpty()) {
+            Log.i(TAG, "texts ${texts.first().first}..${texts.last().first} to the phone over ${link.kind.name.lowercase()} (replay)")
+        }
+        texts.forEach { (_, event) ->
             lane =
                 maxOf(lane, sendBytes(link, Fields.bytes(Packet.EVENT_FIELD_NUMBER, event)))
         }

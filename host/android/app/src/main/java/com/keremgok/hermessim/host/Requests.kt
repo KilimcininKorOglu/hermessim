@@ -173,7 +173,11 @@ object Requests {
 
     // ------------------------------------------------------------- hotspot
 
-    private fun setHotspot(a: Ask) = with(a.req.setHotspot) { Relay.switchHotspot(on, offWhenUnusedS, a::answer) }
+    private fun setHotspot(a: Ask) =
+        with(a.req.setHotspot) {
+            Log.i(TAG, "hotspot ${if (on) "on" else "off"} asked by the phone's app (${a.how()})")
+            Relay.switchHotspot(on, offWhenUnusedS, a::answer)
+        }
 
     /**
      * The month limit and the call pause are the host's own settings; the rest is saved in the phone's hotspot. The
@@ -264,6 +268,7 @@ object Requests {
     // ------------------------------------------------------------- host settings
 
     private fun setMobileData(a: Ask) {
+        Log.i(TAG, "mobile data ${if (a.req.setMobileData.on) "on" else "off"} asked by the phone's app (${a.how()})")
         a.answer(if (MobileData.set(app, a.req.setMobileData.on)) Code.CODE_OK else Code.CODE_FAILED)
         Relay.touchLater(1500, StateBook.NETWORK)
     }
@@ -291,14 +296,7 @@ object Requests {
         val s = a.req.setBox
         if (s.hasChargeLimit()) Box.setChargeLimit(s.chargeLimit)
         if (s.hasBoxMode()) {
-            // A host whose box mode went off and on every five minutes had no line that said who asked.
-            val how =
-                when (a.link.kind) {
-                    LinkKind.BLUETOOTH -> "Bluetooth"
-                    LinkKind.LAN -> "the local network"
-                    else -> "internet"
-                }
-            Log.i(TAG, "box mode ${if (s.boxMode) "on" else "off"} asked by the phone's app ($how)")
+            Log.i(TAG, "box mode ${if (s.boxMode) "on" else "off"} asked by the phone's app (${a.how()})")
             Box.set(s.boxMode)
         }
         a.ok()
@@ -311,7 +309,21 @@ object Requests {
             Relay.touch(StateBook.RULES)
         }
 
-    private fun hostAction(a: Ask) = HostActions.run(app, a.req.hostAction.verb, main) { code -> a.answer(code) }
+    private fun hostAction(a: Ask) {
+        Log.i(TAG, "${a.req.hostAction.verb} asked by the phone's app (${a.how()})")
+        HostActions.run(app, a.req.hostAction.verb, main) { code -> a.answer(code) }
+    }
+
+    /**
+     * The link a request came over, for the log lines of the switches a phone flips: a host whose box mode went off and
+     * on every five minutes, and one whose hotspot restarted by hand, had no line that said who asked.
+     */
+    private fun Ask.how(): String =
+        when (link.kind) {
+            LinkKind.BLUETOOTH -> "Bluetooth"
+            LinkKind.LAN -> "the local network"
+            else -> "internet"
+        }
 
     private fun updateControl(a: Ask) {
         Updater.action(a.req.updateControl.verb) { code, fault ->

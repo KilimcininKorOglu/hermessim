@@ -96,8 +96,8 @@ class EventLog(
             .filter { it > cursor }
             .mapNotNull { seq -> store.read("$TEXT.$seq")?.let { seq to Base64.getDecoder().decode(it) } }
 
-    /** A peer stored every text up to [upTo]: they are forgotten. */
-    fun ack(upTo: Long) = kept().filter { it <= upTo }.forEach { store.write("$TEXT.$it", null) }
+    /** A peer stored every text up to [upTo]: they are forgotten. Returns how many were. */
+    fun ack(upTo: Long): Int = kept().filter { it <= upTo }.onEach { store.write("$TEXT.$it", null) }.size
 
     /** The seq numbers of the kept texts, lowest first. */
     private fun kept(): List<Long> {
