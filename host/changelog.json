@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.2",
+    "code": 104,
+    "en": "Box mode: the host's screen no longer turns on at the end of a call. A new part of the module stops the request to turn the screen on that Android's phone service sends when a call ends. It does this only while box mode is on. This needs Zygisk: in Magisk, turn on Settings → Zygisk; on KernelSU or APatch, install Zygisk Next. Then restart the host once more after this update. Without Zygisk the host works as before.",
+    "tr": "Kutu modu: Arama bitince ana cihazın ekranı artık açılmaz. Android'in telefon hizmeti arama bitince ekranı açma isteği gönderir. Modülün yeni bir parçası bu isteği durdurur. Bunu yalnızca kutu modu açıkken yapar. Bu özellik Zygisk ister. Magisk'te Ayarlar → Zygisk seçeneğini açın. KernelSU veya APatch'te Zygisk Next'i kurun. Ardından bu güncellemeden sonra ana cihazı bir kez daha yeniden başlatın. Zygisk olmadan ana cihaz eskisi gibi çalışır."
+  },
+  {
     "version": "1.6.1",
     "code": 103,
     "en": "Box mode: when a call ends, Android turns the host's screen on. Box mode now puts it back to sleep sooner. The host hears the screen turn on at once, the daemon turns it off with its own sleep key, and the call's end check no longer delays the screen command.",
