@@ -23,6 +23,9 @@ object Daemon {
     private val exec = Bg.single("daemon-client", daemon = false)
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
+    // The end-of-call look at the Bluetooth stack, off this executor ([CallEndLook])
+    private val endLook = CallEndLook<RadioLook.Look>(Bg.single("call-look"), exec)
+
     // A daemon stuck in one command (it joins audio threads at CALL_END: up to ~10 s) must not hold every later
     // command forever: the read gives up, the request reconnects (CALL_START is re-sent if a call is on).
     private const val READ_TIMEOUT_MS = 20_000
@@ -103,6 +106,7 @@ object Daemon {
         if (activeSession == session) return@execute
         activeSession = session
         afterCall.over() // the daemon takes the held outputs over for this call
+        endLook.finish() // the last call's check, if its look is still out: before begin resets the numbers
         CallAudioCheck.begin(hotspotState())
         AudioRouter.callStarted()
         halParam(true)
@@ -175,16 +179,28 @@ object Daemon {
                 callEnd(quiet)
                 halParam(false)
                 callVolume(false)
-                // After the call's routes are given back: the look at the Bluetooth stack is a root command (three seconds at
-                // most), and this executor is what the next call's start waits on
-                val look = if (VoiceGate.fullVoice && CallAudioCheck.bridge().sessions > 0) RadioLook.look() else null
-                reply?.let { runCatching { CallAudioCheck.check(it, seconds, look) }.onFailure { e -> Log.w(TAG, "call audio check: $e") } }
+                reply?.let { endCheck(it, seconds) }
             } else {
                 callEnd(quiet)
                 halParam(false)
                 callVolume(false)
             }
         }
+
+    /**
+     * The call's audio check, after the call's routes are given back. When its audio went over Bluetooth, the check waits
+     * for a look at the Bluetooth stack, a root command of up to three seconds, on its own thread ([CallEndLook]).
+     */
+    private fun endCheck(
+        reply: String,
+        seconds: Long,
+    ) {
+        val check = { look: RadioLook.Look? ->
+            runCatching { CallAudioCheck.check(reply, seconds, look) }.onFailure { e -> Log.w(TAG, "call audio check: $e") }
+            Unit
+        }
+        if (VoiceGate.fullVoice && CallAudioCheck.bridge().sessions > 0) endLook.ended({ RadioLook.look() }, check) else check(null)
+    }
 
     /** CALL_END; with [quiet] the daemon keeps the host's outputs silent and says how many it holds. */
     private fun callEnd(quiet: Boolean) {
