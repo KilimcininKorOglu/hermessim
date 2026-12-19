@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.5.9",
+    "code": 101,
+    "en": "Host screen: \"Pair a different phone\" is now \"Forget this phone and pair again\". The button asks first. Then the host forgets the paired phone and opens pairing. A phone in reach learns this at once and removes the host; a phone out of reach learns it at its next connection. During a call the button does nothing.",
+    "tr": "Ana cihaz ekranı: \"Başka bir telefon eşleştir\" düğmesinin adı artık \"Bu telefonu unut ve yeniden eşleştir\". Düğme önce onay ister. Ardından ana cihaz eşli telefonu unutur ve eşleştirmeyi açar. Yakındaki telefon bunu hemen öğrenir ve ana cihazı kaldırır. Uzaktaki telefon bunu bir sonraki bağlantıda öğrenir. Arama sırasında düğme çalışmaz."
+  },
+  {
     "version": "1.5.8",
     "code": 100,
     "en": "Calls: internet audio can now pass through the relay server. The host also asked the relay for its local network addresses, and the relay refused the whole request. Each call's audio starts on Bluetooth, the host's Wi-Fi stays awake while an internet audio path is open, and a call whose sound was bad for 30 seconds is now reported. Hotspot check: when the host's own ping fails, the host turns mobile data off and on; when only your phone loses the internet, the host restarts the hotspot. Nothing is done while the SIM has no data service or you turned mobile data off. A restarted hotspot comes back even when Android refuses the first start. Bluetooth reconnects faster after a drop.",
