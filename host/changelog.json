@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.5.8",
+    "code": 100,
+    "en": "Calls: internet audio can now pass through the relay server. The host also asked the relay for its local network addresses, and the relay refused the whole request. Each call's audio starts on Bluetooth, the host's Wi-Fi stays awake while an internet audio path is open, and a call whose sound was bad for 30 seconds is now reported. Hotspot check: when the host's own ping fails, the host turns mobile data off and on; when only your phone loses the internet, the host restarts the hotspot. Nothing is done while the SIM has no data service or you turned mobile data off. A restarted hotspot comes back even when Android refuses the first start. Bluetooth reconnects faster after a drop.",
+    "tr": "Aramalar: İnternet üzerinden ses artık relay sunucusundan da geçebiliyor. Ana cihaz relay'den yerel ağ adresleri için de izin istiyordu ve relay isteğin tamamını reddediyordu. Her aramanın sesi Bluetooth'ta başlıyor. İnternet ses yolu açıkken ana cihazın Wi-Fi bağlantısı uykuya geçmiyor. Sesi 30 saniye boyunca kötü giden bir arama artık raporlanıyor. Hotspot kontrolü: Ana cihazın kendi ping'i yanıt almazsa mobil veri kapatılıp yeniden açılıyor. Yalnızca telefonunuz internete ulaşamazsa hotspot yeniden başlatılıyor. SIM kartta veri hizmeti yokken veya mobil veriyi siz kapattıysanız bu işlemler yapılmıyor. Android ilk açma isteğini reddetse de yeniden başlatılan hotspot açılıyor. Bluetooth bağlantısı koptuktan sonra daha hızlı yeniden kuruluyor."
+  },
+  {
     "version": "1.5.7",
     "code": 99,
     "en": "Calls: audio over Bluetooth is steadier. The host holds the sound through short Bluetooth pauses, sends more of each second's audio in one Bluetooth write, retries opening the audio channel, and now works on phones whose Android guards that channel. A call the phone hangs up before it connects is cancelled at the host. Wi-Fi: the host looks for a saved network even in deep sleep and keeps looking while you are away. Battery care follows the lower of the phone's two battery readings and charges again when an outside tool held charging off.",
