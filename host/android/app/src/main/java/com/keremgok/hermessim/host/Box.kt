@@ -6,7 +6,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.display.DisplayManager
 import android.location.LocationManager
+import android.os.HandlerThread
 import android.os.PowerManager
 import android.os.Process
 import android.os.UserHandle
@@ -14,6 +16,7 @@ import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import android.util.Log
+import android.view.Display
 import com.keremgok.hermessim.wire.ChargeState
 import org.json.JSONObject
 
@@ -93,6 +96,10 @@ object Box {
                 addAction(Intent.ACTION_SCREEN_OFF)
             },
         )
+        // The display's own state, on a thread of its own: the SCREEN_ON broadcast is ordered, and after a call it reached
+        // the host 1.1 s after the display turned on (a system receiver before ours took 835 ms, 19 Dec 2026)
+        val display = HandlerThread("box-display").apply { start() }
+        app.getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, Bg.handler("box-display", display.looper))
         setChargeLimit(chargeLimit)
         if (on && !suspended) {
             apply()
@@ -227,9 +234,7 @@ object Box {
                 i: Intent,
             ) {
                 when (i.action) {
-                    Intent.ACTION_SCREEN_ON -> {
-                        if (on && !suspended && !Retire.running) sleepAgain()
-                    }
+                    Intent.ACTION_SCREEN_ON -> displayOn("broadcast")
 
                     Intent.ACTION_SCREEN_OFF -> {
                         displayOff()
@@ -239,28 +244,41 @@ object Box {
             }
         }
 
-    /** When box mode last put the display back to sleep (elapsedRealtime), 0 once the display is off again. */
-    @Volatile private var displayOnAt = 0L
+    private val displayListener =
+        object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+
+            override fun onDisplayRemoved(displayId: Int) = Unit
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != Display.DEFAULT_DISPLAY) return
+                val state = app.getSystemService(DisplayManager::class.java).getDisplay(displayId)?.state ?: return
+                if (state == Display.STATE_ON) displayOn("display listener") else displayOff()
+            }
+        }
+
+    // The time the display is on, handled once by the display listener or the SCREEN_ON broadcast, whichever is first
+    private val period = ScreenWakeCore.Period()
 
     /**
-     * Puts the display back to sleep and logs how soon after a call's end it turned on (when a call just ended), then
-     * the screen wake locks the power manager took just before, which name what woke it (a charging change, for one).
+     * The display turned on ([source] heard it): box mode puts it back to sleep, and logs how soon after a call's end it
+     * turned on (when a call just ended), then the screen wake locks the power manager took just before, which name what
+     * woke it (a charging change, for one).
      */
-    private fun sleepAgain() {
+    private fun displayOn(source: String) {
+        if (!on || suspended || Retire.running) return
         val now = android.os.SystemClock.elapsedRealtime()
+        if (!period.on(now, app.getSystemService(PowerManager::class.java).isInteractive)) return
         val sinceEnd = ScreenWakeCore.sinceCallEnd(now, CallRegistry.endedAt)
         val after = if (sinceEnd == null) "" else " $sinceEnd ms after a call ended"
-        Log.i(TAG, "box mode: display turned on$after, putting it back to sleep")
-        displayOnAt = now
+        Log.i(TAG, "box mode: display turned on$after ($source), putting it back to sleep")
         Daemon.screenOff()
         logWakeLocks()
     }
 
     private fun displayOff() {
-        val onAt = displayOnAt
-        if (onAt == 0L) return
-        displayOnAt = 0L
-        Log.i(TAG, "box mode: display off again after ${android.os.SystemClock.elapsedRealtime() - onAt} ms")
+        val ms = period.off(android.os.SystemClock.elapsedRealtime()) ?: return
+        Log.i(TAG, "box mode: display off again after $ms ms")
     }
 
     private fun logWakeLocks() {

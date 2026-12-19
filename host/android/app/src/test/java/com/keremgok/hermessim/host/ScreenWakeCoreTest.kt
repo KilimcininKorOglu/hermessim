@@ -1,7 +1,9 @@
 package com.keremgok.hermessim.host
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Box mode's record of a display that turns on after a call ends (the flash the owner sees on the host). */
@@ -56,5 +58,34 @@ class ScreenWakeCoreTest {
         // Every screen lock before the window
         assertEquals(emptyList<String>(), ScreenWakeCore.wakeLocks(dump, since = "12-19 18:58:20.513"))
         assertEquals(emptyList<String>(), ScreenWakeCore.wakeLocks("garbage\n - 1000 - ACQ\n", since = "01-01 00:00:00.000"))
+    }
+
+    // The call end of 19 Dec 2026 as the host measured it (ms): the display turned on at 23.275 of 21:30, and the
+    // ordered SCREEN_ON broadcast reached the host at 24.364
+    @Test fun theFirstOfTheDisplayListenerAndTheLateBroadcastPutsTheDisplayToSleep() {
+        val p = ScreenWakeCore.Period()
+        assertTrue(p.on(nowMs = 23_275, awake = true))
+        // The broadcast while the display is still on its way off: no second sleep
+        assertFalse(p.on(nowMs = 24_364, awake = true))
+    }
+
+    @Test fun aBroadcastThatComesAfterTheDisplayWentOffAgainDoesNothing() {
+        val p = ScreenWakeCore.Period()
+        assertTrue(p.on(nowMs = 23_275, awake = true))
+        assertEquals(255L, p.off(nowMs = 23_530))
+        // The phone is asleep again when the late broadcast arrives
+        assertFalse(p.on(nowMs = 24_364, awake = false))
+    }
+
+    @Test fun eachTimeTheDisplayTurnsOnIsHandledOnce() {
+        val p = ScreenWakeCore.Period()
+        // Off with nothing handled (box mode was paused when it turned on)
+        assertNull(p.off(nowMs = 1_000))
+        assertTrue(p.on(nowMs = 2_000, awake = true))
+        assertEquals(500L, p.off(nowMs = 2_500))
+        // The SCREEN_OFF broadcast after the listener's off
+        assertNull(p.off(nowMs = 2_600))
+        // The next time it turns on
+        assertTrue(p.on(nowMs = 9_000, awake = true))
     }
 }

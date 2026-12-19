@@ -35,4 +35,33 @@ object ScreenWakeCore {
             val (time, uid, tag, flags) = ENTRY.find(line)?.destructured ?: return@mapNotNull null
             if (time < since || flags.startsWith("partial")) null else "uid $uid $tag ($flags)"
         }
+
+    /**
+     * One time the display is on in box mode. The display listener hears it turn on at once; the SCREEN_ON broadcast is
+     * ordered and reached the host 1.1 s later after a call (19 Dec 2026), when the display could already be off again.
+     * The first of the two puts the display back to sleep, while the phone is awake; the other then does nothing.
+     * [off] ends the time and says how long it lasted from the first. Any thread.
+     */
+    class Period {
+        private var onAtMs = 0L
+
+        /** True when the display goes back to sleep now: the phone is [awake] and this time was not handled yet. */
+        @Synchronized
+        fun on(
+            nowMs: Long,
+            awake: Boolean,
+        ): Boolean {
+            if (!awake || onAtMs != 0L) return false
+            onAtMs = nowMs
+            return true
+        }
+
+        /** The display is off: how long it was on since [on] handled it, or null when [on] handled none. */
+        @Synchronized
+        fun off(nowMs: Long): Long? {
+            val at = onAtMs
+            onAtMs = 0L
+            return if (at == 0L) null else nowMs - at
+        }
+    }
 }
