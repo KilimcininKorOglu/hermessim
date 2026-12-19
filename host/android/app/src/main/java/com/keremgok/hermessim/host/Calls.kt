@@ -88,6 +88,10 @@ object CallRegistry {
     private val clock = CallStateClock<CallPhase>(System::currentTimeMillis)
 
     @Volatile private var pendingDial: Pair<String, Long>? = null // client ref, when requested
+
+    /** When the last call was removed (elapsedRealtime), 0 for none; box mode logs how soon the display turns on after. */
+    @Volatile var endedAt = 0L
+        private set
     private val owned: MutableSet<Long> = ConcurrentHashMap.newKeySet() // call ids the phone dialled or answered
     private val cancelledDials = ConcurrentHashMap<String, Long>() // client ref (hex) -> when its dial was cancelled
     private lateinit var app: Context
@@ -188,6 +192,7 @@ object CallRegistry {
 
     fun removed(call: Call) {
         val id = ids.remove(call) ?: return
+        endedAt = android.os.SystemClock.elapsedRealtime()
         if (lastSent.remove(id)?.phase != CallPhase.CALL_PHASE_ENDED) Relay.callEvent(event(call, forceEnded = true, id = id))
         byId.remove(id)
         clock.forget(id.toString())
