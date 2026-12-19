@@ -153,6 +153,27 @@ object AudioPathCore {
             .build()
     }
 
+    /**
+     * The way the phone's latest audio packet came ([AudioRouter]). A call starts with none, so the caller's audio
+     * starts on Bluetooth: one kept from the call before sent a new call's ringback on a path the phone was not yet
+     * listening on, and the phone gave that path up after 3 s (16 Dec 2026).
+     */
+    class LatestWay {
+        @Volatile var via: Via? = null
+            private set
+
+        /** A packet came from [from]: true when that is a change. */
+        fun packet(from: Via): Boolean {
+            if (via == from) return false
+            via = from
+            return true
+        }
+
+        fun callStarted() {
+            via = null
+        }
+    }
+
     /** The host takes an allocation only when the phone brought no relay: a path has at most one. */
     fun hostRelays(phone: List<Candidate>): Boolean = phone.none { it.kind == CandidateKind.CANDIDATE_KIND_RELAY }
 

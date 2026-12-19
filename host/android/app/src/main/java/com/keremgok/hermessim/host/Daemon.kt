@@ -104,6 +104,7 @@ object Daemon {
         activeSession = session
         afterCall.over() // the daemon takes the held outputs over for this call
         CallAudioCheck.begin(hotspotState())
+        AudioRouter.callStarted()
         halParam(true)
         callVolume(true)
         request("CALL_START $session")

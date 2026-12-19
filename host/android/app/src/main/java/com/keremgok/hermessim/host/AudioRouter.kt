@@ -24,7 +24,7 @@ object AudioRouter {
 
     private val senders = ConcurrentHashMap<Via, (ByteArray, Int) -> Unit>()
 
-    @Volatile private var last: Via? = null
+    private val last = AudioPathCore.LatestWay()
 
     @Volatile private var active: Via? = null
     private val daemonLock = Any()
@@ -97,14 +97,17 @@ object AudioRouter {
         off: Int,
         len: Int,
     ) {
-        if (last != via) {
-            last = via
-            choose()
-        }
+        if (last.packet(via)) choose()
         synchronized(daemonLock) {
             val out = daemon?.outputStream ?: return
             runCatching { out.write(b, off, len) }
         }
+    }
+
+    /** A call starts: its caller audio goes on Bluetooth until the phone's first packet names its way. */
+    fun callStarted() {
+        last.callStarted()
+        choose()
     }
 
     private var reportedTotals = emptyMap<String, Long>()
@@ -123,7 +126,7 @@ object AudioRouter {
 
     private fun choose() {
         chokedNow = choke.choked(SystemClock.elapsedRealtime())
-        val now = AudioPathCore.via(last, senders.containsKey(Via.BLUETOOTH), senders.containsKey(Via.INTERNET), chokedNow)
+        val now = AudioPathCore.via(last.via, senders.containsKey(Via.BLUETOOTH), senders.containsKey(Via.INTERNET), chokedNow)
         if (now == active) return
         active = now
         now ?: return

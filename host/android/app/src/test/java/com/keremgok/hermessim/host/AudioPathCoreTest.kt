@@ -98,6 +98,18 @@ class AudioPathCoreTest {
         )
     }
 
+    // A call's caller audio starts on Bluetooth: the way the last call's audio came is not kept (16 Dec 2026, the
+    // ringback went on a local network path the phone did not listen on yet).
+    @Test fun aNewCallStartsOnBluetoothWhateverTheLastCallUsed() {
+        val way = AudioPathCore.LatestWay()
+        assertTrue(way.packet(Via.INTERNET))
+        assertFalse(way.packet(Via.INTERNET))
+        assertEquals(Via.INTERNET, AudioPathCore.via(way.via, bluetooth = true, internet = true, choked = false))
+        way.callStarted()
+        assertEquals(Via.BLUETOOTH, AudioPathCore.via(way.via, bluetooth = true, internet = true, choked = false))
+        assertTrue(way.packet(Via.INTERNET))
+    }
+
     // The TURN server's denied-peer-ip list (api-server/deploy/turn.compose.yml) and multicast: one such address fails a
     // whole CreatePermission with 403, as every call's relay did on 16 to 18 December 2026.
     @Test fun onlyGlobalAddressesAreAskedOfTheRelay() {
