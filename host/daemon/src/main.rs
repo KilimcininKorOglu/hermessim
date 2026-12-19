@@ -277,7 +277,7 @@ mod daemon {
     fn box_command(cmd: &[u8], t: &mut Tokens, boxm: &mut BoxState) -> Option<Vec<u8>> {
         Some(match cmd {
             b"POWERKEY" => cmd_powerkey(t, boxm),
-            b"SCREEN_OFF" => ok_or(boxmode::screen(false) == 0, "ERR spawn failed"),
+            b"SCREEN_OFF" => ok_or(boxm.screen_off() == 0, "ERR spawn failed"),
             b"WAKE" => ok_or(boxmode::screen(true) == 0, "ERR spawn failed"),
             b"ROLE" => cmd_role(t),
             b"NETBLOCK" => cmd_netblock(t, boxm),
@@ -937,6 +937,7 @@ mod daemon {
         }
         crate::audio::init(uid_text(a.allowed));
         boxm.keys_open();
+        boxm.sleep_key_init();
         (mixer, boxm)
     }
 

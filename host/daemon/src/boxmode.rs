@@ -44,11 +44,17 @@ const LOG_PIDF: &str = "/data/adb/hermessim/logs/logcat.pid";
 
 const NB_MAX: usize = 16;
 
+const EV_SYN: u16 = 0x00;
 const EV_KEY: u16 = 0x01;
 const EV_ABS: u16 = 0x03;
+const SYN_REPORT: u16 = 0;
 const KEY_VOLUMEDOWN: u16 = 114;
 const KEY_VOLUMEUP: u16 = 115;
 const KEY_POWER: u16 = 116;
+const KEY_SLEEP: u16 = 142;
+const BUS_VIRTUAL: u16 = 0x06;
+// No key layout file has this name, so Android reads the key through Generic.kl (142 SLEEP)
+const SLEEP_KEY_NAME: &[u8] = b"hermessimd sleep key";
 
 /// The last 2047 bytes of the captured log (empty when it cannot be read).
 fn log_tail() -> Vec<u8> {
@@ -139,6 +145,89 @@ fn spawn(argv: &[&str]) -> bool {
             false
         }
     }
+}
+
+/// A virtual input device with one key, the sleep key: a press puts the display to sleep with no process to start.
+/// `input keyevent` started for about 350 ms before its key arrived (19 Dec 2026). Made once at start, because a key
+/// written before Android has opened the new device is lost.
+fn sleep_key_open() -> Result<RawFd, String> {
+    let path = std::ffi::CString::new("/dev/uinput").map_err(|e| e.to_string())?;
+    let fd = unsafe {
+        libc::open(
+            path.as_ptr(),
+            libc::O_WRONLY | libc::O_NONBLOCK | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(format!("/dev/uinput: {}", crate::platform::errstr()));
+    }
+    if let Err(e) = sleep_key_create(fd) {
+        unsafe { libc::close(fd) };
+        return Err(e);
+    }
+    Ok(fd)
+}
+
+fn uinput_ioctl(fd: RawFd, request: libc::c_ulong, arg: c_int, what: &str) -> Result<(), String> {
+    if unsafe { libc::ioctl(fd, request as c_int, arg) } == 0 {
+        Ok(())
+    } else {
+        Err(format!("{}: {}", what, crate::platform::errstr()))
+    }
+}
+
+fn sleep_key_create(fd: RawFd) -> Result<(), String> {
+    uinput_ioctl(
+        fd,
+        crate::alsa::UI_SET_EVBIT,
+        EV_KEY as c_int,
+        "UI_SET_EVBIT",
+    )?;
+    uinput_ioctl(
+        fd,
+        crate::alsa::UI_SET_KEYBIT,
+        KEY_SLEEP as c_int,
+        "UI_SET_KEYBIT",
+    )?;
+    let mut dev: libc::uinput_user_dev = unsafe { std::mem::zeroed() };
+    for (d, s) in dev.name.iter_mut().zip(SLEEP_KEY_NAME) {
+        *d = *s as libc::c_char;
+    }
+    dev.id.bustype = BUS_VIRTUAL;
+    dev.id.version = 1;
+    let size = std::mem::size_of::<libc::uinput_user_dev>();
+    let n = unsafe {
+        libc::write(
+            fd,
+            &dev as *const libc::uinput_user_dev as *const c_void,
+            size,
+        )
+    };
+    if n != size as isize {
+        return Err(format!("device setup: {}", crate::platform::errstr()));
+    }
+    uinput_ioctl(fd, crate::alsa::UI_DEV_CREATE, 0, "UI_DEV_CREATE")
+}
+
+/// Presses and releases the sleep key: down, report, up, report.
+fn sleep_key_press(fd: RawFd) -> bool {
+    let ev = |type_: u16, code: u16, value: i32| InputEvent {
+        time: libc::timeval {
+            tv_sec: 0,
+            tv_usec: 0,
+        },
+        type_,
+        code,
+        value,
+    };
+    let events = [
+        ev(EV_KEY, KEY_SLEEP, 1),
+        ev(EV_SYN, SYN_REPORT, 0),
+        ev(EV_KEY, KEY_SLEEP, 0),
+        ev(EV_SYN, SYN_REPORT, 0),
+    ];
+    let size = std::mem::size_of_val(&events);
+    unsafe { libc::write(fd, events.as_ptr() as *const c_void, size) == size as isize }
 }
 
 pub fn screen(on: bool) -> i32 {
@@ -885,6 +974,7 @@ pub struct BoxState {
     cycle_pid: pid_t,
     log_started_sec: i64,
     log_last_sec: i64,
+    sleep_key: RawFd,
 }
 
 impl BoxState {
@@ -906,7 +996,36 @@ impl BoxState {
             cycle_pid: 0,
             log_started_sec: 0,
             log_last_sec: 0,
+            sleep_key: -1,
         }
+    }
+
+    /// Makes the sleep key ([sleep_key_open]); without it SCREEN_OFF starts `input keyevent`.
+    pub fn sleep_key_init(&mut self) {
+        match sleep_key_open() {
+            Ok(fd) => {
+                self.sleep_key = fd;
+                crate::logi!("sleep key ready: the screen goes off with no process to start");
+            }
+            Err(e) => crate::logw!(
+                "sleep key: {}; the screen goes off through the input command",
+                e
+            ),
+        }
+    }
+
+    /// SCREEN_OFF: a press of the sleep key, or `input keyevent KEYCODE_SLEEP` without one or when the press fails.
+    pub fn screen_off(&self) -> i32 {
+        if self.sleep_key >= 0 {
+            if sleep_key_press(self.sleep_key) {
+                return 0;
+            }
+            crate::logw!(
+                "sleep key: {}; using the input command",
+                crate::platform::errstr()
+            );
+        }
+        screen(false)
     }
 
     // -------------------------------------------------------------- battery care

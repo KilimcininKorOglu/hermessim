@@ -369,6 +369,10 @@ pub const fn eviocgbit(ev: u32, len: usize) -> c_ulong {
     ioc(IOC_READ, b'E' as u32, 0x20 + ev, len)
 }
 pub const EVIOCGRAB: c_ulong = ioc(IOC_WRITE, b'E' as u32, 0x90, size_of::<i32>());
+// linux/uinput.h: a virtual input device (boxmode.rs, the sleep key)
+pub const UI_DEV_CREATE: c_ulong = ioc(0, b'U' as u32, 1, 0);
+pub const UI_SET_EVBIT: c_ulong = ioc(IOC_WRITE, b'U' as u32, 100, size_of::<i32>());
+pub const UI_SET_KEYBIT: c_ulong = ioc(IOC_WRITE, b'U' as u32, 101, size_of::<i32>());
 
 pub fn ioctl_ptr<T>(fd: RawFd, request: c_ulong, value: &mut T) -> i32 {
     unsafe { libc::ioctl(fd, request as libc::c_int, value as *mut T) }
