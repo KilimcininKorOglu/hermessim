@@ -260,6 +260,36 @@ pub fn role(role: &str, pkg: &str) -> i32 {
     }
 }
 
+/// Box mode for the call-end wake guard, which runs in system_server (host/android/guard) and reads this property at
+/// each of Telecom's wake calls. POWERKEY 1|0 comes exactly when the app applies and restores box mode.
+const BOX_PROP: &std::ffi::CStr = c"sys.hermessim.box";
+/// 1 once the guard has wrapped Telecom's power manager; never set without Zygisk.
+const GUARD_PROP: &std::ffi::CStr = c"sys.hermessim.guard";
+
+pub fn mark_box_mode(on: bool) {
+    let value = if on { c"1" } else { c"0" };
+    if unsafe { libc::__system_property_set(BOX_PROP.as_ptr(), value.as_ptr()) } != 0 {
+        crate::logw!("box mode: could not set {}", BOX_PROP.to_string_lossy());
+    }
+    if on {
+        // The guard wraps Telecom some seconds after boot: "off" right after a boot is not yet a fault.
+        crate::logi!(
+            "box mode: call-end wake guard {}",
+            if guard_on() {
+                "on"
+            } else {
+                "off (Zygisk off, or Telecom not started yet)"
+            }
+        );
+    }
+}
+
+fn guard_on() -> bool {
+    let mut value = [0 as libc::c_char; libc::PROP_VALUE_MAX as usize];
+    let n = unsafe { libc::__system_property_get(GUARD_PROP.as_ptr(), value.as_mut_ptr()) };
+    n == 1 && value[0] == b'1' as libc::c_char
+}
+
 fn mkdir_mode(path: &str, mode: u32) {
     if let Ok(c) = std::ffi::CString::new(path) {
         unsafe {

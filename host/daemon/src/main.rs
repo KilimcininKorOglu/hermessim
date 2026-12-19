@@ -25,7 +25,8 @@
 //   LOSS <0..100>  -> OK | ERR   (the encoder's expected loss, from the phone's audio report)
 //   AUDIO?         -> OK call= session= asked= silence= cap= voiced= sent= played= peak= txdrop= noclient= recv= plc=
 //                     starved= live= capms= caperr=   (this call's totals: the call test, the app's end-of-call check)
-//   Box mode (boxmode.rs): SCREEN_OFF | WAKE | POWERKEY 1|0 | ROLE <role> <pkg> | CHARGE <target> |
+//   Box mode (boxmode.rs): SCREEN_OFF | WAKE | POWERKEY 1|0 (also sets sys.hermessim.box, which the call-end wake
+//                     guard in system_server reads) | ROLE <role> <pkg> | CHARGE <target> |
 //                     CHARGE? -> OK <node> target= resume= drain= cutting= held=0|1 stuck=0|1 | ERR
 //                     BATTERY <percent> -> OK   (the level Android shows; the lower of it and the kernel's decides)
 //                     NETBLOCK <uid> <0|1> (iptables chain hermessim_block)
@@ -416,6 +417,8 @@ mod daemon {
 
     fn cmd_powerkey(t: &mut Tokens, boxm: &mut BoxState) -> Vec<u8> {
         let on = t.next().map(|v| c_atoi(v) == 1).unwrap_or(false);
+        // Box mode itself, whether or not this phone can block its power key
+        boxmode::mark_box_mode(on);
         let n = boxm.power_block(on);
         if n < 0 {
             "ERR no escape gesture on this phone".into()
