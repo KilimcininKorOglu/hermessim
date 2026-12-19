@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "hermessim-host"
-include(":app", ":hidden-stubs")
+include(":app", ":hidden-stubs", ":guard")
