@@ -35,7 +35,8 @@ class LanLinkTest {
     private var port = 0
 
     @Before fun up() {
-        LanLink.log = {}
+        // The host's own lines go to the test report's stderr: a test that fails shows why the host closed the connection
+        LanLink.log = { System.err.println(it) }
         LanLink.find = { id -> if (id.contentEquals(LanFrames.keyId(phoneKey))) "phone" to phoneKey else null }
         port =
             LanLink.listen(
