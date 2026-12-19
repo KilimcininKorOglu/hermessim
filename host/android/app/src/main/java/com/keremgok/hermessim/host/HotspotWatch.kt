@@ -1,6 +1,7 @@
 // HermesSIM host. Copyright (C) 2026 SIM Relay authors. GPL-3.0-or-later.
 package com.keremgok.hermessim.host
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -10,6 +11,10 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructTimeval
+import android.telephony.AccessNetworkConstants
+import android.telephony.NetworkRegistrationInfo
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.util.Log
 import java.io.IOException
 import java.net.Inet4Address
@@ -33,74 +38,127 @@ object WatchSettings {
 }
 
 /**
- * The hotspot check's steps, free of Android (HotspotWatchCoreTest). After `misses` (Hotspot.watch) failed checks in a
- * row, or a device's report, the hotspot restarts; when the next check after that fails too, mobile data goes off
- * and on, and counting starts again. A report within [QUIET_MS] of a step is dropped: two devices on one stuck
- * hotspot restart it once. During a call a step waits ([Step.WAIT]) and runs at [afterCall].
+ * The hotspot check's steps, free of Android (HotspotWatchCoreTest). Each check is the host's own ping over mobile data
+ * plus whether the SIM carrying mobile data is registered for data ("in service").
+ *
+ * - Out of service, no step helps: nothing runs until the SIM is back ([Step.NO_SERVICE] once, for the log). The
+ *   16 and 17 Dec 2026 outages were all of this kind, and the hotspot restarts and data toggles then did nothing.
+ * - In service, after `misses` failed pings in a row mobile data goes off and on.
+ * - A device's report makes the host ping at once: when the host reaches the internet the hotspot itself is stuck and
+ *   restarts; when it does not, mobile data goes off and on.
+ * - A step within [QUIET_MS] of the last is dropped (two devices on one stuck hotspot step once), and so is a ping
+ *   that started before the last step. During a call the step waits ([Step.WAIT]); after it a fresh ping decides
+ *   again ([afterCall]).
+ * - After a failed ping the next check comes within [RETRY_MS] ([nextCheckMs]).
  */
 class HotspotWatchCore(
     private val now: () -> Long,
 ) {
-    enum class Step { NONE, RESTART_HOTSPOT, TOGGLE_DATA, WAIT }
+    enum class Step { NONE, RESTART_HOTSPOT, TOGGLE_DATA, WAIT, NO_SERVICE }
 
     var misses = 0
         private set
-
-    /** The last step restarted the hotspot: the next failure turns mobile data off and on. */
-    var restarted = false
-        private set
-    private var waiting = false
+    private var lastFailed = false
+    private var waiting: Step? = null
     private var lastStepAt: Long? = null
+    private var noService = false
 
-    /** The result of one check of the host's own. */
+    /** One check of the host's own, its ping started at [startedAt]. */
     fun checked(
         ok: Boolean,
+        inService: Boolean,
         limit: Int,
         inCall: Boolean,
+        startedAt: Long,
     ): Step {
-        if (ok) {
-            misses = 0
-            restarted = false
-            waiting = false
-            return Step.NONE
-        }
+        if (stale(startedAt)) return Step.NONE
+        lastFailed = !ok
+        if (ok) return answered()
+        if (!inService) return outOfService()
+        noService = false
         misses++
-        return if (restarted || waiting || misses >= limit) step(inCall) else Step.NONE
+        return if (misses >= limit) step(Step.TOGGLE_DATA, inCall) else Step.NONE
     }
 
-    /** A device on the hotspot failed its own checks. */
-    fun reported(inCall: Boolean): Step {
-        val last = lastStepAt
-        if (last != null && now() - last < QUIET_MS) return Step.NONE
-        return step(inCall)
+    /** A device on the hotspot failed its own checks; the host's own ping for it started at [startedAt]. */
+    fun reported(
+        hostOk: Boolean,
+        inService: Boolean,
+        inCall: Boolean,
+        startedAt: Long,
+    ): Step {
+        if (stale(startedAt)) return Step.NONE
+        lastFailed = !hostOk
+        if (hostOk) return step(Step.RESTART_HOTSPOT, inCall)
+        if (!inService) return outOfService()
+        return step(Step.TOGGLE_DATA, inCall)
     }
 
-    /** The calls are over: the step that waited for them, if any. */
-    fun afterCall(): Step = if (waiting) step(inCall = false) else Step.NONE
+    /** The calls are over: a fresh ping started at [startedAt] decides the step that waited for them, if any. */
+    fun afterCall(
+        ok: Boolean,
+        inService: Boolean,
+        startedAt: Long,
+    ): Step {
+        val wanted = waiting ?: return Step.NONE
+        if (stale(startedAt)) return Step.NONE
+        lastFailed = !ok
+        return when {
+            ok -> if (wanted == Step.RESTART_HOTSPOT) step(wanted, inCall = false) else answered()
+            !inService -> outOfService()
+            else -> step(Step.TOGGLE_DATA, inCall = false)
+        }
+    }
 
-    private fun step(inCall: Boolean): Step {
+    /** Milliseconds to the next check, with the setting's [everyS] between answered ones. */
+    fun nextCheckMs(everyS: Int): Long = if (lastFailed) minOf(RETRY_MS, everyS * 1000L) else everyS * 1000L
+
+    private fun stale(startedAt: Long): Boolean = lastStepAt?.let { startedAt < it } == true
+
+    private fun answered(): Step {
+        misses = 0
+        waiting = null
+        noService = false
+        return Step.NONE
+    }
+
+    private fun outOfService(): Step {
+        misses = 0
+        waiting = null
+        if (noService) return Step.NONE
+        noService = true
+        return Step.NO_SERVICE
+    }
+
+    private fun step(
+        kind: Step,
+        inCall: Boolean,
+    ): Step {
         if (inCall) {
-            waiting = true
+            waiting = kind
             return Step.WAIT
         }
-        waiting = false
+        val last = lastStepAt
+        if (last != null && now() - last < QUIET_MS) return Step.NONE
+        waiting = null
         misses = 0
         lastStepAt = now()
-        restarted = !restarted
-        return if (restarted) Step.RESTART_HOTSPOT else Step.TOGGLE_DATA
+        return kind
     }
 
     companion object {
         const val QUIET_MS = 120_000L
+        const val RETRY_MS = 60_000L
     }
 }
 
 /**
  * The hotspot check (Hotspot.watch): while the hotspot is on and a device uses it, the host pings the set address over
- * its mobile data every few minutes, and the devices on the hotspot report their own failed pings (HostAction
- * HOST_VERB_HOTSPOT_NO_INTERNET, from the phone). A stuck hotspot keeps its devices connected without
- * internet until it is switched off and on (seen by Kerem, 12 Nov 2026). Never in a call: a Wi-Fi change mid-call can
- * cut the call's Bluetooth audio (Hotspot.decideUnused). Main thread, except the ping.
+ * its mobile data every few minutes (every minute after a failure), and the devices on the hotspot report their own
+ * failed pings (HostAction HOST_VERB_HOTSPOT_NO_INTERNET, from the phone). [HotspotWatchCore] picks the step: none while
+ * the data SIM has no service, mobile data off and on while it has service but no internet, a hotspot restart when
+ * the host reaches the internet but a device does not. Never in a call: a Wi-Fi change mid-call can cut the call's
+ * Bluetooth audio (Hotspot.decideUnused). Main thread, except the ping.
  */
 object HotspotWatch {
     private const val TAG = "HermesSimHost"
@@ -145,18 +203,21 @@ object HotspotWatch {
     fun hotspotChanged(on: Boolean) {
         if (!::app.isInitialized) return
         if (on && setting.on) {
-            WakeAlarm.set(app, CHECK_ALARM, setting.everyS * 1000L, ::check)
+            WakeAlarm.set(app, CHECK_ALARM, core.nextCheckMs(setting.everyS), ::check)
         } else {
             WakeAlarm.cancel(app, CHECK_ALARM)
         }
     }
 
-    /** A device on the hotspot failed its checks ([from] names it for the log). Any thread. */
+    /** A device on the hotspot failed its checks ([from] names it for the log); the host pings at once. Any thread. */
     fun reported(from: String) =
         Bg.onMain {
             if (!::app.isInitialized || !setting.on) return@onMain
-            Log.i(TAG, "hotspot check: $from reaches no internet through the hotspot")
-            run(core.reported(CallRegistry.anyCall()), "$from reported no internet")
+            Log.i(TAG, "hotspot check: $from reaches no internet through the hotspot, the host checks its own")
+            probe { ok, inService, startedAt ->
+                val why = "$from reported no internet, the host's own check ${if (ok) "passed" else "failed"}"
+                run(core.reported(ok, inService, CallRegistry.anyCall(), startedAt), why)
+            }
         }
 
     private fun check() {
@@ -164,16 +225,48 @@ object HotspotWatch {
         if (HotspotPause.paused) return hotspotChanged(true)
         Hotspot.freshClientCount { devices ->
             if (devices == null || devices == 0) return@freshClientCount hotspotChanged(true)
-            val s = setting
-            exec.execute {
-                val ok = Ping.reaches(cellular(), s.address)
-                Bg.onMain {
-                    if (!ok) Log.w(TAG, "hotspot check: ${s.address} did not answer over mobile data (miss ${core.misses + 1})")
-                    run(core.checked(ok, s.misses, CallRegistry.anyCall()), "${s.address} did not answer")
-                    hotspotChanged(Hotspot.isOn(app))
-                }
+            probe { ok, inService, startedAt ->
+                if (!ok && inService) Log.w(TAG, "hotspot check: ${setting.address} did not answer over mobile data (miss ${core.misses + 1})")
+                run(core.checked(ok, inService, setting.misses, CallRegistry.anyCall(), startedAt), "${setting.address} did not answer")
+                hotspotChanged(Hotspot.isOn(app))
             }
         }
+    }
+
+    /** The host's own ping over mobile data and whether the data SIM is registered; [done] runs on main. */
+    private fun probe(done: (ok: Boolean, inService: Boolean, startedAt: Long) -> Unit) {
+        val startedAt = SystemClock.elapsedRealtime()
+        val address = setting.address
+        exec.execute {
+            val ok = Ping.reaches(cellular(), address)
+            val inService = ok || dataInService()
+            Bg.onMain { done(ok, inService, startedAt) }
+        }
+    }
+
+    /**
+     * Whether the default data SIM is registered for packet data. Voice and data registration differ (a SIM in service
+     * for calls was out of service for data on the host, 19 Dec 2026), and only data matters to the hotspot. A state
+     * that cannot be read counts as in service, so the check keeps its steps.
+     */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION") // isRegistered: its replacement isNetworkRegistered is API 34
+    private fun dataInService(): Boolean {
+        val tm = app.getSystemService(TelephonyManager::class.java)
+        val sub = SubscriptionManager.getDefaultDataSubscriptionId()
+        val state =
+            runCatching { (if (sub != SubscriptionManager.INVALID_SUBSCRIPTION_ID) tm.createForSubscriptionId(sub) else tm).serviceState }
+                .onFailure { Log.w(TAG, "hotspot check: data registration unreadable: $it") }
+                .getOrNull()
+        val data =
+            state?.networkRegistrationInfoList.orEmpty().filter {
+                it.transportType == AccessNetworkConstants.TRANSPORT_TYPE_WWAN && it.domain and NetworkRegistrationInfo.DOMAIN_PS != 0
+            }
+        if (data.isEmpty()) {
+            Log.w(TAG, "hotspot check: no data registration known (sub $sub), counted as in service")
+            return true
+        }
+        return data.any { it.isRegistered }
     }
 
     private fun run(
@@ -193,6 +286,10 @@ object HotspotWatch {
                 waitForCall()
             }
 
+            HotspotWatchCore.Step.NO_SERVICE -> {
+                Log.w(TAG, "hotspot check: the SIM carrying mobile data has no data service, no step until it is back ($why)")
+            }
+
             HotspotWatchCore.Step.NONE -> {}
         }
     }
@@ -205,17 +302,21 @@ object HotspotWatch {
     }
 
     private fun toggleData(why: String) {
-        Log.i(TAG, "hotspot check: the hotspot restart did not help, mobile data off and on ($why)")
+        Log.i(TAG, "hotspot check: mobile data off and on ($why)")
         Diag.event("hotspot_watch", org.json.JSONObject().put("step", "mobile_data"), withLog = false)
         if (!MobileData.set(app, false)) return
         WakeAlarm.set(app, DATA_ALARM, DATA_OFF_MS) { MobileData.set(app, true) }
     }
 
-    /** A call is up: look again every 20 s, and take the step once no call is left. */
+    /** A call is up: look again every 20 s; once no call is left, a fresh check decides the step. */
     private fun waitForCall() {
         if (!WakeAlarm.pending(CALL_ALARM)) Log.i(TAG, "hotspot check: the step waits for the end of the call")
         WakeAlarm.set(app, CALL_ALARM, CALL_RECHECK_MS) {
-            if (CallRegistry.anyCall()) waitForCall() else run(core.afterCall(), "after the call")
+            if (CallRegistry.anyCall()) {
+                waitForCall()
+            } else {
+                probe { ok, inService, startedAt -> run(core.afterCall(ok, inService, startedAt), "after the call") }
+            }
         }
     }
 

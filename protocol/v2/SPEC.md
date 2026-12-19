@@ -101,9 +101,12 @@ The phone dials with `Dial.test`, asks `CallTestCheck` during the call and gets 
 
 `Hotspot.watch` holds the check's settings; a host offers it with `HotspotLimits.watch`. `SetHotspotSetup.watch` replaces them whole; a value out of range (`every_s` 60..3600, `misses` 1..10, `address` an IPv4 address or a host name of 1..253 characters) is answered `CODE_BAD_VALUE` with field 11. The defaults are on, 300 s, `1.1.1.1`, 3.
 
-- The host pings over its mobile data while its hotspot is on and has a device on it.
+- The host pings over its mobile data while its hotspot is on and has a device on it, every `every_s`, and 60 s after a failed ping (or `every_s` when shorter).
 - A peer on the host's hotspot (its Wi-Fi gateway is `Hotspot.gateway`) pings through the hotspot's Wi-Fi only, never over another network. After `misses` failures in a row it sends `HostAction{HOST_VERB_HOTSPOT_NO_INTERNET}` and counts again from zero; it sends the next one no sooner than `misses × every_s` later.
-- After `misses` failures in a row of its own, or a peer's report, the host restarts its hotspot. When the next check after that fails too, it turns mobile data off and on and counts again from zero. A report within 2 minutes of a step is dropped. While a call is up the step waits for its end.
+- While the SIM that carries the host's mobile data is not registered for data, the host takes no step: neither a hotspot restart nor a mobile data toggle brings service back.
+- With service, after `misses` failures in a row of its own the host turns mobile data off and on and counts again from zero.
+- On a peer's report the host pings at once. When its own ping answers, the hotspot is stuck and the host restarts it; when it does not, the host turns mobile data off and on.
+- A step within 2 minutes of the last is dropped, and so is the result of a ping that started before the last step. While a call is up the step waits for its end; then a fresh ping decides it again.
 
 ### Call audio
 
