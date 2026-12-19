@@ -40,6 +40,8 @@ At the end of every call, Telecom turns the screen on, even in box mode (MediaTe
 
 The host log shows each step: `box mode: call-end wake guard loaded|on|off`, `box mode: Telecom wakeUp dropped|passed`, and the daemon's `box mode: call-end wake guard on|off` when box mode is applied.
 
+Each time the display turns on in box mode, the host log names what turned it on: `box mode: what turned the display on: guard on|off; wake …; apps …; screen locks …`. The three sources cover the 3 s before the display turned on: the power manager's `Waking up from` lines (`logcat -b system`), the apps that turned the screen on (`dumpsys appops --op TURN_ON_SCREEN`) and the screen wake locks (`dumpsys power`). A source that could not be read shows `unreadable`. A source whose lines this code does not know shows them raw after `unparsed:`. When diagnostics are on, a display-on within 10 s of a call's end also goes to the server as the `call_end_wake` report, once per cause on each firmware.
+
 Zygisk must be on:
 - **Magisk:** Settings → Zygisk on, then restart the phone.
 - **KernelSU or APatch:** install a Zygisk implementation (for example Zygisk Next), then restart the phone.
