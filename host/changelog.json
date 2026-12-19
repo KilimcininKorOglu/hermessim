@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.1",
+    "code": 103,
+    "en": "Box mode: when a call ends, Android turns the host's screen on. Box mode now puts it back to sleep sooner. The host hears the screen turn on at once, the daemon turns it off with its own sleep key, and the call's end check no longer delays the screen command.",
+    "tr": "Kutu modu: Bir arama bitince Android ana cihazın ekranını açar. Kutu modu artık ekranı daha çabuk kapatır. Ana cihaz ekranın açıldığını hemen fark eder. Daemon ekranı kendi uyku tuşuyla kapatır. Aramanın bitiş kontrolü de ekran komutunu artık geciktirmez."
+  },
+  {
     "version": "1.6.0",
     "code": 102,
     "en": "Box mode log: when the host's screen turns on in box mode, the host log now names the screen wake locks Android took just before (for example the one taken when charging stops) and records how long the screen stayed on before box mode put it back to sleep. When a call ended just before, the log also gives the milliseconds from the call's end. The log does not hold numbers or names.",
