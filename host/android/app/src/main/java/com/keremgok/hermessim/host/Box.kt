@@ -262,8 +262,7 @@ object Box {
 
     /**
      * The display turned on ([source] heard it): box mode puts it back to sleep, and logs how soon after a call's end it
-     * turned on (when a call just ended), then the screen wake locks the power manager took just before, which name what
-     * woke it (a charging change, for one).
+     * turned on (when a call just ended), then what turned it on.
      */
     private fun displayOn(source: String) {
         if (!on || suspended || Retire.running) return
@@ -273,7 +272,7 @@ object Box {
         val after = if (sinceEnd == null) "" else " $sinceEnd ms after a call ended"
         Log.i(TAG, "box mode: display turned on$after ($source), putting it back to sleep")
         Daemon.screenOff()
-        logWakeLocks()
+        logWaker(sinceEnd)
     }
 
     private fun displayOff() {
@@ -281,20 +280,49 @@ object Box {
         Log.i(TAG, "box mode: display off again after $ms ms")
     }
 
-    private fun logWakeLocks() {
-        val since =
-            java.text
-                .SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
-                .format(java.util.Date(System.currentTimeMillis() - ScreenWakeCore.LOCK_WINDOW_MS))
+    /**
+     * What turned the display on, from the last [ScreenWakeCore.WINDOW_MS]: the power manager's wake lines, the apps
+     * that turned the screen on and the screen wake locks. Each display-on goes to the host log. One that came
+     * [sinceEnd] ms after a call's end also goes to the server, once per cause on this firmware: which part of which
+     * phone turns the screen on when a call ends is then known for phones no one here has.
+     */
+    private fun logWaker(sinceEnd: Long?) {
+        val from = System.currentTimeMillis() - ScreenWakeCore.WINDOW_MS
+        val logSince = stamp("MM-dd HH:mm:ss.SSS", from)
+        val opsSince = stamp("yyyy-MM-dd HH:mm:ss.SSS", from)
         Thread {
-            val r = Root.sh("dumpsys power | sed -n '/Wake Lock Log/,/^$/p'", 10_000)
-            if (!r.ok) {
-                Log.w(TAG, "box mode: wake lock log unreadable: ${r.last}")
-                return@Thread
-            }
-            val locks = ScreenWakeCore.wakeLocks(r.out, since).ifEmpty { listOf("none") }
-            Log.i(TAG, "box mode: screen wake locks before it: ${locks.joinToString("; ")}")
+            val w =
+                ScreenWakeCore.Waker(
+                    wakeUps = readRoot("logcat -d -b system -s PowerManagerService:I -T '$logSince'") { ScreenWakeCore.wakeUps(it, logSince) },
+                    apps = readRoot("dumpsys appops --op TURN_ON_SCREEN") { ScreenWakeCore.screenOnApps(it, opsSince) },
+                    locks = readRoot("dumpsys power | sed -n '/Wake Lock Log/,/^\$/p'") { ScreenWakeCore.Reading(ScreenWakeCore.wakeLocks(it, logSince)) },
+                    guard = Compat.prop("sys.hermessim.guard") == "1",
+                )
+            Log.i(TAG, "box mode: what turned the display on: ${w.line()}")
+            if (sinceEnd == null) return@Thread
+            val detail =
+                JSONObject()
+                    .put("what", Scrub.text(w.cause()))
+                    .put("ms_after_call_end", sinceEnd)
+                    .put("sources", Scrub.text(w.line()))
+            Diag.event("call_end_wake", detail, withLog = false, onceFor = android.os.Build.FINGERPRINT)
         }.apply { isDaemon = true }.start()
+    }
+
+    private fun stamp(
+        pattern: String,
+        ms: Long,
+    ): String = java.text.SimpleDateFormat(pattern, java.util.Locale.US).format(java.util.Date(ms))
+
+    /** [cmd]'s output through [parse], or null (logged) when the root shell could not run it. */
+    private fun readRoot(
+        cmd: String,
+        parse: (String) -> ScreenWakeCore.Reading,
+    ): ScreenWakeCore.Reading? {
+        val r = Root.sh(cmd, 10_000)
+        if (r.ok) return parse(r.out)
+        Log.w(TAG, "box mode: ${cmd.substringBefore(' ')} unreadable: ${r.last}")
+        return null
     }
 
     // ------------------------------------------------------------------ apply / restore
