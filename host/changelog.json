@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.3",
+    "code": 105,
+    "en": "Box mode: each time the host's screen turns on in box mode, the host log now names what turned it on: the power manager's wake reason, the apps that turned the screen on and the screen wake locks. When diagnostics are on and the screen turns on within 10 seconds of a call's end, the host sends this report to the HermesSIM server once for each cause. The report holds no personal data. This shows what turns the screen on at the end of a call on other phone models too.",
+    "tr": "Kutu modu: Kutu modunda ana cihazın ekranı her açıldığında, ana cihazın logu artık ekranı neyin açtığını yazar: güç yöneticisinin uyandırma nedeni, ekranı açan uygulamalar ve ekranın wake lock'ları. Tanılama açıkken ekran bir aramanın bitişinden sonraki 10 saniye içinde açılırsa, ana cihaz bu raporu her neden için bir kez HermesSIM sunucusuna gönderir. Rapor kişisel veri içermez. Böylece arama sonunda ekranı neyin açtığı başka telefon modellerinde de görülür."
+  },
+  {
     "version": "1.6.2",
     "code": 104,
     "en": "Box mode: the host's screen no longer turns on at the end of a call. A new part of the module stops the request to turn the screen on that Android's phone service sends when a call ends. It does this only while box mode is on. This needs Zygisk: in Magisk, turn on Settings → Zygisk; on KernelSU or APatch, install Zygisk Next. Then restart the host once more after this update. Without Zygisk the host works as before.",
