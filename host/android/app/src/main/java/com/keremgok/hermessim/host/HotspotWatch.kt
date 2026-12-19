@@ -233,13 +233,16 @@ object HotspotWatch {
         }
     }
 
-    /** The host's own ping over mobile data and whether the data SIM is registered; [done] runs on main. */
+    /**
+     * The host's own ping over mobile data and whether the data SIM can carry data; [done] runs on main. Mobile data the
+     * user switched off (a LAN-only hotspot) counts as no service: a data toggle would switch it back on.
+     */
     private fun probe(done: (ok: Boolean, inService: Boolean, startedAt: Long) -> Unit) {
         val startedAt = SystemClock.elapsedRealtime()
         val address = setting.address
         exec.execute {
             val ok = Ping.reaches(cellular(), address)
-            val inService = ok || dataInService()
+            val inService = ok || (MobileData.isOn(app) && dataInService())
             Bg.onMain { done(ok, inService, startedAt) }
         }
     }
@@ -287,7 +290,7 @@ object HotspotWatch {
             }
 
             HotspotWatchCore.Step.NO_SERVICE -> {
-                Log.w(TAG, "hotspot check: the SIM carrying mobile data has no data service, no step until it is back ($why)")
+                Log.w(TAG, "hotspot check: mobile data is off or its SIM has no data service, no step until it is back ($why)")
             }
 
             HotspotWatchCore.Step.NONE -> {}
