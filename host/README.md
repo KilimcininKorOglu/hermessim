@@ -4,15 +4,17 @@ Runs on the rooted spare phone that holds the SIM (package `com.keremgok.hermess
 Users install one APK (`host/release.sh` builds it): before root it is a compatibility check, after root it installs
 its own Magisk module. The steps below are the developer loop over adb.
 
-| Part | What it does |
-| --- | --- |
-| `daemon/` — `hermessimd` (Rust, NDK; see `daemon/README.md`) | Only root process. Owns in-call mixer state: `CALL_START <session>` applies the profile's capture route, the session's in-call music mixer and both device mutes; `CALL_END` restores. Re-applies a control when the vendor HAL rewrites it (ALSA control events). Clears device mutes at start, exit and on client loss. Socket `@hermessimd` (root + app uid only). |
-| `android/` — host app (Kotlin, priv-app) | Non-UI `InCallService` (CONTROL_INCALL_EXPERIENCE) maps the active call's SIM slot to the voice session and drives the daemon; `HostService` keeps the daemon connection and sends the device profile (`profiles/`); BLE GATT + L2CAP link to the phone (`BleLink`, `AudioBridge`, `Relay`); call audio paths: `AudioRouter` holds the daemon's audio socket and sends on the path the phone's latest packet came on, `InternetPath` (STUN, `Turn`, probes, sealed datagrams) is the internet path, with `PathStandby` (its standby on mobile data, rules in `StandbyCore` and `FailOver`), `wire/AudioPacket.kt` and `wire/Stun.kt` are their pure codecs; box mode, battery care, SIMs, guided call test (`VoiceGate`). |
-| `magisk/` — module | Installs the app as a privileged system app + privapp whitelist, sepolicy rule, starts the daemon with the app's uid, silence policy at boot (DND total silence, no haptics/system sounds, Samsung call end/connect/waiting tones off, zero ring/notification/system volume), runtime permissions, Doze exemption. |
+| Part                                                         | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+|--------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `daemon/` — `hermessimd` (Rust, NDK; see `daemon/README.md`) | Only root process. Owns in-call mixer state: `CALL_START <session>` applies the profile's capture route, the session's in-call music mixer and both device mutes; `CALL_END` restores. Re-applies a control when the vendor HAL rewrites it (ALSA control events). Clears device mutes at start, exit and on client loss. Socket `@hermessimd` (root + app uid only).                                                                                                                                                                                                                                                                                                                                                     |
+| `android/` — host app (Kotlin, priv-app)                     | Non-UI `InCallService` (CONTROL_INCALL_EXPERIENCE) maps the active call's SIM slot to the voice session and drives the daemon; `HostService` keeps the daemon connection and sends the device profile (`profiles/`); BLE GATT + L2CAP link to the phone (`BleLink`, `AudioBridge`, `Relay`); call audio paths: `AudioRouter` holds the daemon's audio socket and sends on the path the phone's latest packet came on, `InternetPath` (STUN, `Turn`, probes, sealed datagrams) is the internet path, with `PathStandby` (its standby on mobile data, rules in `StandbyCore` and `FailOver`), `wire/AudioPacket.kt` and `wire/Stun.kt` are their pure codecs; box mode, battery care, SIMs, guided call test (`VoiceGate`). |
+| `magisk/` — module                                           | Installs the app as a privileged system app + privapp whitelist, sepolicy rule, starts the daemon with the app's uid, silence policy at boot (DND total silence, no haptics/system sounds, Samsung call end/connect/waiting tones off, zero ring/notification/system volume), runtime permissions, Doze exemption.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `zygisk/` — call-end wake guard                              | Zygisk library (`jni/guard.cpp`, one per ABI under the module's `zygisk/`) that loads `hermessim-guard.dex` (Java, `android/guard`) into system_server. While box mode is on, it drops the wake call Telecom makes at the end of a call. See "Call-end wake guard" below.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Build and install (phone on USB, rooted with Magisk):
 ```
 host/daemon/build.sh
+host/zygisk/build.sh
 (cd host/android && ./gradlew assembleDebug)
 host/magisk/build.sh            # refuses if the APK asks for a non-whitelisted privileged permission
 adb push host/magisk/out/hermessim-host-<ver>.zip /data/local/tmp/
@@ -25,6 +27,26 @@ Daemon commands (debug client `--client "A|SLEEP n|B"`): `HELLO`, `STATUS`, `SET
 `CHARGE <target>` / `CHARGE?` (battery care; 100 = off), `NETCYCLE <seconds>` (airplane mode on for 3-30 s, then
 off, from a detached script: a client's "Reconnect the network").
 Host service debug actions (root only, the service is not exported): `PAIR`, `STATUS`, `INJECT_SMS --es from --es body`.
+
+## Call-end wake guard
+
+At the end of every call, Telecom turns the screen on, even in box mode (MediaTek Telecom: `TelecomWakeLock.wakeUpScreen`, which calls `PowerManager.wakeUp` inside system_server). Root alone cannot stop this: the daemon can only turn the screen off again after it is on. The module's Zygisk library stops the wake call before it happens:
+
+1. Zygisk loads `zygisk/<abi>.so` into zygote. In every app process, the library unloads itself at once.
+2. In system_server, the library loads `hermessim-guard.dex` and starts `WakeGuard` (`android/guard`).
+3. `WakeGuard` finds Telecom's application. Then it puts `WakeFilter` between that application's `PowerManager` and the power service.
+4. `WakeFilter` drops `wakeUp` while `sys.hermessim.box` is `1`. Every other call goes through unchanged. A wake call also goes through when box mode is off or the property cannot be read.
+5. The daemon sets `sys.hermessim.box` when the app applies or restores box mode (`POWERKEY`). The guard sets `sys.hermessim.guard=1` once the change is in place.
+
+The host log shows each step: `box mode: call-end wake guard loaded|on|off`, `box mode: Telecom wakeUp dropped|passed`, and the daemon's `box mode: call-end wake guard on|off` when box mode is applied.
+
+Zygisk must be on:
+- **Magisk:** Settings → Zygisk on, then restart the phone.
+- **KernelSU or APatch:** install a Zygisk implementation (for example Zygisk Next), then restart the phone.
+
+Without Zygisk the host works as before, and the screen still turns on briefly at the end of a call (box mode turns it off again).
+
+If the phone stops at the boot logo after this change, hold Volume Down while it boots. Magisk then starts in safe mode with all modules off. Remove the module there, or turn Zygisk off.
 
 ## Battery care
 
