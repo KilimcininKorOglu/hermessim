@@ -46,8 +46,8 @@
  },
  {
   "name": "dial on the default line",
-  "text": "request { id: 4 age_ms: 120 dial { number: \"+905551112233\" client_ref: \"ref-ref-ref-ref-\" } }",
-  "bytes": "2227080410785a210a0d2b3930353535313131323233331a107265662d7265662d7265662d7265662d"
+  "text": "request { id: 4 age_ms: 120 dial { number: \"+919051112233\" client_ref: \"ref-ref-ref-ref-\" } }",
+  "bytes": "2227080410785a210a0d2b3931393035313131323233331a107265662d7265662d7265662d7265662d"
  },
  {
   "name": "dial on line 0",
@@ -61,8 +61,8 @@
  },
  {
   "name": "a call test dial",
-  "text": "request { id: 10 dial { number: \"+905551112233\" client_ref: \"ref-ref-ref-ref-\" test: true } }",
-  "bytes": "2227080a5a230a0d2b3930353535313131323233331a107265662d7265662d7265662d7265662d2001"
+  "text": "request { id: 10 dial { number: \"+919051112233\" client_ref: \"ref-ref-ref-ref-\" test: true } }",
+  "bytes": "2227080a5a230a0d2b3931393035313131323233331a107265662d7265662d7265662d7265662d2001"
  },
  {
   "name": "the call test did not pass: echo",
@@ -96,13 +96,13 @@
  },
  {
   "name": "the far end rings",
-  "text": "event { seq: 5 call { call: 90 phase: CALL_PHASE_DIALING number: \"05551112233\" number_e164: \"+905551112233\" line: 1 phase_since_ms: 1794466002000 client_ref: \"ref-ref-ref-ref-\" far_end_rings: true far_end_known: true } }",
-  "bytes": "3a430805123f085a1002220b3035353531313132323333280130d0e888f49c3442107265662d7265662d7265662d7265662d4a0d2b39303535353131313232333350015801"
+  "text": "event { seq: 5 call { call: 90 phase: CALL_PHASE_DIALING number: \"09051112233\" number_e164: \"+919051112233\" line: 1 phase_since_ms: 1794466002000 client_ref: \"ref-ref-ref-ref-\" far_end_rings: true far_end_known: true } }",
+  "bytes": "3a430805123f085a1002220b3039303531313132323333280130d0e888f49c3442107265662d7265662d7265662d7265662d4a0d2b39313930353131313232333350015801"
  },
  {
   "name": "the busy reply went out",
-  "text": "event { seq: 16 text_by_host { to: \"+905551112233\" body: \"Mesgulum\" line: 0 at_ms: 1794466003000 origin: TEXT_ORIGIN_BUSY_REPLY } }",
-  "bytes": "3a28081032240a0d2b39303535353131313232333312084d657367756c756d180020b8f088f49c342801"
+  "text": "event { seq: 16 text_by_host { to: \"+919051112233\" body: \"Mesgulum\" line: 0 at_ms: 1794466003000 origin: TEXT_ORIGIN_BUSY_REPLY } }",
+  "bytes": "3a28081032240a0d2b39313930353131313232333312084d657367756c756d180020b8f088f49c342801"
  },
  {
   "name": "the internet audio path closed",
@@ -136,8 +136,8 @@
  },
  {
   "name": "a text came in",
-  "text": "event { seq: 13 text_in { from: \"+905551112233\" body: \"Kodunuz 482913 ş€\" line: 1 at_ms: 1794466000000 } }",
-  "bytes": "3a32080d1a2e0a0d2b39303535353131313232333312144b6f64756e757a2034383239313320c59fe282ac18012080d988f49c34"
+  "text": "event { seq: 13 text_in { from: \"+919051112233\" body: \"Kodunuz 482913 ş€\" line: 1 at_ms: 1794466000000 } }",
+  "bytes": "3a32080d1a2e0a0d2b39313930353131313232333312144b6f64756e757a2034383239313320c59fe282ac18012080d988f49c34"
  },
  {
   "name": "a text was delivered",
@@ -146,8 +146,8 @@
  },
  {
   "name": "an incoming call rings",
-  "text": "event { seq: 4 call { call: 89 phase: CALL_PHASE_RINGING incoming: true number: \"+905551112233\" line: 0 phase_since_ms: 1794466001000 } }",
-  "bytes": "3a220804121e085910011801220d2b393035353531313132323333280030e8e088f49c34"
+  "text": "event { seq: 4 call { call: 89 phase: CALL_PHASE_RINGING incoming: true number: \"+919051112233\" line: 0 phase_since_ms: 1794466001000 } }",
+  "bytes": "3a220804121e085910011801220d2b393139303531313132323333280030e8e088f49c34"
  },
  {
   "name": "texts stored",

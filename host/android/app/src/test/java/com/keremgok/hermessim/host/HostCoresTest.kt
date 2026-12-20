@@ -77,7 +77,7 @@ class HostCoresTest {
             Event
                 .newBuilder()
                 .setSeq(5)
-                .setTextIn(TextIn.newBuilder().setFrom("+90555").setBody("merhaba"))
+                .setTextIn(TextIn.newBuilder().setFrom("+91905").setBody("merhaba"))
                 .build()
         assertEquals(short, Packet.parseFrom(PushCore.packet(short)).event)
         val long = short.toBuilder().setTextIn(short.textIn.toBuilder().setBody("ş".repeat(2_000))).build()

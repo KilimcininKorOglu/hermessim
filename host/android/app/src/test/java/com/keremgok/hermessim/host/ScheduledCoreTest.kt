@@ -20,7 +20,7 @@ class ScheduledCoreTest {
     private fun req(
         n: Int,
         at: Long,
-        to: String = "+905321112233",
+        to: String = "+919021112233",
         body: String = "hi",
         line: Int? = null,
     ): ScheduleText {

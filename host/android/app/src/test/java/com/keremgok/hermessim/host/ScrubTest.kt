@@ -10,13 +10,13 @@ class ScrubTest {
     private fun clean(s: String) = Scrub.text(s)
 
     @Test fun phoneNumbersGo() {
-        for (n in listOf("+905551234567", "05551234567", "+44 7700 900123", "0555 123 4567")) {
+        for (n in listOf("+919051234567", "09051234567", "+44 7700 900123", "0905 123 4567")) {
             assertFalse(n, clean("dial $n now").contains(n.filter { it.isDigit() }.takeLast(7)))
         }
     }
 
     @Test fun keyedFieldsGo() {
-        assertEquals("call RINGING number=<…> slot=0", clean("call RINGING number=+905551234567 slot=0"))
+        assertEquals("call RINGING number=<…> slot=0", clean("call RINGING number=+919051234567 slot=0"))
         assertEquals("ssid=<…>", clean("ssid=HomeNet"))
     }
 
