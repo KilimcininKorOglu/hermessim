@@ -142,7 +142,8 @@ follow `v2/SPEC.md`. No clock takes part. `State.remote` says whether the host r
 
 Used when the peer and the host are on the same Wi-Fi network (the host's own hotspot counts). It needs no server
 and works with internet mode off. A peer keeps its local network link open next to its Bluetooth link whenever it
-sees the host's instance, and sends its requests on the local network first, then Bluetooth, then the internet. The
+sees the host's instance, and sends its requests on the local network first, then Bluetooth, then the internet. A
+request the host answers only on Bluetooth (`v2/SPEC.md` "Requests") goes on Bluetooth while that link serves. The
 host answers a request on the link it came on, and sends events and state on Bluetooth while a Bluetooth link serves
 (a sleeping iPhone app wakes for Bluetooth, never for the local network), else on the local network, else on the
 internet. With the user's `use_when_away` switch on, the host stays on its saved Wi-Fi networks while the phone is
