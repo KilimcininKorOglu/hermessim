@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.4",
+    "code": 106,
+    "en": "Developer test commands: the test notification and the test text that a developer starts over adb now use a made-up phone number. Before, they used a number from a real mobile number range. Nothing else changes.",
+    "tr": "Geliştirici test komutları: Geliştiricinin adb ile başlattığı test bildirimi ve test SMS'i artık uydurma bir telefon numarası kullanır. Önceden gerçek bir mobil numara aralığındaki bir numarayı kullanıyordu. Başka bir şey değişmez."
+  },
+  {
     "version": "1.6.3",
     "code": 105,
     "en": "Box mode: each time the host's screen turns on in box mode, the host log now names what turned it on: the power manager's wake reason, the apps that turned the screen on and the screen wake locks. When diagnostics are on and the screen turns on within 10 seconds of a call's end, the host sends this report to the HermesSIM server once for each cause. The report holds no personal data. This shows what turns the screen on at the end of a call on other phone models too.",
