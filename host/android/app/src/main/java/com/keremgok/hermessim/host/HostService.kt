@@ -207,7 +207,7 @@ class HostService : Service() {
             // push a made-up call or text to the iPhone whatever the link. --es kind call|sms
             "PUSH_TEST" to { i -> Push.test(i.getStringExtra("kind") ?: "sms") },
             // relay a synthetic SMS through the normal path
-            "INJECT_SMS" to { i -> injectSms(i.getStringExtra("from") ?: "+905550000000", i.getStringExtra("body") ?: "Test") },
+            "INJECT_SMS" to { i -> injectSms(i.getStringExtra("from") ?: "+919050000000", i.getStringExtra("body") ?: "Test") },
             "SEND_SMS" to { i -> textTest(i) },
             "SHORT_CODES" to { i -> textTest(i) },
         )

@@ -200,8 +200,8 @@ object Push {
                         .setTextIn(
                             TextIn
                                 .newBuilder()
-                                .setFrom("+905550000000")
-                                .setFromE164("+905550000000")
+                                .setFrom("+919050000000")
+                                .setFromE164("+919050000000")
                                 .setBody("HermesSIM Host push test")
                                 .setAtMs(now),
                         ).build(),
@@ -221,8 +221,8 @@ object Push {
                                 .setCall(now)
                                 .setPhase(CallPhase.CALL_PHASE_RINGING)
                                 .setIncoming(true)
-                                .setNumber("+905550000000")
-                                .setNumberE164("+905550000000")
+                                .setNumber("+919050000000")
+                                .setNumberE164("+919050000000")
                                 .setPhaseSinceMs(now),
                         ).build(),
                 ),
