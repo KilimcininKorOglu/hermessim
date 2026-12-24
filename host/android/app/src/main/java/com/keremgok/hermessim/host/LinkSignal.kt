@@ -43,3 +43,47 @@ object LinkSignal {
         return "typical ${s[s.size / 2]} dBm, weakest ${s.first()} dBm, ${s.size} looks"
     }
 }
+
+/**
+ * The same reading for a link without a call, and the last one before a link ended.
+ *
+ * A link that dropped 20 times in one night left no line that said how strong it had been: the signal was read in
+ * calls only, and the host is not told why a link ended. [BleLink] looks once a minute while a phone is linked. The
+ * log gets the link's first look and every one that moved [LinkSignal.STEP] dB or more; a call's looks add no line
+ * here, the call has its own. The link's end says the last look and its age ([atEnd]).
+ */
+object IdleSignal {
+    private var last = 0 // 0: no look on this link yet
+    private var lastAt = 0L
+    private var said = 0
+
+    @Synchronized
+    fun begin() {
+        last = 0
+        said = 0
+    }
+
+    /** One look at [nowMs]. Returns the line to log, or null. */
+    @Synchronized
+    fun seen(
+        dbm: Int,
+        nowMs: Long,
+        inCall: Boolean,
+    ): String? {
+        if (dbm >= 0 || dbm < -120) return null // 0 and 127: a chip without an answer
+        last = dbm
+        lastAt = nowMs
+        val before = said
+        if (inCall || (before != 0 && kotlin.math.abs(dbm - before) < LinkSignal.STEP)) return null
+        said = dbm
+        return if (before == 0) "link signal, no call: $dbm dBm" else "link signal, no call: $dbm dBm (was $before)"
+    }
+
+    /** "last signal -88 dBm, 42 s before" for the link that ended at [nowMs], "" without a look; the next link starts anew. */
+    @Synchronized
+    fun atEnd(nowMs: Long): String {
+        val line = if (last == 0) "" else "last signal $last dBm, ${(nowMs - lastAt) / 1000} s before"
+        begin()
+        return line
+    }
+}

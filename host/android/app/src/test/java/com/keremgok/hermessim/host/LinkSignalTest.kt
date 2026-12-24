@@ -22,6 +22,35 @@ class LinkSignalTest {
         assertEquals("link signal: -70 dBm (was -88)", LinkSignal.seen(-70))
     }
 
+    // 23 Dec 2026: the link dropped 20 times in one night and no line said how strong it had been, because the signal
+    // was read during calls only. The log must show the signal of a link without a call, and the last one at its end.
+    @Test fun aLinkWithoutACallSaysItsSignalAndEachMove() {
+        IdleSignal.begin()
+        assertEquals("link signal, no call: -61 dBm", IdleSignal.seen(-61, nowMs = 1_000, inCall = false))
+        assertNull(IdleSignal.seen(-66, nowMs = 61_000, inCall = false))
+        assertEquals("link signal, no call: -90 dBm (was -61)", IdleSignal.seen(-90, nowMs = 121_000, inCall = false))
+    }
+
+    @Test fun theLinksEndSaysTheLastSignalAndItsAge() {
+        IdleSignal.begin()
+        IdleSignal.seen(-61, nowMs = 1_000, inCall = false)
+        IdleSignal.seen(-89, nowMs = 61_000, inCall = false)
+        assertEquals("last signal -89 dBm, 42 s before", IdleSignal.atEnd(nowMs = 103_000))
+        assertEquals("", IdleSignal.atEnd(nowMs = 104_000)) // the next link starts from nothing
+    }
+
+    @Test fun aCallsLooksCountForTheEndButAddNoLine() {
+        IdleSignal.begin()
+        assertNull(IdleSignal.seen(-85, nowMs = 5_000, inCall = true)) // the call has its own lines
+        assertEquals("last signal -85 dBm, 2 s before", IdleSignal.atEnd(nowMs = 7_000))
+    }
+
+    @Test fun aLinkWithoutALookSaysNothingAtItsEnd() {
+        IdleSignal.begin()
+        assertNull(IdleSignal.seen(127, nowMs = 1_000, inCall = false))
+        assertEquals("", IdleSignal.atEnd(nowMs = 2_000))
+    }
+
     @Test fun aChipWithoutAnAnswerIsNoLook() {
         LinkSignal.begin()
         assertNull(LinkSignal.seen(0))

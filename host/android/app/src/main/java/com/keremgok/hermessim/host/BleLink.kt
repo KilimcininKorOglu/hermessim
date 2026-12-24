@@ -324,24 +324,32 @@ class BleLink(
     /** Disconnects ignored because the stack still listed the link: looked at again when our client role goes. */
     private val ignoredDown: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** A call is up: the link's signal is read every 5 s ([LinkSignal]; the answer comes to the client role). */
+    /**
+     * A call is up: the link's signal is read every 5 s ([LinkSignal]), else once a minute ([IdleSignal]). The answer
+     * comes to the client role.
+     */
     @Volatile private var calling = false
 
     private val signalLook =
         object : Runnable {
             override fun run() {
-                if (!calling) return
+                if (clients.isEmpty()) return
                 for (g in clients.values) runCatching { g.readRemoteRssi() }
-                main.postDelayed(this, 5_000)
+                main.postDelayed(this, if (calling) 5_000 else 60_000)
             }
         }
+
+    /** The next signal look in [ms], and from there at the pace of the link's state. */
+    private fun lookAtSignalIn(ms: Long) {
+        main.removeCallbacks(signalLook)
+        main.postDelayed(signalLook, ms)
+    }
 
     fun setCallPriority(asked: Boolean) {
         val high = asked && !slowForced
         if (calling != asked) {
             calling = asked
-            main.removeCallbacks(signalLook)
-            if (asked) main.postDelayed(signalLook, 1_000)
+            lookAtSignalIn(1_000)
         }
         if (wantHigh == high) return
         if (!high) callIntervalMs = lastIntervalMs // the call's own rate: the idle one is asked back right below
@@ -426,6 +434,7 @@ class BleLink(
                     val p = priorityFor(d)
                     Log.i(TAG, "client role up; connection priority ${LinkPriority.name(p)} -> ${g.requestConnectionPriority(p)}")
                     askLongPackets(g)
+                    lookAtSignalIn(500) // a link at the edge of range ends within seconds: look before it does
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     clients.remove(d.address, g)
                     g.close()
@@ -468,7 +477,10 @@ class BleLink(
                 rssi: Int,
                 status: Int,
             ) {
-                if (status == BluetoothGatt.GATT_SUCCESS) LinkSignal.seen(rssi)?.let { Log.i(TAG, it) }
+                if (status != BluetoothGatt.GATT_SUCCESS) return
+                val inCall = calling
+                val idle = IdleSignal.seen(rssi, android.os.SystemClock.elapsedRealtime(), inCall)
+                (if (inCall) LinkSignal.seen(rssi) else idle)?.let { Log.i(TAG, it) }
             }
         }
 
@@ -562,6 +574,7 @@ class BleLink(
     private fun linkDown(d: BluetoothDevice) {
         up.remove(d.address)
         phoneDownAt = android.os.SystemClock.elapsedRealtime()
+        IdleSignal.atEnd(phoneDownAt).takeIf { it.isNotEmpty() }?.let { Log.i(TAG, "link down: $it") }
         resetStream(d.address)
         onLink(d, false)
         restartAdvertising()
