@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.5",
+    "code": 107,
+    "en": "Signal: a line without mobile service no longer shows signal bars on your phone. Before, the bars stayed full and the phone showed the host system's \"No service\" text as the carrier name. Emergency calls only counts as no service. A phone with an older HermesSIM app shows empty bars and no carrier name; a later app version shows \"No service\" in its own language.",
+    "tr": "Sinyal: Şebekesi olmayan bir hat artık telefonunuzda sinyal çubuğu göstermez. Önceden çubuklar dolu kalıyordu ve telefon, ana cihaz sisteminin \"No service\" yazısını operatör adı olarak gösteriyordu. Yalnızca acil arama yapılabilen durum da servis yok sayılır. Eski HermesSIM uygulaması olan telefon boş çubuk gösterir ve operatör adı yazmaz. Sonraki uygulama sürümü kendi dilinde \"Servis yok\" yazar."
+  },
+  {
     "version": "1.6.4",
     "code": 106,
     "en": "Developer test commands: the test notification and the test text that a developer starts over adb now use a made-up phone number. Before, they used a number from a real mobile number range. Nothing else changes.",
