@@ -1102,6 +1102,10 @@ impl Capture {
             )
         };
         if rc != 0 {
+            // call_end clears the flag, then stops the PCM to end this read: that is the call's end, no capture error
+            if !CALL_RUNNING.load(Ordering::Relaxed) {
+                return false;
+            }
             return self.read_failed(p);
         }
         self.consecutive_err = 0;
