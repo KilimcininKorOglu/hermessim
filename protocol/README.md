@@ -50,7 +50,7 @@ fails is dropped. Allocations are refreshed every 4 minutes and released with `R
 **Ready path.** When internet mode is on, the phone opens the path as the call's audio starts, over the control
 channel it has (usually Bluetooth). An unused path sends a probe every 5 s, which keeps NAT bindings and permissions
 alive. The phone sends its audio on the path it chooses: Bluetooth while it works, else the internet path. The host
-sends on the path the phone's latest packet came on (each call starts on Bluetooth until the phone's first packet), so a change needs no message, and neither side stops its audio
+sends on the path the phone's latest packet came on (each call starts on Bluetooth until the phone's first packet), so a change needs no message. A phone that only listens (ringing, early media) and chose the internet path sends silence on it, one packet per packet length, so that the host sends there; on Bluetooth it sends nothing. The phone's first tick comes from its clock, also when its audio engine starts again inside a call, so the host's playout takes no packet for an old one. Neither side stops its audio
 engine; the sender only changes where packets go and their length (10 or 20 ms). When the host's Bluetooth channel
 stops taking the caller's audio (5 frames dropped within a second), the host sends it on the internet path for 10 s,
 then tries Bluetooth again; the phone plays what comes on either path.
@@ -177,9 +177,9 @@ tries again after 5 s while it still sees the host's instance.
 **Audio.** On the local network the host and the phone each add `CANDIDATE_KIND_LAN` candidates (their addresses
 on the Wi-Fi network) to `OpenAudioPath` and `AudioPath`, and the probes try them first: LAN, then direct, then
 relay. A path over the local network link needs no TURN server; with internet mode off it holds only LAN
-candidates. A path whose best route is on the local network takes the phone's audio before Bluetooth, but only once
-the phone's microphone runs: a phone that only listens (ringing, early media) sends no packet, so the host would keep
-sending on Bluetooth while the phone waited on the path. A relay permission lists only the peer's global addresses;
+candidates. A path whose best route is on the local network takes the phone's audio before Bluetooth, also while the
+phone only listens (ringing, early media): the phone then sends silence on the path (see "Ready path"), so the host
+sends the ringback there. A relay permission lists only the peer's global addresses;
 the TURN server refuses a request that names a private, shared, loopback, link-local or unique-local one. The host answers with LAN candidates only when the phone brought some (an older phone knows no such
 kind), and never with more than 4 candidates in all.
 
