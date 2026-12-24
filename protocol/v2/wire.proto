@@ -479,6 +479,7 @@ message Line {
   repeated NetworkCeiling ceilings = 13;   // empty: this modem cannot set one
   string country = 14;            // ISO 3166-1 alpha-2 of the SIM, lowercase
   bytes card = 15;                // 8 bytes that stay the same for this SIM card in any slot
+  optional bool in_service = 16;  // false: no mobile service, or emergency calls only. Absent: the line is off, or an older host
 }
 
 // ---------------------------------------------------------------- hotspot

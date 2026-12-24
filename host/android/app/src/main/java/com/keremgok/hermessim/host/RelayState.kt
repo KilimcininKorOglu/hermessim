@@ -44,6 +44,7 @@ object StateCore {
                 .setCountry(s.country)
                 .setCard(card(s.card))
         if (s.asksForCode && s.attemptsLeft >= 0) b.triesLeft = s.attemptsLeft
+        if (s.enabled) b.inService = s.inService
         return b.build()
     }
 

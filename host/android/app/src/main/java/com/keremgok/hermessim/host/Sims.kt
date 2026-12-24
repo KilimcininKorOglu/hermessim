@@ -3,6 +3,9 @@ package com.keremgok.hermessim.host
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.telephony.AccessNetworkConstants
+import android.telephony.NetworkRegistrationInfo
+import android.telephony.ServiceState
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
@@ -23,6 +26,7 @@ data class SimLine(
     val card: String = "",
     val embedded: Boolean = false,
     val signal: Int = 0,
+    val inService: Boolean = true,
     val roaming: Boolean = false,
     val dataRoaming: Boolean = false,
     val volte: Boolean = false,
@@ -122,7 +126,7 @@ object Sims {
                 val l =
                     object : android.telephony.PhoneStateListener(ctx.mainExecutor) {
                         var noSignal: Boolean? = null
-                        var roaming: Boolean? = null
+                        var service: Pair<Boolean, Boolean>? = null
 
                         override fun onSignalStrengthsChanged(s: android.telephony.SignalStrength) {
                             val none = s.level == 0
@@ -132,9 +136,10 @@ object Sims {
                             }
                         }
 
-                        override fun onServiceStateChanged(s: android.telephony.ServiceState) {
-                            if (s.roaming != roaming) {
-                                roaming = s.roaming
+                        override fun onServiceStateChanged(s: ServiceState) {
+                            val now = s.roaming to LineServiceCore.inService(s.state, dataRegistered(s))
+                            if (now != service) {
+                                service = now
                                 changed()
                             }
                         }
@@ -155,7 +160,7 @@ object Sims {
             "SIMs: " +
                 status(ctx)
                     .joinToString("; ") {
-                        "slot ${it.slot} ${it.carrier}/${it.country} on=${it.enabled} signal=${it.signal} volte=${it.volte} " +
+                        "slot ${it.slot} ${it.carrier}/${it.country} on=${it.enabled} service=${it.inService} signal=${it.signal} volte=${it.volte} " +
                             "roaming=${it.roaming} dataRoaming=${it.dataRoaming} data=${it.defaultData} card=${it.card}"
                     }.ifEmpty { "none" },
         )
@@ -244,16 +249,29 @@ object Sims {
     ): SimLine {
         val tm = ctx.getSystemService(TelephonyManager::class.java).createForSubscriptionId(info.subscriptionId)
         val mode = NetworkModes.describe(tm)
-        return line.copy(
-            signal = runCatching { tm.signalStrength?.level ?: 0 }.getOrDefault(0),
-            roaming = runCatching { tm.isNetworkRoaming }.getOrDefault(false),
-            dataRoaming = runCatching { tm.isDataRoamingEnabled }.getOrDefault(false),
-            volte = volte(ctx, info.subscriptionId),
-            number = runCatching { number(ctx, info) }.getOrDefault(""),
-            ceiling = mode?.first ?: NetworkCeiling.NETWORK_CEILING_UNSPECIFIED,
-            ceilings = mode?.second.orEmpty(),
+        val state = runCatching { tm.serviceState }.onFailure { Log.w(TAG, "service state of SIM ${line.slot}: $it") }.getOrNull()
+        return LineServiceCore.shown(
+            line.copy(
+                inService = LineServiceCore.inService(state?.state, state?.let(::dataRegistered)),
+                signal = runCatching { tm.signalStrength?.level ?: 0 }.getOrDefault(0),
+                roaming = runCatching { tm.isNetworkRoaming }.getOrDefault(false),
+                dataRoaming = runCatching { tm.isDataRoamingEnabled }.getOrDefault(false),
+                volte = volte(ctx, info.subscriptionId),
+                number = runCatching { number(ctx, info) }.getOrDefault(""),
+                ceiling = mode?.first ?: NetworkCeiling.NETWORK_CEILING_UNSPECIFIED,
+                ceilings = mode?.second.orEmpty(),
+            ),
         )
     }
+
+    /** Registered for mobile data on the cellular network. */
+    @Suppress("DEPRECATION") // isRegistered: its replacement isNetworkRegistered is API 34
+    private fun dataRegistered(state: ServiceState): Boolean =
+        state.networkRegistrationInfoList.any {
+            it.transportType == AccessNetworkConstants.TRANSPORT_TYPE_WWAN &&
+                it.domain and NetworkRegistrationInfo.DOMAIN_PS != 0 &&
+                it.isRegistered
+        }
 
     // ------------------------------------------------------------------ SIM PIN
 
