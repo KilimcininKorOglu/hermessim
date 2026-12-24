@@ -241,8 +241,11 @@ object HotspotWatch {
         val startedAt = SystemClock.elapsedRealtime()
         val address = setting.address
         exec.execute {
-            val ok = Ping.reaches(cellular(), address)
+            val failure = Ping.failure(cellular(), address)
+            val ok = failure == null
             val inService = ok || (MobileData.isOn(app) && dataInService())
+            // Out of service the ping cannot work: why it failed is no warning then
+            if (!failure.isNullOrEmpty()) Log.println(if (inService) Log.WARN else Log.INFO, TAG, "hotspot check: $failure")
             Bg.onMain { done(ok, inService, startedAt) }
         }
     }
@@ -290,7 +293,7 @@ object HotspotWatch {
             }
 
             HotspotWatchCore.Step.NO_SERVICE -> {
-                Log.w(TAG, "hotspot check: mobile data is off or its SIM has no data service, no step until it is back ($why)")
+                Log.i(TAG, "hotspot check: mobile data is off or its SIM has no data service, no step until it is back ($why)")
             }
 
             HotspotWatchCore.Step.NONE -> {}
@@ -336,20 +339,22 @@ object HotspotWatch {
 
 /** ICMP echo over one network (an unprivileged ping socket, as the system ping uses). */
 private object Ping {
-    private const val TAG = "HermesSimHost"
     private const val TRIES = 3
     private const val WAIT_MS = 3_000L
     private const val ECHO_REPLY = 0
 
-    /** True when [address] answered one of three echoes sent over [net]; false without [net]. */
-    fun reaches(
+    /** [failure] for an address that was asked and did not answer: the caller counts and logs that itself. */
+    private const val NO_ANSWER = ""
+
+    /**
+     * Null when [address] answered one of three echoes sent over [net]; else why not, for the log ([NO_ANSWER] when it
+     * only did not answer).
+     */
+    fun failure(
         net: Network?,
         address: String,
-    ): Boolean {
-        if (net == null) {
-            Log.w(TAG, "hotspot check: no mobile data network")
-            return false
-        }
+    ): String? {
+        if (net == null) return "no mobile data network"
         return try {
             val target =
                 net.getAllByName(address).firstOrNull { it is Inet4Address }
@@ -358,16 +363,14 @@ private object Ping {
             try {
                 net.bindSocket(fd)
                 Os.setsockoptTimeval(fd, OsConstants.SOL_SOCKET, OsConstants.SO_RCVTIMEO, StructTimeval.fromMillis(WAIT_MS))
-                (1..TRIES).any { seq -> echo(fd, target, seq) }
+                if ((1..TRIES).any { seq -> echo(fd, target, seq) }) null else NO_ANSWER
             } finally {
                 Os.close(fd)
             }
         } catch (e: IOException) {
-            Log.w(TAG, "hotspot check: ping $address: $e")
-            false
+            "ping $address: $e"
         } catch (e: ErrnoException) {
-            Log.w(TAG, "hotspot check: ping $address: $e")
-            false
+            "ping $address: $e"
         }
     }
 
