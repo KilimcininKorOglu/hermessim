@@ -2,8 +2,12 @@
 package com.keremgok.hermessim.host
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import com.keremgok.hermessim.wire.CallPhase
@@ -74,10 +78,39 @@ object Push {
 
     @Volatile private var crypto: RemoteCrypto? = null
 
+    /** Main thread. */
+    private val aliveGate = AliveGate()
+
     fun start(ctx: Context) {
         app = ctx.applicationContext
         prefs().getString("key", null)?.let { crypto = RemoteCrypto(Base64.decode(it, Base64.NO_WRAP)) }
         scheduleAlive(AliveCore.FIRST_MS)
+        connectivity().registerDefaultNetworkCallback(
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(
+                    n: Network,
+                    caps: NetworkCapabilities,
+                ) {
+                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) main.post(::networkBack)
+                }
+            },
+        )
+    }
+
+    private fun connectivity() = app.getSystemService(ConnectivityManager::class.java)
+
+    /** Whether the host has a network that goes to the internet; not whether it works, which only a request tells. */
+    private fun hasInternet(): Boolean {
+        val cm = connectivity()
+        return cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }
+
+    /** A network that reaches the internet is there: an alive request that is owed goes out now. Main thread. */
+    private fun networkBack() {
+        val c = crypto ?: RemoteLink.crypto ?: return
+        if (!aliveGate.back(SystemClock.elapsedRealtime())) return
+        Log.i(TAG, "push: a network is back, the alive request that waited goes out")
+        sendAlive(c)
     }
 
     private const val ALIVE_ALARM = "push-alive"
@@ -92,7 +125,8 @@ object Push {
 
     /**
      * Hands the server a ready unreachable notice (protocol/README.md "Alive push"), sealed under its own counter. Sent
-     * whether or not a phone is on Bluetooth: the server can't see the Bluetooth link.
+     * whether or not a phone is on Bluetooth: the server can't see the Bluetooth link. A host without internet waits
+     * for a network ([AliveGate]).
      */
     private fun alive() {
         val c =
@@ -100,6 +134,14 @@ object Push {
                 Log.i(TAG, "push: alive not sent (no push key from the phone yet)")
                 return
             }
+        if (!aliveGate.due(hasInternet(), SystemClock.elapsedRealtime())) {
+            Log.i(TAG, "push: alive waits for a network (the host has no internet)")
+            return
+        }
+        sendAlive(c)
+    }
+
+    private fun sendAlive(c: RemoteCrypto) {
         aliveWake.acquire(30_000)
         exec.execute {
             val sealed = c.sealPush(nextCounter(c), System.currentTimeMillis(), AliveCore.packet(System.currentTimeMillis()))
@@ -110,6 +152,7 @@ object Push {
                     .put("collapse_id", c.collapseId(AliveCore.COLLAPSE_NAME))
             val (code, _) = Api.postStatus("/push/alive", body)
             Log.i(TAG, "push: alive -> HTTP $code")
+            if (code == -1) main.post { aliveGate.failed() } // no answer: owed until a network is back
             aliveWake.release()
         }
     }

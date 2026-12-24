@@ -28,3 +28,42 @@ object AliveCore {
             .build()
             .toByteArray()
 }
+
+/**
+ * Whether an alive request goes out now. Pure. A host without internet (its SIMs out of service and no Wi-Fi) does not
+ * try: the request can only fail, after it kept the phone awake. A request not tried, or one that got no answer, is
+ * owed: it goes out when a network that reaches the internet is back, at most once in [RETRY_MS]. The 15-minute alarm
+ * goes on either way.
+ */
+class AliveGate {
+    private var owed = false
+    private var triedAt: Long? = null
+
+    /** The alarm fired at [nowMs]: true to send, false (and owed) while the host has no internet. */
+    fun due(
+        online: Boolean,
+        nowMs: Long,
+    ): Boolean {
+        owed = !online
+        if (online) triedAt = nowMs
+        return online
+    }
+
+    /** The request got no answer from the server. */
+    fun failed() {
+        owed = true
+    }
+
+    /** A network that reaches the internet is there at [nowMs]: true, once, to send what is owed. */
+    fun back(nowMs: Long): Boolean {
+        if (!owed) return false
+        if (triedAt?.let { nowMs - it < RETRY_MS } == true) return false
+        owed = false
+        triedAt = nowMs
+        return true
+    }
+
+    companion object {
+        const val RETRY_MS = 60_000L
+    }
+}

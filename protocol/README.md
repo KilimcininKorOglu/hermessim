@@ -226,7 +226,8 @@ Bluetooth, it sends `POST /api/v1/push/alive {room_token, sealed: base64, collap
 is a ready `notice` push of `Notice{NOTICE_KIND_UNREACHABLE}` with its own counter, and `collapse_id` the collapse id of
 `notice-unreachable`. The server keeps only the latest per room (`404` without a push registration, `400` for a bad
 request). When 6 hours pass without a new one, it sends that push once, as any `notice`; the next alive request arms it
-again. The phone shows it as "Host unreachable", under the same id as its own unreachable notification, so the two
+again. A host with no network that goes to the internet does not try the request; one it did not try, or one that got
+no answer, goes out when a network that reaches the internet is back. The phone shows it as "Host unreachable", under the same id as its own unreachable notification, so the two
 replace each other; it still works this out itself too, for a host that never reaches the server.
 
 An Android app the user force-stopped gets no push until it is opened again (Android's rule); a swiped-away one does.
