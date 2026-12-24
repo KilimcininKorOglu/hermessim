@@ -111,6 +111,20 @@ class HotspotCoreTest {
         assertFalse(HotspotCore.startAgain("", tries = 1))
     }
 
+    // 24 Dec 2026: a restart's first start failed with error 5 and the one a second later took, yet the server got a
+    // "hotspot_failed" report. A report says the hotspot stayed off.
+    @Test fun `a refused start that is tried again is not reported, the last one is`() {
+        assertFalse(HotspotCore.reportFailedStart("error 5", restartTry = 1))
+        assertFalse(HotspotCore.reportFailedStart("error 5", restartTry = 2))
+        assertTrue(HotspotCore.reportFailedStart("error 5", restartTry = 3)) // no try is left
+        assertTrue(HotspotCore.reportFailedStart("error 3", restartTry = 1)) // never tried again
+    }
+
+    @Test fun `a failed start outside a restart is always reported`() {
+        assertTrue(HotspotCore.reportFailedStart("error 5", restartTry = 0))
+        assertTrue(HotspotCore.reportFailedStart("error 3", restartTry = 0))
+    }
+
     @Test fun `the device list holds the devices on the hotspot, then the blocked ones that are away`() {
         val laptop = ApClient("aa:bb:cc:dd:ee:01", "192.168.43.10", "Laptop", down = 9, up = 4)
         val tv = ApClient("aa:bb:cc:dd:ee:02", "192.168.43.11")

@@ -159,6 +159,16 @@ object HotspotCore {
         tries: Int,
     ): Boolean = detail == "error 5" && tries < RESTART_TRIES
 
+    /**
+     * Whether a start that failed with [detail] goes to the server as a "hotspot_failed" report. [restartTry] is the
+     * try of a restart's start, 0 for any other start. A try that [startAgain] repeats is no failure yet: the report
+     * says the hotspot stayed off (24 Dec 2026: a report went out for a restart whose second try took).
+     */
+    fun reportFailedStart(
+        detail: String,
+        restartTry: Int,
+    ): Boolean = restartTry == 0 || !startAgain(detail, restartTry)
+
     private fun entry(
         c: ApClient,
         connected: Boolean,
@@ -846,7 +856,7 @@ object Hotspot {
         tries: Int,
         reply: (Boolean, String) -> Unit,
     ) {
-        set(ctx, true) { ok, detail ->
+        set(ctx, true, restartTry = tries) { ok, detail ->
             if (!ok && HotspotCore.startAgain(detail, tries)) {
                 main.postDelayed({ startAgain(ctx, tries + 1, reply) }, 1_000)
             } else {
@@ -886,6 +896,7 @@ object Hotspot {
     fun set(
         ctx: Context,
         on: Boolean,
+        restartTry: Int = 0,
         reply: (Boolean, String) -> Unit,
     ) {
         val done: (Boolean, String) -> Unit = { ok, d -> main.post { reply(ok, d) } } // answers come on main
@@ -895,7 +906,7 @@ object Hotspot {
         // (a stop while starting goes through: stopTethering cancels the pending start)
         runCatching {
             val tm = ctx.getSystemService("tethering") ?: error("no tethering service")
-            if (on) startTethering(ctx, tm, now, done) else stopTethering(tm, done)
+            if (on) startTethering(ctx, tm, now, restartTry, done) else stopTethering(tm, done)
         }.onFailure {
             if (on) startingSince = 0
             Log.e(TAG, "hotspot ${if (on) "start" else "stop"} failed: ${cause(it)}")
@@ -936,6 +947,7 @@ object Hotspot {
         ctx: Context,
         tm: Any,
         now: Long,
+        restartTry: Int,
         done: (Boolean, String) -> Unit,
     ) {
         MobileData.ensureOn(ctx) // the hotspot shares mobile data: it must be on
@@ -946,7 +958,7 @@ object Hotspot {
         val cbClass = Class.forName("android.net.TetheringManager\$StartTetheringCallback")
         val cb =
             Proxy.newProxyInstance(cbClass.classLoader, arrayOf(cbClass)) { _, m, args ->
-                startEvent(ctx, m.name, args, done)
+                startEvent(ctx, m.name, args, restartTry, done)
                 null
             }
         startingSince = now
@@ -961,6 +973,7 @@ object Hotspot {
         ctx: Context,
         name: String,
         args: Array<out Any?>?,
+        restartTry: Int,
         done: (Boolean, String) -> Unit,
     ) {
         when (name) {
@@ -972,13 +985,30 @@ object Hotspot {
             }
 
             "onTetheringFailed" -> {
-                startingSince = 0
-                val upAnyway = isOn(ctx)
-                Log.w(TAG, "hotspot start failed: error ${args?.get(0)}${if (upAnyway) " (but it is on: OK)" else ""}")
-                if (!upAnyway) Diag.event("hotspot_failed", org.json.JSONObject().put("what", "error ${args?.get(0)}"))
-                done(upAnyway, if (upAnyway) "started" else "error ${args?.get(0)}")
+                startFailed(ctx, "error ${args?.get(0)}", restartTry, done)
             }
         }
+    }
+
+    /** Android refused the start with [detail]; a restart's try that is repeated is no failure yet. */
+    private fun startFailed(
+        ctx: Context,
+        detail: String,
+        restartTry: Int,
+        done: (Boolean, String) -> Unit,
+    ) {
+        startingSince = 0
+        if (isOn(ctx)) {
+            Log.w(TAG, "hotspot start failed: $detail (but it is on: OK)")
+            return done(true, "started")
+        }
+        if (HotspotCore.reportFailedStart(detail, restartTry)) {
+            Log.w(TAG, "hotspot start failed: $detail")
+            Diag.event("hotspot_failed", org.json.JSONObject().put("what", detail))
+        } else {
+            Log.i(TAG, "hotspot start refused ($detail), try $restartTry: tried again in a second")
+        }
+        done(false, detail)
     }
 
     private fun cause(t: Throwable): Throwable = (t as? InvocationTargetException)?.targetException ?: t
