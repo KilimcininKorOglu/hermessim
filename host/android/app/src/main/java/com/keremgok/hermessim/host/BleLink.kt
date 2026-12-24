@@ -853,7 +853,12 @@ class BleLink(
                 // Right after a disconnect the controller can still refuse: the same set is retried a few times (its
                 // address is what an unbonded iPhone knows), except for the status that never clears ([AdvertPace]).
                 enableTries++
-                Log.w(TAG, "advertising again failed $status (try $enableTries)")
+                if (status == AdvertPace.STILL_BUSY) {
+                    // Expected at a link's end ([AdvertPace.enableAgainMs]): no warning, a new set advertises at once
+                    Log.i(TAG, "advertising again: the set is still busy after the link's end ($status), a new set takes its place")
+                } else {
+                    Log.w(TAG, "advertising again failed $status (try $enableTries)")
+                }
                 AdvertPace.enableAgainMs(status, enableTries)?.let(::retry) ?: replaceSet()
             }
 
