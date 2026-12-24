@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.6",
+    "code": 108,
+    "en": "Reliability and logs: while the host has no internet, it no longer tries the 15-minute request that tells the server it is running, and it sends the request as soon as a network is back. A hotspot restart whose first try is refused no longer sends a failure report when the next try works. The end of a call is no longer counted as a microphone read error. Expected states (the Bluetooth advert after a link ends, the hotspot check while the data SIM has no service) are no longer written as warnings. The host now logs the Bluetooth signal of the linked phone once a minute and when the link ends, to help find why a link drops.",
+    "tr": "Güvenilirlik ve kayıtlar: Ana cihazın interneti yokken, sunucuya çalıştığını bildiren 15 dakikalık istek artık denenmez. Ağ geri geldiğinde istek hemen gönderilir. Hotspot yeniden başlatılırken ilk deneme reddedilir ve sonraki deneme başarılı olursa artık hata raporu gönderilmez. Aramanın bitmesi artık mikrofon okuma hatası sayılmaz. Beklenen durumlar (bağlantı bittikten sonraki Bluetooth yayını, veri hattında servis yokken hotspot kontrolü) artık uyarı olarak yazılmaz. Ana cihaz, bağlı telefonun Bluetooth sinyalini dakikada bir ve bağlantı bittiğinde kayda yazar. Bu kayıt, bağlantının neden koptuğunu bulmaya yardım eder."
+  },
+  {
     "version": "1.6.5",
     "code": 107,
     "en": "Signal: a line without mobile service no longer shows signal bars on your phone. Before, the bars stayed full and the phone showed the host system's \"No service\" text as the carrier name. Emergency calls only counts as no service. A phone with an older HermesSIM app shows empty bars and no carrier name; a later app version shows \"No service\" in its own language.",
