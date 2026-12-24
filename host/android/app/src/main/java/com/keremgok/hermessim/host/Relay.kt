@@ -1550,6 +1550,7 @@ object Relay {
                     if (Link.Internet.channel.serving) Link.Internet.kick()
                     lanLinks.values.filter { it.channel.serving }.forEach { if (it.channel.silent()) it.drop() else it.kick() }
                 }
+                Bg.guard("tick: link signal") { if (::ble.isInitialized) ble.lookAtSignal() }
                 Bg.guard("tick: Wi-Fi rule") { HostWifi.evaluate("tick") }
                 Bg.guard("tick: roles") { guardSmsRole(); guardDialerRole() }
                 Bg.guard("tick: self-repair") { Onboarding.selfHeal(app) }

@@ -325,21 +325,26 @@ class BleLink(
     private val ignoredDown: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /**
-     * A call is up: the link's signal is read every 5 s ([LinkSignal]), else once a minute ([IdleSignal]). The answer
-     * comes to the client role.
+     * A call is up: the link's signal is read every 5 s ([LinkSignal]). Outside a call the owner's minute tick asks
+     * for the look ([IdleSignal]): a timer of this thread stands still while the host sleeps. The answer comes to the
+     * client role.
      */
     @Volatile private var calling = false
 
     private val signalLook =
         object : Runnable {
             override fun run() {
-                if (clients.isEmpty()) return
-                for (g in clients.values) runCatching { g.readRemoteRssi() }
-                main.postDelayed(this, if (calling) 5_000 else 60_000)
+                lookAtSignal()
+                if (calling) main.postDelayed(this, 5_000)
             }
         }
 
-    /** The next signal look in [ms], and from there at the pace of the link's state. */
+    /** Asks every link for its signal once. */
+    fun lookAtSignal() {
+        for (g in clients.values) runCatching { g.readRemoteRssi() }
+    }
+
+    /** The next signal look in [ms], and from there every 5 s while a call is up. */
     private fun lookAtSignalIn(ms: Long) {
         main.removeCallbacks(signalLook)
         main.postDelayed(signalLook, ms)
