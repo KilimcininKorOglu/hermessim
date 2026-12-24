@@ -110,7 +110,7 @@ object Push {
         val c = crypto ?: RemoteLink.crypto ?: return
         if (!aliveGate.back(SystemClock.elapsedRealtime())) return
         Log.i(TAG, "push: a network is back, the alive request that waited goes out")
-        sendAlive(c)
+        sendAlive(c, owedOnFailure = false)
     }
 
     private const val ALIVE_ALARM = "push-alive"
@@ -138,10 +138,14 @@ object Push {
             Log.i(TAG, "push: alive waits for a network (the host has no internet)")
             return
         }
-        sendAlive(c)
+        sendAlive(c, owedOnFailure = true)
     }
 
-    private fun sendAlive(c: RemoteCrypto) {
+    /** [owedOnFailure] is off for a request that was itself sent late: the next alarm covers its failure. */
+    private fun sendAlive(
+        c: RemoteCrypto,
+        owedOnFailure: Boolean,
+    ) {
         aliveWake.acquire(30_000)
         exec.execute {
             val sealed = c.sealPush(nextCounter(c), System.currentTimeMillis(), AliveCore.packet(System.currentTimeMillis()))
@@ -152,7 +156,7 @@ object Push {
                     .put("collapse_id", c.collapseId(AliveCore.COLLAPSE_NAME))
             val (code, _) = Api.postStatus("/push/alive", body)
             Log.i(TAG, "push: alive -> HTTP $code")
-            if (code == -1) main.post { aliveGate.failed() } // no answer: owed until a network is back
+            if (code == -1 && owedOnFailure) main.post { aliveGate.failed() } // no answer: owed until a network is back
             aliveWake.release()
         }
     }
