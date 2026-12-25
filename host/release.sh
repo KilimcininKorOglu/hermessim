@@ -51,13 +51,18 @@ if [ "$GITHUB" = 1 ]; then
 fi
 
 # Every release ships with notes in English and Turkish (host/changelog.json): no notes, no release.
+# The phone apps show these notes and are published in app stores, so a note must not name how a phone is modified.
 NOTES="$HERE/out/notes-$VER.json"
 mkdir -p "$HERE/out"
-python3 - "$HERE/changelog.json" "$VER" "$CODE" "$NOTES" <<'PY' || { echo "add $VER ($CODE) with en + tr to host/changelog.json"; exit 1; }
+python3 - "$HERE/changelog.json" "$VER" "$CODE" "$NOTES" <<'PY' || { echo "host/changelog.json needs $VER ($CODE) with en + tr that do not name how a phone is modified"; exit 1; }
 import json, sys
 log, ver, code, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 e = next(x for x in json.load(open(log, encoding="utf-8")) if x["version"] == ver and x["code"] == code)
 assert e["en"].strip() and e["tr"].strip()
+words = ("root", "magisk", "zygisk", "kernelsu", "apatch", "bootloader", "önyükleyici", "mi unlock", "oem unlock",
+         "oem kilidi", "custom rom", "özel rom")
+named = [w for w in words if w in (e["en"] + "\n" + e["tr"]).lower()]
+assert not named, f"the notes name {named}"
 json.dump({"en": e["en"], "tr": e["tr"]}, open(out, "w", encoding="utf-8"), ensure_ascii=False)
 PY
 # The tests come before anything is built or published: a red commit must not reach hosts over the air.
