@@ -110,7 +110,7 @@ a { color:var(--accent); }
   <div id="list"></div>
   <h2 data-t="rulesTitle"></h2>
   <ul class="rules" id="rules"></ul>
-  <footer><span data-t="footer"></span> · <span id="updated"></span> ·
+  <footer><span id="updated"></span> ·
     <a href="https://github.com/KilimcininKorOglu/hermessim">GitHub</a></footer>
 </main>
 <script>
@@ -127,7 +127,7 @@ const T = {
     corpus: n => `Search for your phone: ${n} additional models checked against their firmware are searchable here.`,
     oldAndroid: v => `Checked on Android ${v} firmware: the host needs Android 11 or newer.`,
     rulesTitle: "Never supported", none: "Not in the list yet: Basic mode should work; Qualcomm and MediaTek phones can also try the call test.",
-    footer: "Same table as the HermesSIM apps", updated: "updated" },
+    updated: "updated" },
   tr: { title: "HermesSIM hangi telefonlarla çalışır?",
     lead: "HermesSIM, root'lu yedek bir Android telefonu iPhone'unuz ya da Android telefonunuz için bir SIM kutusuna dönüştürür. Her telefonda arama sesi kısa bir arama testinden sonra açılır; root'lanabilen çoğu Android 11+ telefonda mesajlar, arama yönetimi ve hotspot Temel modda çalışır.",
     search: "Model arayın, ör. A52 veya Redmi Note 10",
@@ -139,7 +139,7 @@ const T = {
     corpus: n => `Telefonunuzu arayın: yazılımına göre incelenen ${n} ek model burada aranabilir.`,
     oldAndroid: v => `Android ${v} yazılımında incelendi: ana cihaz için Android 11 veya daha yenisi gerekir.`,
     rulesTitle: "Hiçbir zaman desteklenmeyenler", none: "Henüz listede yok: Temel mod çalışmalı; Qualcomm ve MediaTek telefonlar arama testini de deneyebilir.",
-    footer: "HermesSIM uygulamalarıyla aynı tablo", updated: "güncelleme" } };
+    updated: "güncelleme" } };
 const ORDER = ["verified", "expected", "experimental", "not_yet"];
 let lang = (navigator.language || "en").toLowerCase().startsWith("tr") ? "tr" : "en";
 const $ = s => document.querySelector(s);
