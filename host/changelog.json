@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.7",
+    "code": 109,
+    "en": "Texts: the app has one name in every language, \"HermesSIM Host\". The texts that send you to the HermesSIM app on your phone use its current page names: a locked, blocked or switched off SIM is under \"Lines\", and the list of phones that can be a host is under \"Settings\", \"Compatible phones\". The names of the buttons to tap are in quotation marks.",
+    "tr": "Metinler: Uygulamanın adı artık her dilde aynı: \"HermesSIM Host\". Telefonunuzdaki HermesSIM uygulamasını tarif eden metinler artık güncel sayfa adlarını yazıyor. Kilitli, bloke veya kapalı SIM için \"Hatlar\" sayfası, ana cihaz olabilen telefonlar için \"Ayarlar\" içindeki \"Uyumlu telefonlar\" sayfası gösteriliyor. Dokunulacak düğmelerin adları tırnak içinde yazılıyor."
+  },
+  {
     "version": "1.6.6",
     "code": 108,
     "en": "Reliability and logs: while the host has no internet, it no longer tries the 15-minute request that tells the server it is running, and it sends the request as soon as a network is back. A hotspot restart whose first try is refused no longer sends a failure report when the next try works. The end of a call is no longer counted as a microphone read error. Expected states (the Bluetooth advert after a link ends, the hotspot check while the data SIM has no service) are no longer written as warnings. The host now logs the Bluetooth signal of the linked phone once a minute and when the link ends, to help find why a link drops.",
