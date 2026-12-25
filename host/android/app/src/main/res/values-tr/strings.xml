@@ -81,7 +81,7 @@
     <string name="next_box">%1$s ile eşleştirme tamamlandı ve tam ses açık. Son adım olarak, bu telefonun ekranının kapalı kalması için telefonunuzdaki HermesSIM uygulamasından Kutu modunu açın.</string>
     <string name="sim_title">SIM kart takın</string>
     <string name="sim_body">SIM kart bulunamadı. Bir SIM kart takın ve yerine tam oturduğundan emin olun. HermesSIM, takılan SIM kartı kendiliğinden tanır.</string>
-    <string name="sim_locked">SIM %d kilitli. PIN kodunu telefonunuzdaki HermesSIM uygulamasından girin (Ana cihaz → SIM).</string>
+    <string name="sim_locked">SIM %d kilitli. PIN kodunu telefonunuzdaki HermesSIM uygulamasından girin (Ana cihaz → Hatlar).</string>
     <string name="done_title">Bu telefon hazır</string>
     <string name="done_body">Kutu modu açık. Ekran ve dokunmatik kapalı kalır, telefon ses çıkarmaz. Telefonu şarjda tutun. Telefonu yanınızda taşıyabilir (çantada da olabilir) ya da evde bırakabilirsiniz. Ayarlarını diğer telefonunuzdaki Ana cihaz sekmesinden yönetirsiniz. Bu ekranı yeniden açmak için önce Ses Açma tuşuna, ardından Ses Kısma tuşuna 3\'er kez basın.</string>
     <string name="btn_forget_phone">Bu telefonu unut ve yeniden eşleştir</string>
@@ -202,12 +202,12 @@
     <string name="perm_hotspot">hotspot</string>
     <string name="perm_other">diğerleri</string>
     <string name="sim_locked_title">SIM kilidini açın</string>
-    <string name="sim_locked_puk">SIM %d bloke oldu. Telefonunuzdaki HermesSIM uygulamasında Ana cihaz → SIM bölümüne PUK kodunu ve yeni bir PIN kodu girin. PUK kodu, SIM kartın çıkarıldığı kartın üzerinde yazar. Operatörünüzden de öğrenebilirsiniz.</string>
+    <string name="sim_locked_puk">SIM %d bloke oldu. Telefonunuzdaki HermesSIM uygulamasında Ana cihaz → Hatlar bölümüne PUK kodunu ve yeni bir PIN kodu girin. PUK kodu, SIM kartın çıkarıldığı kartın üzerinde yazar. Operatörünüzden de öğrenebilirsiniz.</string>
     <string name="sim_locked_carrier">Bu telefon başka bir operatöre kilitli olduğu için SIM %d kartını kabul etmiyor. Bu kilit HermesSIM ile açılamaz. Telefonu aldığınız operatörden kilidi açmasını isteyin ya da o operatöre ait bir SIM kart kullanın.</string>
     <string name="sim_locked_perm">PUK kodu çok kez yanlış girildiği için SIM %d kalıcı olarak bloke oldu. Operatörünüzden yeni bir SIM kart isteyin.</string>
     <string name="sim_perm_disabled">kalıcı olarak bloke</string>
     <string name="sim_off_title">SIM kapalı</string>
-    <string name="sim_switched_off">SIM\'i telefonunuzdaki HermesSIM uygulamasından açın (Ana cihaz → SIM). SIM kapalıyken arama ve mesaj alamazsınız.</string>
+    <string name="sim_switched_off">SIM\'i telefonunuzdaki HermesSIM uygulamasından açın (Ana cihaz → Hatlar). SIM kapalıyken arama ve mesaj alamazsınız.</string>
     <string name="box_on_plain">Açık</string>
     <string name="box_paused">Tuş hareketiyle %s saatine kadar durduruldu. Bu saatten sonra ekran kapandığında yeniden açılır</string>
     <string name="pair_open_minutes">Eşleştirme için kalan süre: yaklaşık %d dakika.</string>

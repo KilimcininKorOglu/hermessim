@@ -86,7 +86,7 @@
     <string name="next_box">Paired with %1$s, and full voice is on. As a last step, turn on Box mode from the HermesSIM app on your phone so this phone\'s screen stays off.</string>
     <string name="sim_title">Insert a SIM card</string>
     <string name="sim_body">No SIM card found. Insert a SIM card and make sure it\'s seated properly. HermesSIM picks it up on its own.</string>
-    <string name="sim_locked">SIM %d is locked. Enter its PIN in the HermesSIM app on your phone (Host → SIM).</string>
+    <string name="sim_locked">SIM %d is locked. Enter its PIN in the HermesSIM app on your phone (Host → Lines).</string>
     <string name="done_title">This phone is ready</string>
     <string name="done_body">Box mode is on: the screen and touch stay off and the phone stays quiet. Keep it charged. You can take it with you (a bag is fine) or leave it at home. You manage it from your other phone, in the Host tab. To open this screen again, press Volume Up 3 times, then Volume Down 3 times.</string>
     <string name="btn_forget_phone">Forget this phone and pair again</string>
@@ -209,12 +209,12 @@
     <string name="perm_hotspot">hotspot</string>
     <string name="perm_other">others</string>
     <string name="sim_locked_title">Unlock the SIM</string>
-    <string name="sim_locked_puk">SIM %d is blocked. In the HermesSIM app on your phone, go to Host → SIM and enter the PUK code and a new PIN. The PUK code is printed on the card your SIM came on, or you can get it from your carrier.</string>
+    <string name="sim_locked_puk">SIM %d is blocked. In the HermesSIM app on your phone, go to Host → Lines and enter the PUK code and a new PIN. The PUK code is printed on the card your SIM came on, or you can get it from your carrier.</string>
     <string name="sim_locked_carrier">This phone is locked to another carrier, so it won\'t accept SIM %d. HermesSIM can\'t remove this lock. Ask the carrier you bought the phone from to unlock it, or use a SIM card from that carrier.</string>
     <string name="sim_locked_perm">SIM %d is permanently blocked because the wrong PUK code was entered too many times. Ask your carrier for a new SIM card.</string>
     <string name="sim_perm_disabled">permanently blocked</string>
     <string name="sim_off_title">The SIM is turned off</string>
-    <string name="sim_switched_off">Turn the SIM on from the HermesSIM app on your phone (Host → SIM). While it\'s off, you won\'t get calls or texts.</string>
+    <string name="sim_switched_off">Turn the SIM on from the HermesSIM app on your phone (Host → Lines). While it\'s off, you won\'t get calls or texts.</string>
     <string name="box_on_plain">On</string>
     <string name="box_paused">Paused with the button gesture until %s. After that, it turns back on when the screen goes off</string>
     <string name="pair_open_minutes">Time left to pair: about %d min.</string>
