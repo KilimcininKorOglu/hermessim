@@ -28,9 +28,9 @@
 
     <string name="root_title">Telefonu Magisk ile root\'layın</string>
     <string name="root_body">Magisk uygulamasını yükleyin. Bu telefonun boot imajını Magisk ile yamalayın ve yamalı imajı telefona yükleyin (Samsung telefonlarda Odin ile). Telefonunuza özel adımları Magisk rehberinde bulabilirsiniz. Ardından HermesSIM-Host-Magisk.zip dosyasını Magisk → Modüller bölümünden yükleyin ve telefonunuzu yeniden başlatın.</string>
-    <string name="root_checking">Root kontrol ediliyor… Magisk izin isterse İzin ver\'e dokunun.</string>
+    <string name="root_checking">Root kontrol ediliyor… Magisk izin isterse \"İzin ver\"e dokunun.</string>
     <string name="root_no_su">Bu telefonda root bulunamadı. Önce Magisk\'i yükleyin. Adımları Magisk rehberinde bulabilirsiniz.</string>
-    <string name="root_timeout">%1$s yanıt vermedi. Root\'u kontrol et\'e yeniden dokunun. %1$s izin isterse İzin ver\'e dokunun.</string>
+    <string name="root_timeout">%1$s yanıt vermedi. \"Root\'u kontrol et\"e yeniden dokunun. %1$s izin isterse \"İzin ver\"e dokunun.</string>
     <string name="root_denied">Root izni verilmedi. %1$s → Süper kullanıcı bölümünden HermesSIM Host uygulamasına izin verin. Ardından yeniden kontrol edin.</string>
     <string name="btn_check_root">Root\'u kontrol et</string>
     <string name="btn_magisk_guide">Magisk rehberini aç</string>
@@ -60,11 +60,11 @@
     <string name="fix_battery">Pil tasarrufu, HermesSIM\'in çalışmasını durdurabilir.</string>
     <string name="fix_silence">Telefonun sesi henüz tamamen kapatılmadı.</string>
     <string name="fix_bluetooth">Bluetooth kapalı. Telefonunuz bu telefona Bluetooth üzerinden bağlanır.</string>
-    <string name="fix_hint">Şimdi düzelt\'e dokunduğunuzda HermesSIM bu ayarları sizin için yapar.</string>
+    <string name="fix_hint">\"Şimdi düzelt\"e dokunduğunuzda HermesSIM bu ayarları sizin için yapar.</string>
     <string name="btn_fix">Şimdi düzelt</string>
     <string name="btn_fixing">Düzeltiliyor…</string>
     <string name="pair_title">Telefonunuzu eşleştirin</string>
-    <string name="pair_body">Telefonunuza (iPhone veya Android) HermesSIM uygulamasını yükleyin ve açın. Ana cihaz ekle\'ye dokunun ve listeden \"%1$s\" adlı cihazı seçin. Telefonunuz eşleştirme onayı istediğinde onaylayın. Ardından aşağıdaki kodu girin.</string>
+    <string name="pair_body">Telefonunuza (iPhone veya Android) HermesSIM uygulamasını yükleyin ve açın. \"Ana cihaz ekle\"ye dokunun ve listeden \"%1$s\" adlı cihazı seçin. Telefonunuz eşleştirme onayı istediğinde onaylayın. Ardından aşağıdaki kodu girin.</string>
     <string name="pair_open_left">Eşleştirme için kalan süre: %s</string>
     <string name="pair_closed">Eşleştirme kapalı.</string>
     <string name="c_lock">Ekran kilidi</string>
@@ -75,7 +75,7 @@
     <string name="btn_lock_settings">Ekran kilidi ayarlarını aç</string>
     <string name="pair_code_label">Eşleştirme kodu</string>
     <string name="next_title">Telefonunuzdan devam edin</string>
-    <string name="next_test">%1$s ile eşleştirme tamamlandı. Şimdi telefonunuzdaki HermesSIM uygulamasında Ana cihaz → Arama sesi → Arama testini yap\'a dokunun. Ardından bir arkadaşınızı arayın. Bu telefondan ses gelip gelmediğini duyabilmek için telefonu yanınızda tutun.</string>
+    <string name="next_test">%1$s ile eşleştirme tamamlandı. Şimdi telefonunuzdaki HermesSIM uygulamasında Ana cihaz → Arama sesi → \"Arama testini yap\"a dokunun. Ardından bir arkadaşınızı arayın. Bu telefondan ses gelip gelmediğini duyabilmek için telefonu yanınızda tutun.</string>
     <string name="next_retest">Arama testinden sonra bu telefonun yazılımı güncellendi. Tam sesi yeniden açmak için arama testini telefonunuzdaki HermesSIM uygulamasından tekrarlayın.</string>
     <string name="next_basic">%1$s ile eşleştirme tamamlandı. Bu telefonda arama sesi henüz desteklenmediği için Temel mod kullanılır. Mesajlar, arama denetimi ve hotspot çalışır. Şimdi telefonunuzdaki HermesSIM uygulamasından Kutu modunu açın.</string>
     <string name="next_box">%1$s ile eşleştirme tamamlandı ve tam ses açık. Son adım olarak, bu telefonun ekranının kapalı kalması için telefonunuzdaki HermesSIM uygulamasından Kutu modunu açın.</string>
@@ -191,7 +191,7 @@
     <string name="btn_install_here">Bu uygulamadan yükle</string>
     <string name="btn_close">Kapat</string>
     <string name="fix_dialer">Varsayılan telefon uygulaması HermesSIM değil.</string>
-    <string name="fix_root_refused">Root izni verilmedi. %1$s → Süper kullanıcı bölümünden HermesSIM Host uygulamasına izin verin. Ardından Şimdi düzelt\'e dokunun.</string>
+    <string name="fix_root_refused">Root izni verilmedi. %1$s → Süper kullanıcı bölümünden HermesSIM Host uygulamasına izin verin. Ardından \"Şimdi düzelt\"e dokunun.</string>
     <string name="perm_phone">telefon</string>
     <string name="perm_sms">SMS</string>
     <string name="perm_bluetooth">Bluetooth</string>
@@ -220,7 +220,7 @@
     <string name="retire_in_call">Şu anda bir arama sürdüğü için hiçbir değişiklik yapılmadı. Arama bittiğinde yeniden deneyin.</string>
     <string name="retire_no_root">Root izni verilmediği için hiçbir değişiklik yapılmadı. %1$s → Süper kullanıcı bölümünden HermesSIM Host uygulamasına izin verin. Ardından yeniden deneyin.</string>
     <string name="retire_prepare_failed">Kaldırma işlemi hazırlanamadığı için hiçbir değişiklik yapılmadı. Yeniden deneyin. Sorun devam ederse aşağıdan rapor gönderin.</string>
-    <string name="retire_unpaired">Telefonunuz bu ana cihazı listesinden kaldırdı. Kullanmaya devam etmek isterseniz telefonunuzdaki HermesSIM uygulamasında Ana cihaz ekle\'ye dokunarak yeniden ekleyin.</string>
+    <string name="retire_unpaired">Telefonunuz bu ana cihazı listesinden kaldırdı. Kullanmaya devam etmek isterseniz telefonunuzdaki HermesSIM uygulamasında \"Ana cihaz ekle\"ye dokunarak yeniden ekleyin.</string>
     <string name="retire_failed_title">HermesSIM kaldırılamadı</string>
     <string name="subtitle_given_back">Bu telefon normal kullanıma döndü</string>
     <string name="given_back_title">Bitirmek için yeniden başlatın</string>

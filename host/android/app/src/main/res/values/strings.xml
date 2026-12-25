@@ -31,9 +31,9 @@
     <!-- root -->
     <string name="root_title">Root the phone with Magisk</string>
     <string name="root_body">Install the Magisk app. Use it to patch this phone\'s boot image, then flash the patched image to the phone (on Samsung phones, use Odin). The Magisk guide has the steps for your phone. Then install HermesSIM-Host-Magisk.zip in Magisk → Modules and restart the phone.</string>
-    <string name="root_checking">Checking root… If Magisk asks, tap Grant.</string>
+    <string name="root_checking">Checking root… If Magisk asks, tap \"Grant\".</string>
     <string name="root_no_su">This phone isn\'t rooted. Install Magisk first. The Magisk guide has the steps.</string>
-    <string name="root_timeout">%1$s didn\'t respond. Tap Check root again, and tap Grant when %1$s asks.</string>
+    <string name="root_timeout">%1$s didn\'t respond. Tap \"Check root\" again, and tap \"Grant\" when %1$s asks.</string>
     <string name="root_denied">Root access was denied. In %1$s → Superuser, allow HermesSIM Host. Then check again.</string>
     <string name="btn_check_root">Check root</string>
     <string name="btn_magisk_guide">Open the Magisk guide</string>
@@ -65,11 +65,11 @@
     <string name="fix_battery">Battery saving may stop HermesSIM from running.</string>
     <string name="fix_silence">The phone isn\'t fully silenced yet.</string>
     <string name="fix_bluetooth">Bluetooth is off. Your phone connects to this one over Bluetooth.</string>
-    <string name="fix_hint">Tap Fix now and HermesSIM will set all of this up for you.</string>
+    <string name="fix_hint">Tap \"Fix now\" and HermesSIM will set all of this up for you.</string>
     <string name="btn_fix">Fix now</string>
     <string name="btn_fixing">Fixing…</string>
     <string name="pair_title">Pair your phone</string>
-    <string name="pair_body">Install and open the HermesSIM app on your phone (iPhone or Android). Tap Add host and choose \"%1$s\" from the list. When your phone asks you to confirm pairing, confirm it. Then enter the code below.</string>
+    <string name="pair_body">Install and open the HermesSIM app on your phone (iPhone or Android). Tap \"Add host\" and choose \"%1$s\" from the list. When your phone asks you to confirm pairing, confirm it. Then enter the code below.</string>
     <string name="pair_open_left">Time left to pair: %s</string>
     <string name="pair_closed">Pairing is closed.</string>
     <string name="c_lock">Screen lock</string>
@@ -80,7 +80,7 @@
     <string name="btn_lock_settings">Open screen lock settings</string>
     <string name="pair_code_label">Pairing code</string>
     <string name="next_title">Continue on your phone</string>
-    <string name="next_test">Paired with %1$s. Now, in the HermesSIM app on your phone, go to Host → Call audio and tap Run the call test. Then call a friend, and keep this phone next to you so you can hear whether any sound comes from it.</string>
+    <string name="next_test">Paired with %1$s. Now, in the HermesSIM app on your phone, go to Host → Call audio and tap \"Run the call test\". Then call a friend, and keep this phone next to you so you can hear whether any sound comes from it.</string>
     <string name="next_retest">This phone\'s software was updated after its call test. To turn full voice back on, run the call test again from the HermesSIM app on your phone.</string>
     <string name="next_basic">Paired with %1$s. Call audio isn\'t supported on this phone yet, so it runs in Basic mode: texts, call control and the hotspot work. Now turn on Box mode from the HermesSIM app on your phone.</string>
     <string name="next_box">Paired with %1$s, and full voice is on. As a last step, turn on Box mode from the HermesSIM app on your phone so this phone\'s screen stays off.</string>
@@ -198,7 +198,7 @@
     <string name="btn_install_here">Install from this app</string>
     <string name="btn_close">Close</string>
     <string name="fix_dialer">HermesSIM isn\'t the default phone app.</string>
-    <string name="fix_root_refused">Root access was denied. In %1$s → Superuser, allow HermesSIM Host. Then tap Fix now.</string>
+    <string name="fix_root_refused">Root access was denied. In %1$s → Superuser, allow HermesSIM Host. Then tap \"Fix now\".</string>
     <string name="perm_phone">phone</string>
     <string name="perm_sms">SMS</string>
     <string name="perm_bluetooth">Bluetooth</string>
@@ -227,7 +227,7 @@
     <string name="retire_in_call">A call is in progress, so nothing was changed. Try again when the call ends.</string>
     <string name="retire_no_root">Root access was denied, so nothing was changed. In %1$s → Superuser, allow HermesSIM Host. Then try again.</string>
     <string name="retire_prepare_failed">The removal couldn\'t be prepared, so nothing was changed. Try again. If the problem continues, send a report below.</string>
-    <string name="retire_unpaired">Your phone has already removed this host from its list. To keep using it, add it again from the HermesSIM app on your phone with Add host.</string>
+    <string name="retire_unpaired">Your phone has already removed this host from its list. To keep using it, add it again from the HermesSIM app on your phone with \"Add host\".</string>
     <string name="retire_failed_title">HermesSIM couldn\'t be removed</string>
     <string name="subtitle_given_back">This phone is back to normal</string>
     <string name="given_back_title">Restart to finish</string>
