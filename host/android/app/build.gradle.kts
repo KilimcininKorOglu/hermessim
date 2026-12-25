@@ -59,10 +59,10 @@ android {
         // Shared host<->client protocol (repo-root protocol/, MIT)
         proto { srcDir("$rootDir/../../protocol") }
     }
-    // Not for the phone: the support page's own table and its hand-written source.
+    // Not for the phone: the support page's own table and texts, and the table's hand-written source.
     // Appended to aapt's default ignore pattern.
     androidResources.ignoreAssetsPattern =
-        "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!devices.json:!support.src.json"
+        "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!devices.json:!support.src.json:!support.web.json"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

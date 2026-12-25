@@ -1,0 +1,171 @@
+{
+  "comment": "Texts and sources that only the web support page shows (tools/gen-support-page.py puts them over profiles/support.json). They name how a phone is modified, which the table itself must not do: the clients ship it and are published in app stores.",
+  "phones": [
+    {
+      "names": ["Samsung Galaxy S21 FE (Snapdragon)"],
+      "note": "Same controls and the same Cirrus amp mutes as the S20 FE. One UI 8 may hide OEM unlocking: buy one on One UI 7 or older.",
+      "note_tr": "S20 FE ile aynı kontroller ve aynı Cirrus amfi susturmaları. One UI 8 OEM kilidi açmayı gizleyebilir: One UI 7 veya daha eskisini alın."
+    },
+    {
+      "names": ["Xiaomi Redmi Note 9 Pro"],
+      "note": "Call test passed on two users' phones, 8 and 9 Nov 2026 (MIUI 14 on Android 12, MIUI 12.5 on Android 11): two-way call audio with the profile the host builds from the phone's own audio files. Needs Mi Unlock.",
+      "note_tr": "Arama testi iki kullanıcının telefonunda geçti, 8 ve 9 Kasım 2026 (Android 12 üzerinde MIUI 14, Android 11 üzerinde MIUI 12.5): ana cihazın telefonun kendi ses dosyalarından oluşturduğu profille iki yönlü arama sesi. Mi Unlock gerekir."
+    },
+    {
+      "names": ["Xiaomi Redmi Note 9S / Note 9 Pro (India)"],
+      "note": "Same controls, in-call music PCM 23. Needs Mi Unlock.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 23. Mi Unlock gerekir."
+    },
+    {
+      "names": ["Xiaomi Redmi Note 10 Pro"],
+      "note": "Same controls (confirmed on a Turkish ROM), in-call music PCM 27. Needs Mi Unlock.",
+      "note_tr": "Aynı kontroller (Türkiye yazılımında doğrulandı), arama içi müzik PCM 27. Mi Unlock gerekir."
+    },
+    {
+      "names": ["Xiaomi Redmi Note 10", "Xiaomi POCO X3 Pro", "Xiaomi POCO X3 NFC"],
+      "note": "Same controls, in-call music PCM 27. Needs Mi Unlock.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 27. Mi Unlock gerekir."
+    },
+    {
+      "names": ["Xiaomi Redmi Note 11"],
+      "note": "Same controls, in-call music PCM 23; Awinic amp with speaker/earpiece switches. Needs Mi Unlock.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 23; hoparlör/kulaklık anahtarlı Awinic amfi. Mi Unlock gerekir."
+    },
+    {
+      "names": ["Xiaomi POCO F3"],
+      "note": "Same controls, in-call music PCM 23; Cirrus amps. Needs Mi Unlock.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 23; Cirrus amfiler. Mi Unlock gerekir."
+    },
+    {
+      "names": ["Xiaomi Redmi Note 8"],
+      "note": "Its Android 11 firmware has the same Qualcomm call-audio controls as the verified S20 FE (in-call music on PCM 27). Needs Mi Unlock.",
+      "note_tr": "Android 11 yazılımında doğrulanmış S20 FE ile aynı Qualcomm arama ses kontrolleri var (arama içi müzik PCM 27'de). Mi Unlock gerekir."
+    },
+    {
+      "names": ["Samsung Galaxy J7 Prime"],
+      "note": "Exynos 7870. Samsung's updates stop at Android 8.1, so it needs a custom ROM with Android 11 or newer, and custom ROMs have no VoLTE: calls go over 2G/3G. Proven on 2 Nov 2026: a J7 Prime on such a ROM passed the call test (full voice) with the call route the host builds by itself.",
+      "note_tr": "Exynos 7870. Samsung'un güncellemeleri Android 8.1'de bitiyor; bu yüzden Android 11 veya daha yeni bir özel ROM gerekir ve özel ROM'larda VoLTE yok: aramalar 2G/3G üzerinden yapılır. 2 Kasım 2026'da kanıtlandı: böyle bir ROM'daki bir J7 Prime, ana cihazın kendi kurduğu arama yoluyla arama testini geçti (tam ses)."
+    },
+    {
+      "names": ["Samsung Galaxy A13", "Samsung Galaxy A04s"],
+      "note": "Chip from the maker's specs (Exynos 850): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 850): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır."
+    },
+    {
+      "names": ["Samsung Galaxy A03s"],
+      "note": "Chip from the maker's specs (MediaTek Helio P35 (MT6765)): the MediaTek (older entry-level) family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio P35 (MT6765)): MediaTek (eski giriş seviyesi) ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır."
+    },
+    {
+      "names": ["Samsung Galaxy A35"],
+      "note": "Chip from the maker's specs (Exynos 1380): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1380): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır."
+    },
+    {
+      "names": ["Samsung Galaxy A53", "Samsung Galaxy A33 5G"],
+      "note": "Chip from the maker's specs (Exynos 1280): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1280): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır."
+    },
+    {
+      "names": ["Samsung Galaxy S22"],
+      "note": "Chip from the maker's specs (Exynos 2200): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 2200): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır."
+    },
+    {
+      "names": ["Samsung Galaxy S10", "Samsung Galaxy S10+"],
+      "note": "Chip from the maker's specs (Exynos 9820): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 9820): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır."
+    },
+    {
+      "names": ["Tecno Tecno Spark 10C"],
+      "note": "Chip from the maker's specs (Unisoc T606): the Unisoc (T606/T610/T618/T7xx) family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Unisoc T606): Unisoc (T606/T610/T618/T7xx) ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır."
+    },
+    {
+      "names": ["Tecno Tecno Spark 10"],
+      "note": "Chip from the maker's specs (MediaTek Helio G37 (MT6765)): the MediaTek (older entry-level) family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G37 (MT6765)): MediaTek (eski giriş seviyesi) ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır."
+    },
+    {
+      "names": ["Samsung Galaxy Note20"],
+      "note": "Chip from the maker's specs (Exynos 990): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 990): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır."
+    },
+    {
+      "names": ["Google Pixel 8a"],
+      "note": "Chip from the maker's specs (Google Tensor G3): the Google Tensor (Pixel 6 and newer) family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Google Tensor G3): Google Tensor (Pixel 6 ve sonrası) ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "source": "spec: https://wiki.lineageos.org/devices/akita/"
+    },
+    {
+      "names": ["Sony Xperia 10 IV", "Sony Xperia 10 V"],
+      "note": "Chip from the maker's specs (Qualcomm Snapdragon 695 (SM6375)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. Sony unlocks the bootloader of global models (XQ-…) through its developer site; Japanese carrier models (SO-/SOG/A…SO) can't be unlocked. No firmware of this exact model yet, so the call test decides.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 695 (SM6375)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Sony, küresel modellerin (XQ-…) önyükleyici kilidini geliştirici sitesinden açar; Japon operatör modellerinin (SO-/SOG/A…SO) kilidi açılamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
+    },
+    {
+      "names": ["Sony Xperia 5 III"],
+      "note": "Chip from the maker's specs (Qualcomm Snapdragon 888 (SM8350)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. Sony unlocks the bootloader of global models (XQ-…) through its developer site; Japanese carrier models (SO-/SOG/A…SO) can't be unlocked. No firmware of this exact model yet, so the call test decides.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 888 (SM8350)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Sony, küresel modellerin (XQ-…) önyükleyici kilidini geliştirici sitesinden açar; Japon operatör modellerinin (SO-/SOG/A…SO) kilidi açılamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
+    },
+    {
+      "names": ["Huawei P smart 2021"],
+      "note": "Huawei doesn't unlock bootloaders, so this phone can't be rooted to become a host (it also launched on Android 10 without Google services).",
+      "note_tr": "Huawei önyükleyici kilidini açmıyor, bu yüzden bu telefon ana cihaz olmak için root'lanamaz (ayrıca Google servisleri olmadan Android 10 ile çıktı)."
+    },
+    {
+      "names": ["Nokia Nokia 3.2"],
+      "note": "A user's rooted Nokia 3.2 on stock Android 11 passed the call test on 27 Nov 2026. Put the SIM in the first slot: with the SIM in the second slot the other side can't hear you yet. HMD has no official bootloader unlock: on this model it worked with the usual fastboot commands on some firmware versions, and may not on every one.",
+      "note_tr": "Bir kullanıcının root'lu, stok Android 11 yüklü Nokia 3.2'si 27 Kasım 2026'da arama testini geçti. SIM kartı birinci yuvaya takın: SIM ikinci yuvadayken karşı taraf sizi henüz duyamıyor. HMD'nin resmi bir önyükleyici kilit açma yolu yok: bu modelde bazı yazılım sürümlerinde alışılmış fastboot komutlarıyla açılabildi, her sürümde açılmayabilir.",
+      "source": "call test 27 Nov 2026; unlock: https://www.xda-developers.com/hmd-global-nokia-4-3-2-bootloader-unlocked-without-disassembly-android-10/"
+    }
+  ],
+  "rules": [
+    {
+      "manufacturers": ["huawei", "honor"],
+      "reason": "The bootloader can't be unlocked, so the phone can't be rooted.",
+      "reason_tr": "Önyükleyicinin kilidi açılamadığı için telefon root'lanamaz."
+    },
+    {
+      "manufacturers": ["oppo", "vivo", "iqoo"],
+      "reason": "These phones almost never allow bootloader unlocking.",
+      "reason_tr": "Bu telefonlar önyükleyici kilidinin açılmasına neredeyse hiç izin vermez."
+    },
+    {
+      "manufacturers": ["realme"],
+      "reason": "Realme allows bootloader unlocking on only a few models (its Deep Testing app); most can't be rooted.",
+      "reason_tr": "Realme önyükleyici kilidinin açılmasına yalnızca birkaç modelde (Deep Testing uygulaması) izin verir; çoğu root'lanamaz.",
+      "source": "https://www.thetechoutlook.com/news/os/realme-gt-8-and-realme-gt-8-pro-official-bootloader-unlocking-tool-now-available-in-china/"
+    },
+    {
+      "manufacturers": ["lge", "lg"],
+      "reason": "LG closed its bootloader unlock service at the end of 2021, so LG phones can't be rooted any more.",
+      "reason_tr": "LG önyükleyici kilit açma hizmetini 2021 sonunda kapattı, bu yüzden LG telefonlar artık root'lanamaz.",
+      "source": "https://www.xda-developers.com/lg-bootloader-unlocking-shut-down-december-31/"
+    },
+    {
+      "manufacturers": ["hmd global", "hmd", "nokia"],
+      "reason": "HMD (Nokia) phones don't allow bootloader unlocking. The Nokia 3.2 is an exception.",
+      "reason_tr": "HMD (Nokia) telefonlar önyükleyici kilidinin açılmasına izin vermez. Nokia 3.2 bir istisnadır.",
+      "source": "https://nokiamob.net/2019/11/02/official-nokia-mobile-will-remove-the-option-to-unlock-the-nokia-7-2-and-nokia-6-2-bootloader/"
+    },
+    {
+      "manufacturers": ["samsung"],
+      "reason": "US and Canadian Samsung models can't be bootloader-unlocked.",
+      "reason_tr": "ABD ve Kanada Samsung modellerinin önyükleyici kilidi açılamaz."
+    }
+  ],
+  "families": {
+    "exynos-abox": {
+      "about": "Galaxy phones with newer Exynos chips (2018 on). Samsung's own firmware has a digital call route (phone as call modem) on every Exynos Galaxy we checked; it needs a test phone before we turn it on. Until then: Basic mode (SMS, call control, hotspot) if the phone can be rooted.",
+      "about_tr": "Daha yeni Exynos işlemcili (2018 ve sonrası) Galaxy telefonlar. Samsung'un kendi yazılımında, incelediğimiz her Exynos Galaxy'de dijital bir arama yolu (telefonu arama modemi olarak kullanma) var; açmadan önce bir test telefonunda denememiz gerekiyor. O zamana kadar: telefon root'lanabiliyorsa Temel mod (SMS, arama kontrolü, hotspot)."
+    },
+    "exynos-audmixer": {
+      "about": "Older Galaxy phones with an Exynos 7870 or 7570 chip (J7 Prime, J7 Pro, J7 Nxt, J6, J4, A6, M10…). Samsung's updates stop at Android 10, so they need a custom ROM with Android 11 or newer, and custom ROMs have no VoLTE: calls go over 2G/3G where the operator still runs them. The host builds Samsung's own digital call route (phone as call modem) on the phone itself. Proven on a Galaxy J7 Prime (2 Nov 2026); every phone still runs the call test.",
+      "about_tr": "Exynos 7870 ya da 7570 işlemcili eski Galaxy telefonlar (J7 Prime, J7 Pro, J7 Nxt, J6, J4, A6, M10…). Samsung'un güncellemeleri Android 10'da bitiyor; bu yüzden Android 11 veya daha yeni bir özel ROM gerekir ve özel ROM'larda VoLTE yok: aramalar, operatör hâlâ sunuyorsa 2G/3G üzerinden yapılır. Ana cihaz, Samsung'un kendi dijital arama yolunu (telefonu arama modemi olarak kullanma) telefonun üzerinde kendisi kurar. Bir Galaxy J7 Prime'da kanıtlandı (2 Kasım 2026); her telefon yine de arama testini yapar."
+    },
+    "google-tensor": {
+      "about": "Pixel 6 and newer use Google's own audio processor. Its open driver offers the caller's voice alone, a digital input into the call and a route that leaves the earpiece silent; it needs a test phone (Pixel 6a or 7a) before we turn it on. Until then: Basic mode (Verizon Pixels can't be unlocked).",
+      "about_tr": "Pixel 6 ve sonrası Google'ın kendi ses işlemcisini kullanır. Açık kaynak sürücüsü yalnızca karşı tarafın sesini, aramaya dijital bir girişi ve ahizeyi sessiz bırakan bir yolu sunuyor; açmadan önce bir test telefonunda (Pixel 6a veya 7a) denememiz gerekiyor. O zamana kadar: Temel mod (Verizon Pixel'lerin kilidi açılamaz)."
+    }
+  }
+}

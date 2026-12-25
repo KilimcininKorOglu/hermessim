@@ -1,7 +1,7 @@
 {
-  "comment": "HermesSIM support table, hand-written part. tools/corpus/gen_support.py merges it with the AndroidDumps corpus into profiles/support.json (do not edit that one). Tiers: verified = measured by us; expected = its own firmware shows our auto profile builds (same family as a verified phone), or every Android 11+ phone with its chip does, or its family's route is built from the kernel's own controls and passed a call test on a phone of that family; experimental = our family, but its files need a hand-made profile, or its chip's phones aren't all known to build; not_yet = an audio family we can't drive yet (Basic mode: SMS, call control, hotspot); unsupported = rules below (can't be rooted). Full voice still needs the in-app call test on every phone.",
+  "comment": "HermesSIM support table, hand-written part. tools/corpus/gen_support.py merges it with the AndroidDumps corpus into profiles/support.json (do not edit that one). Tiers: verified = measured by us; expected = its own firmware shows our auto profile builds (same family as a verified phone), or every Android 11+ phone with its chip does, or its family's route is built from the kernel's own controls and passed a call test on a phone of that family; experimental = our family, but its files need a hand-made profile, or its chip's phones aren't all known to build; not_yet = an audio family we can't drive yet (Basic mode: SMS, call control, hotspot); unsupported = rules below (the host app can't be installed). The clients ship this table: texts that name how a phone is modified go in support.web.json. Full voice still needs the in-app call test on every phone.",
   "version": 5,
-  "updated": "2026-11-28",
+  "updated": "2026-12-25",
   "phones": [
     {
       "name": "Galaxy S20 FE",
@@ -100,8 +100,8 @@
       "soc": "Snapdragon 888",
       "tier": "expected",
       "profile": null,
-      "note": "Same controls and the same Cirrus amp mutes as the S20 FE. One UI 8 may hide OEM unlocking: buy one on One UI 7 or older.",
-      "note_tr": "S20 FE ile aynı kontroller ve aynı Cirrus amfi susturmaları. One UI 8 OEM kilidi açmayı gizleyebilir: One UI 7 veya daha eskisini alın.",
+      "note": "Same controls and the same Cirrus amp mutes as the S20 FE. The host app may not install on One UI 8: buy one on One UI 7 or older.",
+      "note_tr": "S20 FE ile aynı kontroller ve aynı Cirrus amfi susturmaları. One UI 8 yüklü telefonlara ana cihaz uygulaması kurulamayabilir: One UI 7 veya daha eskisini alın.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -134,8 +134,8 @@
       "soc": "Snapdragon 720G",
       "tier": "verified",
       "profile": null,
-      "note": "Call test passed on two users' phones, 8 and 9 Nov 2026 (MIUI 14 on Android 12, MIUI 12.5 on Android 11): two-way call audio with the profile the host builds from the phone's own audio files. Needs Mi Unlock.",
-      "note_tr": "Arama testi iki kullanıcının telefonunda geçti, 8 ve 9 Kasım 2026 (Android 12 üzerinde MIUI 14, Android 11 üzerinde MIUI 12.5): ana cihazın telefonun kendi ses dosyalarından oluşturduğu profille iki yönlü arama sesi. Mi Unlock gerekir.",
+      "note": "Call test passed on two users' phones, 8 and 9 Nov 2026 (MIUI 14 on Android 12, MIUI 12.5 on Android 11): two-way call audio with the profile the host builds from the phone's own audio files.",
+      "note_tr": "Arama testi iki kullanıcının telefonunda geçti, 8 ve 9 Kasım 2026 (Android 12 üzerinde MIUI 14, Android 11 üzerinde MIUI 12.5): ana cihazın telefonun kendi ses dosyalarından oluşturduğu profille iki yönlü arama sesi.",
       "family": "qcom-legacy"
     },
     {
@@ -151,8 +151,8 @@
       "soc": "Snapdragon 720G",
       "tier": "expected",
       "profile": null,
-      "note": "Same controls, in-call music PCM 23. Needs Mi Unlock.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 23. Mi Unlock gerekir.",
+      "note": "Same controls, in-call music PCM 23.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 23.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -169,8 +169,8 @@
       "soc": "Snapdragon 732G",
       "tier": "expected",
       "profile": null,
-      "note": "Same controls (confirmed on a Turkish ROM), in-call music PCM 27. Needs Mi Unlock.",
-      "note_tr": "Aynı kontroller (Türkiye yazılımında doğrulandı), arama içi müzik PCM 27. Mi Unlock gerekir.",
+      "note": "Same controls (confirmed on a Turkish firmware), in-call music PCM 27.",
+      "note_tr": "Aynı kontroller (Türkiye yazılımında doğrulandı), arama içi müzik PCM 27.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -187,8 +187,8 @@
       "soc": "Snapdragon 678",
       "tier": "expected",
       "profile": null,
-      "note": "Same controls, in-call music PCM 27. Needs Mi Unlock.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 27. Mi Unlock gerekir.",
+      "note": "Same controls, in-call music PCM 27.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 27.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -206,8 +206,8 @@
       "soc": "Snapdragon 680",
       "tier": "expected",
       "profile": null,
-      "note": "Same controls, in-call music PCM 23; Awinic amp with speaker/earpiece switches. Needs Mi Unlock.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 23; hoparlör/kulaklık anahtarlı Awinic amfi. Mi Unlock gerekir.",
+      "note": "Same controls, in-call music PCM 23; Awinic amp with speaker/earpiece switches.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 23; hoparlör/kulaklık anahtarlı Awinic amfi.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -223,8 +223,8 @@
       "soc": "Snapdragon 870",
       "tier": "expected",
       "profile": null,
-      "note": "Same controls, in-call music PCM 23; Cirrus amps. Needs Mi Unlock.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 23; Cirrus amfiler. Mi Unlock gerekir.",
+      "note": "Same controls, in-call music PCM 23; Cirrus amps.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 23; Cirrus amfiler.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -240,8 +240,8 @@
       "soc": "Snapdragon 860",
       "tier": "expected",
       "profile": null,
-      "note": "Same controls, in-call music PCM 27. Needs Mi Unlock.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 27. Mi Unlock gerekir.",
+      "note": "Same controls, in-call music PCM 27.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 27.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -257,8 +257,8 @@
       "soc": "Snapdragon 732G",
       "tier": "expected",
       "profile": null,
-      "note": "Same controls, in-call music PCM 27. Needs Mi Unlock.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 27. Mi Unlock gerekir.",
+      "note": "Same controls, in-call music PCM 27.",
+      "note_tr": "Aynı kontroller, arama içi müzik PCM 27.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -274,8 +274,8 @@
       "soc": "Snapdragon 665",
       "tier": "expected",
       "profile": null,
-      "note": "Its Android 11 firmware has the same Qualcomm call-audio controls as the verified S20 FE (in-call music on PCM 27). Needs Mi Unlock.",
-      "note_tr": "Android 11 yazılımında doğrulanmış S20 FE ile aynı Qualcomm arama ses kontrolleri var (arama içi müzik PCM 27'de). Mi Unlock gerekir.",
+      "note": "Its Android 11 firmware has the same Qualcomm call-audio controls as the verified S20 FE (in-call music on PCM 27).",
+      "note_tr": "Android 11 yazılımında doğrulanmış S20 FE ile aynı Qualcomm arama ses kontrolleri var (arama içi müzik PCM 27'de).",
       "source": "docs/desk-study/redmi-note-8.md",
       "family": "qcom-legacy"
     },
@@ -310,8 +310,8 @@
       "soc": "Exynos 7870",
       "tier": "expected",
       "profile": null,
-      "note": "Exynos 7870. Samsung's updates stop at Android 8.1, so it needs a custom ROM with Android 11 or newer, and custom ROMs have no VoLTE: calls go over 2G/3G. Proven on 2 Nov 2026: a J7 Prime on such a ROM passed the call test (full voice) with the call route the host builds by itself.",
-      "note_tr": "Exynos 7870. Samsung'un güncellemeleri Android 8.1'de bitiyor; bu yüzden Android 11 veya daha yeni bir özel ROM gerekir ve özel ROM'larda VoLTE yok: aramalar 2G/3G üzerinden yapılır. 2 Kasım 2026'da kanıtlandı: böyle bir ROM'daki bir J7 Prime, ana cihazın kendi kurduğu arama yoluyla arama testini geçti (tam ses).",
+      "note": "Exynos 7870. Samsung's updates stop at Android 8.1, but the host app needs Android 11 or newer. A J7 Prime with Android 11 or newer passed the call test on 2 Nov 2026 (full voice). It has no VoLTE on that version: calls go over 2G/3G.",
+      "note_tr": "Exynos 7870. Samsung'un güncellemeleri Android 8.1'de bitiyor, ana cihaz uygulaması ise Android 11 veya üzerini gerektirir. Android 11 veya üzeri yüklü bir J7 Prime, 2 Kasım 2026'da arama testini geçti (tam ses). Bu telefonda o sürümde VoLTE yok: aramalar 2G/3G üzerinden yapılır.",
       "source": "call test passed on a user's host, 2 Nov 2026 (anonymous diagnostics); tools/corpus/research/exynos-audmixer.md",
       "family": "exynos-audmixer"
     },
@@ -419,8 +419,8 @@
       "soc": "Exynos 850",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Exynos 850): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 850): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Exynos 850): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 850): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a13-11402.php",
       "family": "exynos-abox"
     },
@@ -437,8 +437,8 @@
       "soc": "Exynos 850",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Exynos 850): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 850): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Exynos 850): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 850): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://www.gsmarena.com/samsung_galaxy_a04s-11803.php",
       "family": "exynos-abox"
     },
@@ -456,8 +456,8 @@
       "soc": "MediaTek Helio P35 (MT6765)",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (MediaTek Helio P35 (MT6765)): the MediaTek (older entry-level) family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio P35 (MT6765)): MediaTek (eski giriş seviyesi) ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (MediaTek Helio P35 (MT6765)): the MediaTek (older entry-level) family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio P35 (MT6765)): MediaTek (eski giriş seviyesi) ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a03s-10937.php",
       "family": "mtk-legacy"
     },
@@ -474,8 +474,8 @@
       "soc": "Exynos 1380",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Exynos 1380): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1380): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Exynos 1380): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1380): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a35-12705.php",
       "family": "exynos-abox"
     },
@@ -492,8 +492,8 @@
       "soc": "Exynos 1280",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Exynos 1280): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1280): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Exynos 1280): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1280): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://www.gsmarena.com/samsung_galaxy_a53_5g-11268.php",
       "family": "exynos-abox"
     },
@@ -509,8 +509,8 @@
       "soc": "Exynos 2200",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Exynos 2200): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 2200): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Exynos 2200): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 2200): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_s22_5g-11253.php",
       "family": "exynos-abox"
     },
@@ -526,8 +526,8 @@
       "soc": "Exynos 9820",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Exynos 9820): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 9820): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Exynos 9820): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 9820): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: GSMArena spec sheet; same chip as the S10e dump (dumps/samsung/beyond0)",
       "family": "exynos-abox"
     },
@@ -543,8 +543,8 @@
       "soc": "Exynos 9820",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Exynos 9820): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 9820): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Exynos 9820): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 9820): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: GSMArena spec sheet; same chip as the S10e dump (dumps/samsung/beyond0)",
       "family": "exynos-abox"
     },
@@ -560,8 +560,8 @@
       "soc": "Unisoc T606",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Unisoc T606): the Unisoc (T606/T610/T618/T7xx) family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Unisoc T606): Unisoc (T606/T610/T618/T7xx) ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Unisoc T606): the Unisoc (T606/T610/T618/T7xx) family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Unisoc T606): Unisoc (T606/T610/T618/T7xx) ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/tecno_spark_10c-12199.php",
       "family": "unisoc"
     },
@@ -577,8 +577,8 @@
       "soc": "MediaTek Helio G37 (MT6765)",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (MediaTek Helio G37 (MT6765)): the MediaTek (older entry-level) family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G37 (MT6765)): MediaTek (eski giriş seviyesi) ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (MediaTek Helio G37 (MT6765)): the MediaTek (older entry-level) family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G37 (MT6765)): MediaTek (eski giriş seviyesi) ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://www.gsmarena.com/tecno_spark_10-12178.php",
       "family": "mtk-legacy"
     },
@@ -646,8 +646,8 @@
       "soc": "Exynos 1280",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Exynos 1280): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1280): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Exynos 1280): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1280): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a33_5g-ampp-11429.php",
       "family": "exynos-abox"
     },
@@ -663,8 +663,8 @@
       "soc": "Exynos 990",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Exynos 990): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 990): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
+      "note": "Chip from the maker's specs (Exynos 990): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 990): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_note20-10338.php",
       "family": "exynos-abox"
     },
@@ -680,9 +680,8 @@
       "soc": "Google Tensor G3",
       "tier": "not_yet",
       "profile": null,
-      "note": "Chip from the maker's specs (Google Tensor G3): the Google Tensor (Pixel 6 and newer) family, not supported for call audio yet. Basic mode works if the phone can be rooted.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Google Tensor G3): Google Tensor (Pixel 6 ve sonrası) ailesi, arama sesi henüz desteklenmiyor. Telefon root'lanabiliyorsa Temel mod çalışır.",
-      "source": "spec: https://wiki.lineageos.org/devices/akita/",
+      "note": "Chip from the maker's specs (Google Tensor G3): the Google Tensor (Pixel 6 and newer) family, not supported for call audio yet. Basic mode works if the host app can be installed.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Google Tensor G3): Google Tensor (Pixel 6 ve sonrası) ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "family": "google-tensor"
     },
     {
@@ -699,8 +698,8 @@
       "tier": "expected",
       "source": "spec: https://www.gsmarena.com/sony_xperia_10_iv-11522.php (XQ-CC44: https://en.wikipedia.org/wiki/Sony_Xperia_10_IV)",
       "profile": null,
-      "note": "Chip from the maker's specs (Qualcomm Snapdragon 695 (SM6375)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. Sony unlocks the bootloader of global models (XQ-…) through its developer site; Japanese carrier models (SO-/SOG/A…SO) can't be unlocked. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 695 (SM6375)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Sony, küresel modellerin (XQ-…) önyükleyici kilidini geliştirici sitesinden açar; Japon operatör modellerinin (SO-/SOG/A…SO) kilidi açılamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
+      "note": "Chip from the maker's specs (Qualcomm Snapdragon 695 (SM6375)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. The host app can be installed on global models (XQ-…), but not on Japanese carrier models (SO-/SOG/A…SO). No firmware of this exact model yet, so the call test decides.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 695 (SM6375)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Ana cihaz uygulaması küresel modellere (XQ-…) kurulabilir, Japon operatör modellerine (SO-/SOG/A…SO) kurulamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
     },
     {
       "name": "Xperia 10 V",
@@ -715,8 +714,8 @@
       "tier": "expected",
       "source": "spec: https://m.gsmarena.com/sony_xperia_10_v-12264.php",
       "profile": null,
-      "note": "Chip from the maker's specs (Qualcomm Snapdragon 695 (SM6375)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. Sony unlocks the bootloader of global models (XQ-…) through its developer site; Japanese carrier models (SO-/SOG/A…SO) can't be unlocked. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 695 (SM6375)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Sony, küresel modellerin (XQ-…) önyükleyici kilidini geliştirici sitesinden açar; Japon operatör modellerinin (SO-/SOG/A…SO) kilidi açılamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
+      "note": "Chip from the maker's specs (Qualcomm Snapdragon 695 (SM6375)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. The host app can be installed on global models (XQ-…), but not on Japanese carrier models (SO-/SOG/A…SO). No firmware of this exact model yet, so the call test decides.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 695 (SM6375)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Ana cihaz uygulaması küresel modellere (XQ-…) kurulabilir, Japon operatör modellerine (SO-/SOG/A…SO) kurulamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
     },
     {
       "name": "Xperia 5 III",
@@ -732,8 +731,8 @@
       "tier": "expected",
       "source": "spec: https://www.gsmarena.com/sony_xperia_5_iii-10851.php (XQ-BQ42: https://en.wikipedia.org/wiki/Sony_Xperia_5_III)",
       "profile": null,
-      "note": "Chip from the maker's specs (Qualcomm Snapdragon 888 (SM8350)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. Sony unlocks the bootloader of global models (XQ-…) through its developer site; Japanese carrier models (SO-/SOG/A…SO) can't be unlocked. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 888 (SM8350)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Sony, küresel modellerin (XQ-…) önyükleyici kilidini geliştirici sitesinden açar; Japon operatör modellerinin (SO-/SOG/A…SO) kilidi açılamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
+      "note": "Chip from the maker's specs (Qualcomm Snapdragon 888 (SM8350)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. The host app can be installed on global models (XQ-…), but not on Japanese carrier models (SO-/SOG/A…SO). No firmware of this exact model yet, so the call test decides.",
+      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 888 (SM8350)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Ana cihaz uygulaması küresel modellere (XQ-…) kurulabilir, Japon operatör modellerine (SO-/SOG/A…SO) kurulamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
     },
     {
       "name": "S19 Max Pro S",
@@ -761,8 +760,8 @@
       "family": null,
       "tier": "unsupported",
       "profile": null,
-      "note": "Huawei doesn't unlock bootloaders, so this phone can't be rooted to become a host (it also launched on Android 10 without Google services).",
-      "note_tr": "Huawei önyükleyici kilidini açmıyor, bu yüzden bu telefon ana cihaz olmak için root'lanamaz (ayrıca Google servisleri olmadan Android 10 ile çıktı).",
+      "note": "The host app can't be installed on this phone (it also launched on Android 10 without Google services).",
+      "note_tr": "Bu telefona ana cihaz uygulaması kurulamaz (ayrıca Google servisleri olmadan Android 10 ile çıktı).",
       "source": "spec: https://m.gsmarena.com/huawei_p_smart_2021-10475.php"
     },
     {
@@ -778,9 +777,9 @@
       "tier": "expected",
       "profile": null,
       "family": "qcom-legacy",
-      "note": "A user's rooted Nokia 3.2 on stock Android 11 passed the call test on 27 Nov 2026. Put the SIM in the first slot: with the SIM in the second slot the other side can't hear you yet. HMD has no official bootloader unlock: on this model it worked with the usual fastboot commands on some firmware versions, and may not on every one.",
-      "note_tr": "Bir kullanıcının root'lu, stok Android 11 yüklü Nokia 3.2'si 27 Kasım 2026'da arama testini geçti. SIM kartı birinci yuvaya takın: SIM ikinci yuvadayken karşı taraf sizi henüz duyamıyor. HMD'nin resmi bir önyükleyici kilit açma yolu yok: bu modelde bazı yazılım sürümlerinde alışılmış fastboot komutlarıyla açılabildi, her sürümde açılmayabilir.",
-      "source": "call test 27 Nov 2026; unlock: https://www.xda-developers.com/hmd-global-nokia-4-3-2-bootloader-unlocked-without-disassembly-android-10/"
+      "note": "A Nokia 3.2 on Android 11 passed the call test on 27 Nov 2026. Put the SIM in the first slot: with the SIM in the second slot the other side can't hear you yet. The host app may not install on every firmware version of this model.",
+      "note_tr": "Android 11 yüklü bir Nokia 3.2, 27 Kasım 2026'da arama testini geçti. SIM kartı birinci yuvaya takın: SIM ikinci yuvadayken karşı taraf sizi henüz duyamıyor. Ana cihaz uygulaması bu modelin her yazılım sürümüne kurulamayabilir.",
+      "source": "call test 27 Nov 2026"
     }
   ],
   "rules": [
@@ -790,8 +789,8 @@
         "honor"
       ],
       "tier": "unsupported",
-      "reason": "The bootloader can't be unlocked, so the phone can't be rooted.",
-      "reason_tr": "Önyükleyicinin kilidi açılamadığı için telefon root'lanamaz."
+      "reason": "The host app can't be installed on these phones.",
+      "reason_tr": "Bu telefonlara ana cihaz uygulaması kurulamaz."
     },
     {
       "manufacturers": [
@@ -800,17 +799,16 @@
         "iqoo"
       ],
       "tier": "unsupported",
-      "reason": "These phones almost never allow bootloader unlocking.",
-      "reason_tr": "Bu telefonlar önyükleyici kilidinin açılmasına neredeyse hiç izin vermez."
+      "reason": "The host app can't be installed on almost any of these phones.",
+      "reason_tr": "Bu telefonların neredeyse hiçbirine ana cihaz uygulaması kurulamaz."
     },
     {
       "manufacturers": [
         "realme"
       ],
       "tier": "unsupported",
-      "reason": "Realme allows bootloader unlocking on only a few models (its Deep Testing app); most can't be rooted.",
-      "reason_tr": "Realme önyükleyici kilidinin açılmasına yalnızca birkaç modelde (Deep Testing uygulaması) izin verir; çoğu root'lanamaz.",
-      "source": "https://www.thetechoutlook.com/news/os/realme-gt-8-and-realme-gt-8-pro-official-bootloader-unlocking-tool-now-available-in-china/"
+      "reason": "The host app can be installed on only a few Realme models.",
+      "reason_tr": "Ana cihaz uygulaması yalnızca birkaç Realme modeline kurulabilir."
     },
     {
       "manufacturers": [
@@ -818,9 +816,8 @@
         "lg"
       ],
       "tier": "unsupported",
-      "reason": "LG closed its bootloader unlock service at the end of 2021, so LG phones can't be rooted any more.",
-      "reason_tr": "LG önyükleyici kilit açma hizmetini 2021 sonunda kapattı, bu yüzden LG telefonlar artık root'lanamaz.",
-      "source": "https://www.xda-developers.com/lg-bootloader-unlocking-shut-down-december-31/"
+      "reason": "The host app can't be installed on LG phones any more.",
+      "reason_tr": "LG telefonlara artık ana cihaz uygulaması kurulamaz."
     },
     {
       "manufacturers": [
@@ -832,9 +829,8 @@
         "Nokia 3.2"
       ],
       "tier": "unsupported",
-      "reason": "HMD (Nokia) phones don't allow bootloader unlocking. The Nokia 3.2 is an exception.",
-      "reason_tr": "HMD (Nokia) telefonlar önyükleyici kilidinin açılmasına izin vermez. Nokia 3.2 bir istisnadır.",
-      "source": "https://nokiamob.net/2019/11/02/official-nokia-mobile-will-remove-the-option-to-unlock-the-nokia-7-2-and-nokia-6-2-bootloader/"
+      "reason": "The host app can't be installed on HMD (Nokia) phones. The Nokia 3.2 is an exception.",
+      "reason_tr": "HMD (Nokia) telefonlara ana cihaz uygulaması kurulamaz. Nokia 3.2 bir istisnadır."
     },
     {
       "manufacturers": [
@@ -842,8 +838,8 @@
       ],
       "model_regex": "^SM-[A-Z][0-9]{3,4}[A-Z]?(U|U1|W)$",
       "tier": "unsupported",
-      "reason": "US and Canadian Samsung models can't be bootloader-unlocked.",
-      "reason_tr": "ABD ve Kanada Samsung modellerinin önyükleyici kilidi açılamaz."
+      "reason": "The host app can't be installed on US and Canadian Samsung models.",
+      "reason_tr": "ABD ve Kanada Samsung modellerine ana cihaz uygulaması kurulamaz."
     },
     {
       "min_sdk": 30,
@@ -871,16 +867,16 @@
       "name": "Samsung Exynos",
       "name_tr": "Samsung Exynos",
       "router": false,
-      "about": "Galaxy phones with newer Exynos chips (2018 on). Samsung's own firmware has a digital call route (phone as call modem) on every Exynos Galaxy we checked; it needs a test phone before we turn it on. Until then: Basic mode (SMS, call control, hotspot) if the phone can be rooted.",
-      "about_tr": "Daha yeni Exynos işlemcili (2018 ve sonrası) Galaxy telefonlar. Samsung'un kendi yazılımında, incelediğimiz her Exynos Galaxy'de dijital bir arama yolu (telefonu arama modemi olarak kullanma) var; açmadan önce bir test telefonunda denememiz gerekiyor. O zamana kadar: telefon root'lanabiliyorsa Temel mod (SMS, arama kontrolü, hotspot).",
+      "about": "Galaxy phones with newer Exynos chips (2018 on). Samsung's own firmware has a digital call route (phone as call modem) on every Exynos Galaxy we checked; it needs a test phone before we turn it on. Until then: Basic mode (SMS, call control, hotspot) if the host app can be installed.",
+      "about_tr": "Daha yeni Exynos işlemcili (2018 ve sonrası) Galaxy telefonlar. Samsung'un kendi yazılımında, incelediğimiz her Exynos Galaxy'de dijital bir arama yolu (telefonu arama modemi olarak kullanma) var; açmadan önce bir test telefonunda denememiz gerekiyor. O zamana kadar: ana cihaz uygulaması kurulabiliyorsa Temel mod (SMS, arama kontrolü, hotspot).",
       "research": "tools/corpus/research/exynos-abox.md"
     },
     "exynos-audmixer": {
       "name": "Samsung Exynos (older: 7870/7570)",
       "name_tr": "Samsung Exynos (eski: 7870/7570)",
       "router": true,
-      "about": "Older Galaxy phones with an Exynos 7870 or 7570 chip (J7 Prime, J7 Pro, J7 Nxt, J6, J4, A6, M10…). Samsung's updates stop at Android 10, so they need a custom ROM with Android 11 or newer, and custom ROMs have no VoLTE: calls go over 2G/3G where the operator still runs them. The host builds Samsung's own digital call route (phone as call modem) on the phone itself. Proven on a Galaxy J7 Prime (2 Nov 2026); every phone still runs the call test.",
-      "about_tr": "Exynos 7870 ya da 7570 işlemcili eski Galaxy telefonlar (J7 Prime, J7 Pro, J7 Nxt, J6, J4, A6, M10…). Samsung'un güncellemeleri Android 10'da bitiyor; bu yüzden Android 11 veya daha yeni bir özel ROM gerekir ve özel ROM'larda VoLTE yok: aramalar, operatör hâlâ sunuyorsa 2G/3G üzerinden yapılır. Ana cihaz, Samsung'un kendi dijital arama yolunu (telefonu arama modemi olarak kullanma) telefonun üzerinde kendisi kurar. Bir Galaxy J7 Prime'da kanıtlandı (2 Kasım 2026); her telefon yine de arama testini yapar.",
+      "about": "Older Galaxy phones with an Exynos 7870 or 7570 chip (J7 Prime, J7 Pro, J7 Nxt, J6, J4, A6, M10…). Samsung's updates stop at Android 10, but the host app needs Android 11 or newer. These phones have no VoLTE on those versions: calls go over 2G/3G where the operator still runs them. The host builds Samsung's own digital call route (phone as call modem) on the phone itself. Proven on a Galaxy J7 Prime (2 Nov 2026); every phone still runs the call test.",
+      "about_tr": "Exynos 7870 ya da 7570 işlemcili eski Galaxy telefonlar (J7 Prime, J7 Pro, J7 Nxt, J6, J4, A6, M10…). Samsung'un güncellemeleri Android 10'da bitiyor, ana cihaz uygulaması ise Android 11 veya üzerini gerektirir. Bu telefonlarda o sürümlerde VoLTE yok: aramalar, operatör hâlâ sunuyorsa 2G/3G üzerinden yapılır. Ana cihaz, Samsung'un kendi dijital arama yolunu (telefonu arama modemi olarak kullanma) telefonun üzerinde kendisi kurar. Bir Galaxy J7 Prime'da kanıtlandı (2 Kasım 2026); her telefon yine de arama testini yapar.",
       "research": "tools/corpus/research/exynos-audmixer.md"
     },
     "qcom-agm": {
@@ -935,8 +931,8 @@
       "name": "Google Tensor (Pixel 6 and newer)",
       "name_tr": "Google Tensor (Pixel 6 ve sonrası)",
       "router": false,
-      "about": "Pixel 6 and newer use Google's own audio processor. Its open driver offers the caller's voice alone, a digital input into the call and a route that leaves the earpiece silent; it needs a test phone (Pixel 6a or 7a) before we turn it on. Until then: Basic mode (Verizon Pixels can't be unlocked).",
-      "about_tr": "Pixel 6 ve sonrası Google'ın kendi ses işlemcisini kullanır. Açık kaynak sürücüsü yalnızca karşı tarafın sesini, aramaya dijital bir girişi ve ahizeyi sessiz bırakan bir yolu sunuyor; açmadan önce bir test telefonunda (Pixel 6a veya 7a) denememiz gerekiyor. O zamana kadar: Temel mod (Verizon Pixel'lerin kilidi açılamaz).",
+      "about": "Pixel 6 and newer use Google's own audio processor. Its open driver offers the caller's voice alone, a digital input into the call and a route that leaves the earpiece silent; it needs a test phone (Pixel 6a or 7a) before we turn it on. Until then: Basic mode (the host app can't be installed on Verizon Pixels).",
+      "about_tr": "Pixel 6 ve sonrası Google'ın kendi ses işlemcisini kullanır. Açık kaynak sürücüsü yalnızca karşı tarafın sesini, aramaya dijital bir girişi ve ahizeyi sessiz bırakan bir yolu sunuyor; açmadan önce bir test telefonunda (Pixel 6a veya 7a) denememiz gerekiyor. O zamana kadar: Temel mod (Verizon Pixel'lere ana cihaz uygulaması kurulamaz).",
       "research": "tools/corpus/research/google-tensor.md"
     }
   }

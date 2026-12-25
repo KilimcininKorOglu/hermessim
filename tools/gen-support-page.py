@@ -1,14 +1,47 @@
 #!/usr/bin/env python3
 # Generate the public support page (docs/index.html of the public repo) from profiles/support.json, so the page,
-# the host app and the iPhone app always show the same table. GPL-3.0-or-later.
+# the host app and the iPhone app always show the same table. The page alone also names how a phone is modified: those
+# texts are in profiles/support.web.json. GPL-3.0-or-later.
 #   tools/gen-support-page.py [out.html]
 import json
 import os
 import sys
+from typing import Any
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-table = json.load(open(os.path.join(ROOT, "profiles", "support.json"), encoding="utf-8"))
-out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "public", "docs", "index.html")
+
+
+def profile(name: str) -> dict[str, Any]:
+    with open(os.path.join(ROOT, "profiles", name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def only(rows: list[dict[str, Any]], what: object) -> dict[str, Any]:
+    if len(rows) != 1:
+        sys.exit(f"support page: {what} matches {len(rows)} rows of support.json")
+    return rows[0]
+
+
+def add_phone_texts(phones: list[dict[str, Any]], web: list[dict[str, Any]]) -> None:
+    written = [p for p in phones if p.get("source") != "corpus"]
+    for texts in web:
+        for name in texts.pop("names"):
+            only([p for p in written if f"{p['brand']} {p['name']}" == name], name).update(texts)
+
+
+def with_web_texts(table: dict[str, Any], web: dict[str, Any]) -> dict[str, Any]:
+    """The table with the page's own texts over it; a text that matches no row stops the page."""
+    add_phone_texts(table["phones"], web["phones"])
+    for texts in web["rules"]:
+        makers = texts["manufacturers"]
+        only([r for r in table["rules"] if r.get("manufacturers") == makers], makers).update(texts)
+    for family, texts in web["families"].items():
+        table["families"][family].update(texts)
+    return table
+
+
+table = with_web_texts(profile("support.json"), profile("support.web.json"))
+out= sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "public", "docs", "index.html")
 
 PAGE = r"""<!doctype html>
 <html lang="en">

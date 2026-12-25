@@ -25,6 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The clients download this table and are published in app stores: it must not name how a phone is modified.
+      - name: Check the table
+        run: python3 tools/sync-support-table.py --check
+
       - name: Upload the table
         env:
           HERMESSIM_RELEASE_TOKEN: ${{ secrets.HERMESSIM_RELEASE_TOKEN }}
