@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- HermesSIM host, Turkish. GPL-3.0-or-later. Keep in step with values/strings.xml -->
 <resources>
-    <string name="app_name">HermesSIM Ana Cihaz</string>
-    <string name="notif_channel">HermesSIM Ana Cihaz</string>
+    <string name="app_name">HermesSIM Host</string>
+    <string name="notif_channel">HermesSIM Host</string>
     <string name="notif_text">HermesSIM çalışıyor. Ayrıntıları görmek için dokunun.</string>
     <string name="host_version">Ana cihaz uygulaması %s</string>
     <string name="progress">Adım %1$d / %2$d</string>
@@ -31,7 +31,7 @@
     <string name="root_checking">Root kontrol ediliyor… Magisk izin isterse İzin ver\'e dokunun.</string>
     <string name="root_no_su">Bu telefonda root bulunamadı. Önce Magisk\'i yükleyin. Adımları Magisk rehberinde bulabilirsiniz.</string>
     <string name="root_timeout">%1$s yanıt vermedi. Root\'u kontrol et\'e yeniden dokunun. %1$s izin isterse İzin ver\'e dokunun.</string>
-    <string name="root_denied">Root izni verilmedi. %1$s → Süper kullanıcı bölümünden HermesSIM Ana Cihaz uygulamasına izin verin. Ardından yeniden kontrol edin.</string>
+    <string name="root_denied">Root izni verilmedi. %1$s → Süper kullanıcı bölümünden HermesSIM Host uygulamasına izin verin. Ardından yeniden kontrol edin.</string>
     <string name="btn_check_root">Root\'u kontrol et</string>
     <string name="btn_magisk_guide">Magisk rehberini aç</string>
 
@@ -191,7 +191,7 @@
     <string name="btn_install_here">Bu uygulamadan yükle</string>
     <string name="btn_close">Kapat</string>
     <string name="fix_dialer">Varsayılan telefon uygulaması HermesSIM değil.</string>
-    <string name="fix_root_refused">Root izni verilmedi. %1$s → Süper kullanıcı bölümünden HermesSIM Ana Cihaz uygulamasına izin verin. Ardından Şimdi düzelt\'e dokunun.</string>
+    <string name="fix_root_refused">Root izni verilmedi. %1$s → Süper kullanıcı bölümünden HermesSIM Host uygulamasına izin verin. Ardından Şimdi düzelt\'e dokunun.</string>
     <string name="perm_phone">telefon</string>
     <string name="perm_sms">SMS</string>
     <string name="perm_bluetooth">Bluetooth</string>
@@ -218,7 +218,7 @@
     <string name="mark_wait">sürüyor</string>
     <string name="retire_step_check">Root kontrol ediliyor…</string>
     <string name="retire_in_call">Şu anda bir arama sürdüğü için hiçbir değişiklik yapılmadı. Arama bittiğinde yeniden deneyin.</string>
-    <string name="retire_no_root">Root izni verilmediği için hiçbir değişiklik yapılmadı. %1$s → Süper kullanıcı bölümünden HermesSIM Ana Cihaz uygulamasına izin verin. Ardından yeniden deneyin.</string>
+    <string name="retire_no_root">Root izni verilmediği için hiçbir değişiklik yapılmadı. %1$s → Süper kullanıcı bölümünden HermesSIM Host uygulamasına izin verin. Ardından yeniden deneyin.</string>
     <string name="retire_prepare_failed">Kaldırma işlemi hazırlanamadığı için hiçbir değişiklik yapılmadı. Yeniden deneyin. Sorun devam ederse aşağıdan rapor gönderin.</string>
     <string name="retire_unpaired">Telefonunuz bu ana cihazı listesinden kaldırdı. Kullanmaya devam etmek isterseniz telefonunuzdaki HermesSIM uygulamasında Ana cihaz ekle\'ye dokunarak yeniden ekleyin.</string>
     <string name="retire_failed_title">HermesSIM kaldırılamadı</string>
