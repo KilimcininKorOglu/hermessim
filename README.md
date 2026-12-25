@@ -64,7 +64,7 @@ This repository is the **host side** (the Android app, its root daemon and Magis
 
 ## Which phones work?
 
-See the **[support page](https://kilimcininkoroglu.github.io/hermessim/)** (also in the host app before you root, and in the client apps under Host → Check a phone). Tiers: *verified* (measured by us), *expected* (same audio platform as a verified phone), *experimental* (researched, not measured), *unknown*. Whatever the tier, call audio switches on only after a short **call test** on your phone; until then the host runs in Basic mode (texts, call control, hotspot).
+See the **[support page](https://kilimcininkoroglu.github.io/hermessim/)** (also in the host app before you root, and in the client apps under Host → Settings → Compatible phones). Tiers: *verified* (measured by us), *expected* (same audio platform as a verified phone), *experimental* (researched, not measured), *unknown*. Whatever the tier, call audio switches on only after a short **call test** on your phone; until then the host runs in Basic mode (texts, call control, hotspot).
 
 Requirements: Android 11 or newer, an unlockable bootloader, Magisk, Bluetooth LE peripheral support. Unlocking the bootloader erases the phone and may void its warranty. HermesSIM never changes the phone's IMEI.
 

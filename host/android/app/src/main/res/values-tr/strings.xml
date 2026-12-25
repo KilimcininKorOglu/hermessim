@@ -13,7 +13,7 @@
     <string name="cant_title">Bu telefon ana cihaz olarak kullanılamaz</string>
     <string name="cant_cpu">Bu telefonun işlemcisi desteklenmiyor. HermesSIM yalnızca ARM işlemcili telefonlarda çalışır.</string>
     <string name="cant_unsupported_generic">Bu telefonun önyükleyici kilidi açılamadığı için telefon root\'lanamıyor.</string>
-    <string name="cant_alt">Elinizde başka bir yedek telefon varsa, uygun olup olmadığını HermesSIM uygulamasındaki Ana cihaz → Telefon sorgula bölümünden öğrenebilirsiniz.</string>
+    <string name="cant_alt">Elinizde başka bir yedek telefon varsa, uygun olup olmadığını HermesSIM uygulamasındaki Ana cihaz → Ayarlar → Uyumlu telefonlar bölümünden öğrenebilirsiniz.</string>
 
     <string name="unlock_title">Önyükleyici kilidini açın</string>
     <string name="unlock_body">Telefonu root\'lamak için önce önyükleyici kilidinin açılması gerekir. Ayarlar → Telefon hakkında bölümünde Yapım numarasına 7 kez dokunarak Geliştirici seçeneklerini açın. Ardından Geliştirici seçeneklerindeki OEM kilidini açma ayarını etkinleştirin.</string>

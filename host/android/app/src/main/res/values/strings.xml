@@ -14,7 +14,7 @@
     <string name="cant_title">This phone can\'t be used as a host</string>
     <string name="cant_cpu">This phone\'s processor isn\'t supported. HermesSIM only runs on phones with an ARM processor.</string>
     <string name="cant_unsupported_generic">This phone\'s bootloader can\'t be unlocked, so the phone can\'t be rooted.</string>
-    <string name="cant_alt">If you have another spare phone, you can check whether it works in the HermesSIM app under Host → Check a phone.</string>
+    <string name="cant_alt">If you have another spare phone, you can check whether it works in the HermesSIM app under Host → Settings → Compatible phones.</string>
 
     <!-- bootloader -->
     <string name="unlock_title">Unlock the bootloader</string>
