@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.8",
+    "code": 110,
+    "en": "Texts: four Turkish texts about the call audio level and battery care follow the same spelling as the HermesSIM app on your phone. The English texts stay the same.",
+    "tr": "Metinler: arama sesinin düzeyini ve pil korumasını anlatan dört metin, telefonunuzdaki HermesSIM uygulamasıyla aynı yazım biçimini kullanıyor. İki noktadan sonraki sözcük artık küçük harfle başlıyor."
+  },
+  {
     "version": "1.6.7",
     "code": 109,
     "en": "Texts: the app has one name in every language, \"HermesSIM Host\". The texts that send you to the HermesSIM app on your phone use its current page names: a locked, blocked or switched off SIM is under \"Lines\", and the list of phones that can be a host is under \"Settings\", \"Compatible phones\". The names of the buttons to tap are in quotation marks.",
