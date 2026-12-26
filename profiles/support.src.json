@@ -1,7 +1,7 @@
 {
   "comment": "HermesSIM support table, hand-written part. tools/corpus/gen_support.py merges it with the AndroidDumps corpus into profiles/support.json (do not edit that one). Tiers: verified = measured by us; expected = its own firmware shows our auto profile builds (same family as a verified phone), or every Android 11+ phone with its chip does, or its family's route is built from the kernel's own controls and passed a call test on a phone of that family; experimental = our family, but its files need a hand-made profile, or its chip's phones aren't all known to build; not_yet = an audio family we can't drive yet (Basic mode: SMS, call control, hotspot); unsupported = rules below (the host app can't be installed). The clients ship this table: texts that name how a phone is modified go in support.web.json. Full voice still needs the in-app call test on every phone.",
   "version": 5,
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
   "phones": [
     {
       "name": "Galaxy S20 FE",
@@ -49,7 +49,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same board as the verified S20 FE (r8q), so the host uses its measured profile. Its own kernel wasn't checked: the call test decides.",
-      "note_tr": "Doğrulanmış S20 FE ile aynı kart (r8q), bu yüzden ana cihaz onun ölçülmüş profilini kullanır. Kendi çekirdeği incelenmedi: karar arama testinde.",
+      "note_tr": "Bu telefon, doğrulanmış S20 FE ile aynı donanımı (r8q) kullanır. Bu nedenle S20 FE'nin ses profiliyle çalışır. Bu modelin kendi yazılımını incelemedik. Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -66,7 +66,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same Qualcomm call-audio controls, in-call music PCM 23 like the S20 FE; TI amp (TAS256x DAC Mute).",
-      "note_tr": "S20 FE ile aynı Qualcomm arama sesi kontrolleri, arama içi müzik PCM 23; TI amfi (TAS256x DAC Mute).",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini kullanır. Ses yükselticisi farklıdır (TI). Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -83,7 +83,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same platform and audio configs as the Galaxy A52 4G.",
-      "note_tr": "Galaxy A52 4G ile aynı platform ve ses yapılandırması.",
+      "note_tr": "Galaxy A52 4G ile aynı donanımı ve ses yapılandırmasını kullanır. Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -101,7 +101,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same controls and the same Cirrus amp mutes as the S20 FE. The host app may not install on One UI 8: buy one on One UI 7 or older.",
-      "note_tr": "S20 FE ile aynı kontroller ve aynı Cirrus amfi susturmaları. One UI 8 yüklü telefonlara ana cihaz uygulaması kurulamayabilir: One UI 7 veya daha eskisini alın.",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini ve ses yükselticisini (Cirrus) kullanır. Sonucu arama testi gösterir. One UI 8 yüklü telefonlara ana cihaz uygulaması kurulamayabilir. Bu nedenle One UI 7 veya daha eski sürümlü bir telefon alın.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -118,7 +118,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same controls, in-call music PCM 23; TI amp like the A52.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 23; A52 ile aynı TI amfi.",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini kullanır. Ses yükselticisi Galaxy A52 ile aynıdır (TI). Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -152,7 +152,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same controls, in-call music PCM 23.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 23.",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini kullanır. Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -170,7 +170,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same controls (confirmed on a Turkish firmware), in-call music PCM 27.",
-      "note_tr": "Aynı kontroller (Türkiye yazılımında doğrulandı), arama içi müzik PCM 27.",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini kullanır (Türkiye yazılımında doğrulandı). Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -188,7 +188,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same controls, in-call music PCM 27.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 27.",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini kullanır. Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -207,7 +207,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same controls, in-call music PCM 23; Awinic amp with speaker/earpiece switches.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 23; hoparlör/kulaklık anahtarlı Awinic amfi.",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini kullanır. Ses yükselticisi farklıdır (Awinic). Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -224,7 +224,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same controls, in-call music PCM 23; Cirrus amps.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 23; Cirrus amfiler.",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini kullanır. Ses yükselticileri Cirrus markadır. Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -241,7 +241,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same controls, in-call music PCM 27.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 27.",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini kullanır. Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -258,7 +258,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same controls, in-call music PCM 27.",
-      "note_tr": "Aynı kontroller, arama içi müzik PCM 27.",
+      "note_tr": "Arama sesi için S20 FE ile aynı ses kontrollerini kullanır. Sonucu arama testi gösterir.",
       "source": "docs/desk-study/expected-list.md",
       "family": "qcom-legacy"
     },
@@ -275,7 +275,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Its Android 11 firmware has the same Qualcomm call-audio controls as the verified S20 FE (in-call music on PCM 27).",
-      "note_tr": "Android 11 yazılımında doğrulanmış S20 FE ile aynı Qualcomm arama ses kontrolleri var (arama içi müzik PCM 27'de).",
+      "note_tr": "Android 11 yazılımı, arama sesi için doğrulanmış S20 FE ile aynı ses kontrollerini kullanır. Sonucu arama testi gösterir.",
       "source": "docs/desk-study/redmi-note-8.md",
       "family": "qcom-legacy"
     },
@@ -292,7 +292,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Exynos 9611. Exynos call audio isn't supported yet; it's the next family we're working on. Basic mode (SMS, call control, hotspot) works.",
-      "note_tr": "Exynos 9611. Exynos arama sesi henüz desteklenmiyor; üzerinde çalıştığımız bir sonraki aile. Temel mod (SMS, arama yönetimi, hotspot) çalışır.",
+      "note_tr": "Exynos 9611. Exynos işlemcilerde arama sesi henüz desteklenmiyor. Sıradaki çalışmamız bu işlemciler. Temel mod (SMS, arama yönetimi, hotspot) çalışır.",
       "source": "docs/desk-study/galaxy-a51.md",
       "family": "exynos-abox"
     },
@@ -329,7 +329,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Same MediaTek audio family as the verified Redmi Note 8 Pro (Helio P65, MT6768 platform).",
-      "note_tr": "Doğrulanan Redmi Note 8 Pro ile aynı MediaTek ses ailesi (Helio P65, MT6768 platformu).",
+      "note_tr": "Arama sesi için doğrulanmış Redmi Note 8 Pro ile aynı MediaTek ses sistemini kullanır (Helio P65, MT6768). Sonucu arama testi gösterir.",
       "source": "docs/desk-study/galaxy-a31.md",
       "family": "mtk-afe"
     },
@@ -347,7 +347,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Chip from the maker's specs (MediaTek Helio G80 (MT6769V)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G80 (MT6769V)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde.",
+      "note_tr": "İşlemcisi MediaTek Helio G80 (MT6769V) (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a32-10753.php",
       "family": "mtk-afe"
     },
@@ -365,7 +365,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Chip from the maker's specs (MediaTek Helio G80 (MT6769V)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G80 (MT6769V)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde.",
+      "note_tr": "İşlemcisi MediaTek Helio G80 (MT6769V) (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a22-10948.php",
       "family": "mtk-afe"
     },
@@ -383,7 +383,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Chip from the maker's specs (MediaTek Helio G85 (MT6769V)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G85 (MT6769V)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde.",
+      "note_tr": "İşlemcisi MediaTek Helio G85 (MT6769V) (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a05-12583.php",
       "family": "mtk-afe"
     },
@@ -402,7 +402,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Chip from the maker's specs (Snapdragon 450): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Snapdragon 450): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde.",
+      "note_tr": "İşlemcisi Snapdragon 450 (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a02s-10603.php",
       "family": "qcom-legacy"
     },
@@ -420,7 +420,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Exynos 850): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 850): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Exynos 850 (üreticinin verdiği bilgi). Samsung Exynos işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a13-11402.php",
       "family": "exynos-abox"
     },
@@ -438,7 +438,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Exynos 850): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 850): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Exynos 850 (üreticinin verdiği bilgi). Samsung Exynos işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://www.gsmarena.com/samsung_galaxy_a04s-11803.php",
       "family": "exynos-abox"
     },
@@ -457,7 +457,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (MediaTek Helio P35 (MT6765)): the MediaTek (older entry-level) family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio P35 (MT6765)): MediaTek (eski giriş seviyesi) ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi MediaTek Helio P35 (MT6765) (üreticinin verdiği bilgi). MediaTek'in eski giriş seviyesi işlemcilerinde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a03s-10937.php",
       "family": "mtk-legacy"
     },
@@ -475,7 +475,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Exynos 1380): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1380): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Exynos 1380 (üreticinin verdiği bilgi). Samsung Exynos işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a35-12705.php",
       "family": "exynos-abox"
     },
@@ -493,7 +493,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Exynos 1280): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1280): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Exynos 1280 (üreticinin verdiği bilgi). Samsung Exynos işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://www.gsmarena.com/samsung_galaxy_a53_5g-11268.php",
       "family": "exynos-abox"
     },
@@ -510,7 +510,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Exynos 2200): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 2200): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Exynos 2200 (üreticinin verdiği bilgi). Samsung Exynos işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_s22_5g-11253.php",
       "family": "exynos-abox"
     },
@@ -527,7 +527,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Exynos 9820): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 9820): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Exynos 9820 (üreticinin verdiği bilgi). Samsung Exynos işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: GSMArena spec sheet; same chip as the S10e dump (dumps/samsung/beyond0)",
       "family": "exynos-abox"
     },
@@ -544,7 +544,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Exynos 9820): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 9820): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Exynos 9820 (üreticinin verdiği bilgi). Samsung Exynos işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: GSMArena spec sheet; same chip as the S10e dump (dumps/samsung/beyond0)",
       "family": "exynos-abox"
     },
@@ -561,7 +561,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Unisoc T606): the Unisoc (T606/T610/T618/T7xx) family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Unisoc T606): Unisoc (T606/T610/T618/T7xx) ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Unisoc T606 (üreticinin verdiği bilgi). Unisoc işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/tecno_spark_10c-12199.php",
       "family": "unisoc"
     },
@@ -578,7 +578,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (MediaTek Helio G37 (MT6765)): the MediaTek (older entry-level) family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G37 (MT6765)): MediaTek (eski giriş seviyesi) ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi MediaTek Helio G37 (MT6765) (üreticinin verdiği bilgi). MediaTek'in eski giriş seviyesi işlemcilerinde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://www.gsmarena.com/tecno_spark_10-12178.php",
       "family": "mtk-legacy"
     },
@@ -595,7 +595,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Chip from the maker's specs (MediaTek Helio G85 (MT6769Z)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G85 (MT6769Z)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde.",
+      "note_tr": "İşlemcisi MediaTek Helio G85 (MT6769Z) (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir.",
       "source": "spec: https://telset.id/harga-spesifikasi/tecno/tecno-camon-20",
       "family": "mtk-afe"
     },
@@ -610,7 +610,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Chip from the maker's specs (MediaTek Helio G88 (MT6769H)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G88 (MT6769H)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde.",
+      "note_tr": "İşlemcisi MediaTek Helio G88 (MT6769H) (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir.",
       "source": "spec: https://m.gsmarena.com/infinix_hot_30-12214.php",
       "family": "mtk-afe"
     },
@@ -629,7 +629,7 @@
       "tier": "expected",
       "profile": null,
       "note": "Chip from the maker's specs (MediaTek Helio G99): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (MediaTek Helio G99): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde.",
+      "note_tr": "İşlemcisi MediaTek Helio G99 (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir.",
       "source": "spec: https://www.donanimhaber.com/casper-via-x30-plus-tanitildi-iste-ozellikleri-ve-fiyati--161885",
       "family": "mtk-afe"
     },
@@ -647,7 +647,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Exynos 1280): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 1280): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Exynos 1280 (üreticinin verdiği bilgi). Samsung Exynos işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_a33_5g-ampp-11429.php",
       "family": "exynos-abox"
     },
@@ -664,7 +664,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Exynos 990): the Samsung Exynos family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Exynos 990): Samsung Exynos ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Exynos 990 (üreticinin verdiği bilgi). Samsung Exynos işlemcilerde arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "source": "spec: https://m.gsmarena.com/samsung_galaxy_note20-10338.php",
       "family": "exynos-abox"
     },
@@ -681,7 +681,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the maker's specs (Google Tensor G3): the Google Tensor (Pixel 6 and newer) family, not supported for call audio yet. Basic mode works if the host app can be installed.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Google Tensor G3): Google Tensor (Pixel 6 ve sonrası) ailesi, arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
+      "note_tr": "İşlemcisi Google Tensor G3 (üreticinin verdiği bilgi). Google Tensor işlemcilerde (Pixel 6 ve sonrası) arama sesi henüz desteklenmiyor. Ana cihaz uygulaması kurulabiliyorsa Temel mod çalışır.",
       "family": "google-tensor"
     },
     {
@@ -699,7 +699,7 @@
       "source": "spec: https://www.gsmarena.com/sony_xperia_10_iv-11522.php (XQ-CC44: https://en.wikipedia.org/wiki/Sony_Xperia_10_IV)",
       "profile": null,
       "note": "Chip from the maker's specs (Qualcomm Snapdragon 695 (SM6375)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. The host app can be installed on global models (XQ-…), but not on Japanese carrier models (SO-/SOG/A…SO). No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 695 (SM6375)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Ana cihaz uygulaması küresel modellere (XQ-…) kurulabilir, Japon operatör modellerine (SO-/SOG/A…SO) kurulamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
+      "note_tr": "İşlemcisi Qualcomm Snapdragon 695 (SM6375) (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Ana cihaz uygulaması küresel modellere (XQ-…) kurulabilir, Japon operatör modellerine (SO-/SOG/A…SO) kurulamaz. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir."
     },
     {
       "name": "Xperia 10 V",
@@ -715,7 +715,7 @@
       "source": "spec: https://m.gsmarena.com/sony_xperia_10_v-12264.php",
       "profile": null,
       "note": "Chip from the maker's specs (Qualcomm Snapdragon 695 (SM6375)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. The host app can be installed on global models (XQ-…), but not on Japanese carrier models (SO-/SOG/A…SO). No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 695 (SM6375)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Ana cihaz uygulaması küresel modellere (XQ-…) kurulabilir, Japon operatör modellerine (SO-/SOG/A…SO) kurulamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
+      "note_tr": "İşlemcisi Qualcomm Snapdragon 695 (SM6375) (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Ana cihaz uygulaması küresel modellere (XQ-…) kurulabilir, Japon operatör modellerine (SO-/SOG/A…SO) kurulamaz. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir."
     },
     {
       "name": "Xperia 5 III",
@@ -732,7 +732,7 @@
       "source": "spec: https://www.gsmarena.com/sony_xperia_5_iii-10851.php (XQ-BQ42: https://en.wikipedia.org/wiki/Sony_Xperia_5_III)",
       "profile": null,
       "note": "Chip from the maker's specs (Qualcomm Snapdragon 888 (SM8350)): every phone with this chip on Android 11 or newer in our firmware archive has our call-audio paths. The host app can be installed on global models (XQ-…), but not on Japanese carrier models (SO-/SOG/A…SO). No firmware of this exact model yet, so the call test decides.",
-      "note_tr": "İşlemci üreticinin teknik özelliklerinden (Qualcomm Snapdragon 888 (SM8350)): arşivimizde bu işlemciyi kullanan Android 11 veya üstü her telefonda arama ses yollarımız var. Ana cihaz uygulaması küresel modellere (XQ-…) kurulabilir, Japon operatör modellerine (SO-/SOG/A…SO) kurulamaz. Bu modelin yazılımı henüz arşivimizde yok, karar arama testinde."
+      "note_tr": "İşlemcisi Qualcomm Snapdragon 888 (SM8350) (üreticinin verdiği bilgi). Bu işlemciyi kullanan ve incelediğimiz bütün Android 11 ve üzeri telefonlarda arama sesi için gereken ses yolları var. Ana cihaz uygulaması küresel modellere (XQ-…) kurulabilir, Japon operatör modellerine (SO-/SOG/A…SO) kurulamaz. Bu modelin yazılımını henüz incelemedik. Sonucu arama testi gösterir."
     },
     {
       "name": "S19 Max Pro S",
@@ -746,7 +746,7 @@
       "tier": "not_yet",
       "profile": null,
       "note": "Chip from the seller's specs (Unisoc T606): texts, call control and the hotspot work (Basic mode); call audio for Unisoc phones isn't built yet.",
-      "note_tr": "İşlemci satıcının teknik özelliklerinden (Unisoc T606): mesajlar, arama kontrolü ve hotspot çalışır (Temel mod); Unisoc telefonlar için arama sesi henüz hazır değil.",
+      "note_tr": "İşlemcisi Unisoc T606 (satıcının verdiği bilgi). Unisoc işlemcilerde arama sesi henüz desteklenmiyor. Temel mod (SMS, arama yönetimi, hotspot) çalışır.",
       "source": "spec: https://www.turkcell.com.tr/pasaj/cep-telefonu/android-telefonlar/reeder-s19-max-pro-s-128-gb"
     },
     {
@@ -868,7 +868,7 @@
       "name_tr": "Samsung Exynos",
       "router": false,
       "about": "Galaxy phones with newer Exynos chips (2018 on). Samsung's own firmware has a digital call route (phone as call modem) on every Exynos Galaxy we checked; it needs a test phone before we turn it on. Until then: Basic mode (SMS, call control, hotspot) if the host app can be installed.",
-      "about_tr": "Daha yeni Exynos işlemcili (2018 ve sonrası) Galaxy telefonlar. Samsung'un kendi yazılımında, incelediğimiz her Exynos Galaxy'de dijital bir arama yolu (telefonu arama modemi olarak kullanma) var; açmadan önce bir test telefonunda denememiz gerekiyor. O zamana kadar: ana cihaz uygulaması kurulabiliyorsa Temel mod (SMS, arama kontrolü, hotspot).",
+      "about_tr": "Daha yeni Exynos işlemcili (2018 ve sonrası) Galaxy telefonlar. Samsung'un kendi yazılımında, incelediğimiz her Exynos Galaxy'de dijital bir arama yolu (telefonu arama modemi olarak kullanma) var; açmadan önce bir test telefonunda denememiz gerekiyor. O zamana kadar: ana cihaz uygulaması kurulabiliyorsa Temel mod (SMS, arama yönetimi, hotspot).",
       "research": "tools/corpus/research/exynos-abox.md"
     },
     "exynos-audmixer": {
