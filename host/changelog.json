@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.6.9",
+    "code": 111,
+    "en": "Texts: unclear texts in the app are rewritten in plain words. The app works as before.",
+    "tr": "Metinler: uygulamadaki anlaşılmayan ve çeviri gibi duran metinler yeniden yazıldı. Uygulamanın çalışması değişmedi."
+  },
+  {
     "version": "1.6.8",
     "code": 110,
     "en": "Texts: four Turkish texts about the call audio level and battery care follow the same spelling as the HermesSIM app on your phone. The English texts stay the same.",
