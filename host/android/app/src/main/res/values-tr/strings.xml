@@ -71,13 +71,13 @@
     <string name="lock_on">PIN, desen veya şifre var. Telefon yeniden başladığında, kilit açılmadan HermesSIM çalışmaz</string>
     <string name="lock_off">Yok. Telefon yeniden başladığında HermesSIM kendiliğinden çalışır</string>
     <string name="lock_title">Ekran kilidini kaldırın</string>
-    <string name="lock_body">Ekran kilidini Yok veya Kaydırma olarak ayarlayın. Ekran kilidi PIN, desen veya şifre olursa, telefon yeniden başladığında kilit açılmadan HermesSIM çalışmaz. Çantanızda ya da evde duran bir telefonun kilidini açacak kimse de olmaz.</string>
+    <string name="lock_body">Ekran kilidini Yok veya Kaydırma olarak ayarlayın. PIN, desen veya şifre varsa telefon yeniden başladığında kilit açılmadan HermesSIM çalışmaz. Telefon çantada ya da evde dururken kilidi açacak kimse olmaz.</string>
     <string name="btn_lock_settings">Ekran kilidi ayarlarını aç</string>
     <string name="pair_code_label">Eşleştirme kodu</string>
     <string name="next_title">Telefonunuzdan devam edin</string>
     <string name="next_test">%1$s ile eşleştirme tamamlandı. Şimdi telefonunuzdaki HermesSIM uygulamasında Ana cihaz → Arama sesi → \"Arama testini yap\"a dokunun. Ardından bir arkadaşınızı arayın. Bu telefondan ses gelip gelmediğini duyabilmek için telefonu yanınızda tutun.</string>
     <string name="next_retest">Arama testinden sonra bu telefonun yazılımı güncellendi. Tam sesi yeniden açmak için arama testini telefonunuzdaki HermesSIM uygulamasından tekrarlayın.</string>
-    <string name="next_basic">%1$s ile eşleştirme tamamlandı. Bu telefonda arama sesi henüz desteklenmediği için Temel mod kullanılır. Mesajlar, arama denetimi ve hotspot çalışır. Şimdi telefonunuzdaki HermesSIM uygulamasından Kutu modunu açın.</string>
+    <string name="next_basic">%1$s ile eşleştirme tamamlandı. Bu telefonda arama sesi henüz desteklenmediği için Temel mod kullanılır. Mesajlar, arama yönetimi ve hotspot çalışır. Şimdi telefonunuzdaki HermesSIM uygulamasından Kutu modunu açın.</string>
     <string name="next_box">%1$s ile eşleştirme tamamlandı ve tam ses açık. Son adım olarak, bu telefonun ekranının kapalı kalması için telefonunuzdaki HermesSIM uygulamasından Kutu modunu açın.</string>
     <string name="sim_title">SIM kart takın</string>
     <string name="sim_body">SIM kart bulunamadı. Bir SIM kart takın ve yerine tam oturduğundan emin olun. HermesSIM, takılan SIM kartı kendiliğinden tanır.</string>
@@ -85,7 +85,7 @@
     <string name="done_title">Bu telefon hazır</string>
     <string name="done_body">Kutu modu açık. Ekran ve dokunmatik kapalı kalır, telefon ses çıkarmaz. Telefonu şarjda tutun. Telefonu yanınızda taşıyabilir (çantada da olabilir) ya da evde bırakabilirsiniz. Ayarlarını diğer telefonunuzdaki Ana cihaz sekmesinden yönetirsiniz. Bu ekranı yeniden açmak için önce Ses Açma tuşuna, ardından Ses Kısma tuşuna 3\'er kez basın.</string>
     <string name="btn_forget_phone">Bu telefonu unut ve yeniden eşleştir</string>
-    <string name="forget_phone_confirm">Bu ana cihaz şu telefonu şimdi unutur: %1$s. Telefon yeniden eşleşene kadar bu ana cihazı kullanamaz. Ardından yeni bir eşleştirme açılır.</string>
+    <string name="forget_phone_confirm">%1$s unutulsun mu? Yeniden eşleştirilene kadar bu ana cihazı kullanamaz. Unutulduktan sonra eşleştirme yeniden açılır.</string>
     <string name="btn_forget">Unut</string>
     <string name="btn_cancel">Vazgeç</string>
 
@@ -96,8 +96,8 @@
     <string name="tier_verified">Doğrulandı: HermesSIM ekibi bu telefonda arama sesini test etti.</string>
     <string name="tier_expected">Çalışması bekleniyor: bu telefonun yazılımı, doğrulanmış bir telefonun ses sistemiyle aynı. Arama sesi, kısa bir arama testinden sonra açılır.</string>
     <string name="tier_experimental">Deneysel: HermesSIM ses sistemi bu telefonda henüz test edilmedi. Arama sesinin açılması için arama testi gerekir.</string>
-    <string name="tier_not_yet">Temel mod: HermesSIM bu telefonda arama sesini henüz aktaramıyor. Mesajlar, arama denetimi ve hotspot çalışır.</string>
-    <string name="tier_unknown">Bu telefon henüz test edilmedi. Mesajlar, arama denetimi ve hotspot çalışmalıdır (Temel mod). Arama sesinin çalışıp çalışmadığını arama testi gösterir.</string>
+    <string name="tier_not_yet">Temel mod: HermesSIM bu telefonda arama sesini henüz aktaramıyor. Mesajlar, arama yönetimi ve hotspot çalışır.</string>
+    <string name="tier_unknown">Bu telefon henüz test edilmedi. Mesajlar, arama yönetimi ve hotspot çalışmalıdır (Temel mod). Arama sesinin çalışıp çalışmadığını arama testi gösterir.</string>
     <string name="tier_unsupported">Desteklenmiyor.</string>
     <string name="c_boot">Önyükleyici</string>
     <string name="boot_unlocked">Kilidi açık</string>
@@ -202,7 +202,7 @@
     <string name="perm_hotspot">hotspot</string>
     <string name="perm_other">diğerleri</string>
     <string name="sim_locked_title">SIM kilidini açın</string>
-    <string name="sim_locked_puk">SIM %d bloke oldu. Telefonunuzdaki HermesSIM uygulamasında Ana cihaz → Hatlar bölümüne PUK kodunu ve yeni bir PIN kodu girin. PUK kodu, SIM kartın çıkarıldığı kartın üzerinde yazar. Operatörünüzden de öğrenebilirsiniz.</string>
+    <string name="sim_locked_puk">SIM %d bloke oldu. Telefonunuzdaki HermesSIM uygulamasında Ana cihaz → Hatlar bölümünü açın, PUK kodunu ve yeni bir PIN girin. PUK kodu, SIM kartın geldiği plastik kartın üzerinde yazar. Operatörünüzden de öğrenebilirsiniz.</string>
     <string name="sim_locked_carrier">Bu telefon başka bir operatöre kilitli olduğu için SIM %d kartını kabul etmiyor. Bu kilit HermesSIM ile açılamaz. Telefonu aldığınız operatörden kilidi açmasını isteyin ya da o operatöre ait bir SIM kart kullanın.</string>
     <string name="sim_locked_perm">PUK kodu çok kez yanlış girildiği için SIM %d kalıcı olarak bloke oldu. Operatörünüzden yeni bir SIM kart isteyin.</string>
     <string name="sim_perm_disabled">kalıcı olarak bloke</string>
@@ -226,11 +226,11 @@
     <string name="given_back_title">Bitirmek için yeniden başlatın</string>
     <string name="given_back_body">HermesSIM ile bu telefonda yaptığınız değişiklikler geri alındı. Kaldırma işlemi, telefonunuzu yeniden başlattığınızda tamamlanır. O zamana kadar uygulamanın telefonunuzun sesine, aramalarınıza veya mesajlarınıza herhangi bir etkisi yoktur.\n\nTelefon yeniden başladıktan sonra HermesSIM hâlâ yüklüyse, %1$s → %2$s bölümüne giderek HermesSIM Host modülünü kaldırın. Ardından telefonunuzu yeniden başlatın.</string>
     <string name="given_back_after_title">HermesSIM\'i kaldırın</string>
-    <string name="given_back_after_body">HermesSIM ile bu telefonda yaptığınız değişiklikler geri alındı. Ancak HermesSIM Host uygulaması cihazınızda yüklü kalmaya devam eder. Uygulamanın telefonunuzun sesine, aramalarınıza veya mesajlarınıza herhangi bir etkisi yoktur.\n\nKaldırma işlemini tamamlamak için %1$s → %2$s bölümüne giderek HermesSIM Host uygulamasını kaldırın. Ardından telefonunuzu yeniden başlatın.</string>
+    <string name="given_back_after_body">HermesSIM ile bu telefonda yaptığınız değişiklikler geri alındı. Ancak HermesSIM Host uygulaması hâlâ yüklü. Uygulama telefonunuzun sesini, aramalarınızı ve mesajlarınızı etkilemez.\n\nUygulamayı kaldırmak için %1$s → %2$s bölümüne gidin ve HermesSIM Host\'u kaldırın. Ardından telefonunuzu yeniden başlatın.</string>
     <string name="tab_modules_magisk">Modüller</string>
     <string name="tab_modules_apatch">APModule</string>
     <string name="tab_modules_kernelsu">Modül</string>
     <string name="intro_title">Bu telefon SIM kutunuz olacak</string>
-    <string name="intro_body">HermesSIM bu telefonu ana cihaza çevirir. SIM kartınız bu telefonda kalır. Aramaları ve mesajları Bluetooth ya da internet üzerinden diğer telefonunuza gelir.\n\nBunun için root gerekir. Root için bootloader kilidini açmak bu telefonu sıfırlar ve garantiyi etkileyebilir. Bu yüzden önce gerekenleri yedekleyin.\n\nKurulumdan sonra telefonu şarjda tutun. Telefonu diğer telefonunuzdan yönetirsiniz.</string>
+    <string name="intro_body">HermesSIM bu telefonu ana cihaz yapar. SIM kartınız bu telefonda kalır. Aramalar ve mesajlar diğer telefonunuza Bluetooth ya da internet üzerinden gelir.\n\nBunun için root gerekir. Root için önyükleyici kilidi açılırken telefondaki tüm veriler silinir ve telefonun garantisi etkilenebilir. Bu nedenle önce verilerinizi yedekleyin.\n\nKurulumdan sonra telefonu şarjda tutun. Ayarlarını diğer telefonunuzdan yönetirsiniz.</string>
     <string name="btn_start">Başla</string>
 </resources>
