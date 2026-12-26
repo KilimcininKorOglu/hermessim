@@ -94,7 +94,7 @@
     <string name="c_phone_detail">%1$s · Android %2$s · %3$s</string>
     <string name="c_support">HermesSIM desteği</string>
     <string name="tier_verified">Doğrulandı: HermesSIM ekibi bu telefonda arama sesini test etti.</string>
-    <string name="tier_expected">Çalışması bekleniyor: Bu telefonun yazılımı, doğrulanmış bir telefonun ses sistemiyle aynı. Arama sesi, kısa bir arama testinden sonra açılır.</string>
+    <string name="tier_expected">Çalışması bekleniyor: bu telefonun yazılımı, doğrulanmış bir telefonun ses sistemiyle aynı. Arama sesi, kısa bir arama testinden sonra açılır.</string>
     <string name="tier_experimental">Deneysel: HermesSIM ses sistemi bu telefonda henüz test edilmedi. Arama sesinin açılması için arama testi gerekir.</string>
     <string name="tier_not_yet">Temel mod: HermesSIM bu telefonda arama sesini henüz aktaramıyor. Mesajlar, arama denetimi ve hotspot çalışır.</string>
     <string name="tier_unknown">Bu telefon henüz test edilmedi. Mesajlar, arama denetimi ve hotspot çalışmalıdır (Temel mod). Arama sesinin çalışıp çalışmadığını arama testi gösterir.</string>
@@ -139,15 +139,15 @@
     <string name="yes">açık</string>
     <string name="no">kapalı</string>
     <string name="c_audio">Arama sesi</string>
-    <string name="audio_full">Tam ses: Bu telefonda arama testi başarıyla tamamlandı</string>
+    <string name="audio_full">Tam ses: bu telefonda arama testi başarıyla tamamlandı</string>
     <string name="audio_untested">Arama testine hazır. Testi telefonunuzdaki HermesSIM uygulamasından başlatın</string>
-    <string name="audio_basic">Temel mod: Bu telefonda arama sesi henüz desteklenmiyor</string>
+    <string name="audio_basic">Temel mod: bu telefonda arama sesi henüz desteklenmiyor</string>
     <string name="c_box">Kutu modu</string>
     <string name="box_on">Açık. Pil koruması: %%%d</string>
     <string name="battery_care">Pil koruması</string>
     <string name="battery_care_target">Hedef: %%%d</string>
     <string name="battery_care_band">Pil %%%1$d altına düştüğünde şarj olur. %%%2$d üstüne çıktığında şarj durur ve telefon pilden çalışır.</string>
-    <string name="battery_care_off">Kapalı: Telefon normal şekilde şarj olur</string>
+    <string name="battery_care_off">Kapalı: telefon normal şekilde şarj olur</string>
     <string name="box_off">Kapalı. Kurulum tamamlandığında telefonunuzdaki HermesSIM uygulamasından açabilirsiniz</string>
     <string name="bt_name_title">Ana cihaz adı</string>
     <string name="bt_name_note">Telefonlar bu ana cihazı bu adla listeler. Telefonun Bluetooth\'u ve hotspot\'u da aynı adı kullanır.</string>
